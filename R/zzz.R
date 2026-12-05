@@ -5,14 +5,14 @@
 #' @importFrom mime guess_type
 #' @importFrom utils packageName packageVersion
 #' @importFrom stats runif setNames
-#' @importFrom jsonlite base64_dec base64_enc toJSON fromJSON
 #' @importFrom checkmate assert assert_string test_string check_string assert_flag
 #'   assert_function check_raw assert_raw assert_int assert_class assert_list
 #'   assert_file_exists check_file_exists check_directory_exists
 #' @importFrom Rcpp sourceCpp
 #' @importFrom digest digest
-#' @importFrom nanonext http_server handler tls_config run_event_loop
+#' @importFrom nanonext http_server handler tls_config
 #' @importFrom mirai mirai daemons status
+#' @importFrom later run_now
 #' @importFrom mizu mizu_pool mizu_submit mizu_pool_stop
 #' @importFrom mori share
 #' @useDynLib Ciro, .registration=TRUE

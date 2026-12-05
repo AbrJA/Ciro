@@ -17,7 +17,7 @@ logger$info("", context = list(message = "hello world", code = 0L))
 
 }
 \seealso{
-\link[lgr:Logger]{lgr::Logger}
+The \code{lgr} package's Logger class (drop-in compatible)
 }
 \section{Methods}{
 \subsection{Public methods}{

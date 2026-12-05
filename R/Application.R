@@ -731,7 +731,7 @@ Application = R6::R6Class(
         # resolves it on a dedicated wait thread quickly and safely
         nanonext::call_aio(task$data)
         while (nanonext::.unresolved(task$data)) {
-          nanonext::run_event_loop(0L)
+          later::run_now(0)
         }
         value = task$data
         if (inherits(value, "unresolvedValue")) {
@@ -749,7 +749,7 @@ Application = R6::R6Class(
           if (!inherits(value, "mizu_timeout")) {
             break
           }
-          nanonext::run_event_loop(0L)
+          later::run_now(0)
         }
         if (inherits(value, "try-error")) {
           return(private$task_error_to_response(value, task_obj$request))

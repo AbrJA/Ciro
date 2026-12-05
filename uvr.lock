@@ -108,14 +108,6 @@ source = "cran"
 raw_version = "3.6.6"
 url = "https://cran.r-project.org/src/contrib/cli_3.6.6.tar.gz"
 checksum = "md5:eedc08ba864ae6cd640b05eff1a607ee"
-
-[[package]]
-name = "codetools"
-version = "0.2.20"
-source = "cran"
-raw_version = "0.2-20"
-url = "https://cran.r-project.org/src/contrib/codetools_0.2-20.tar.gz"
-checksum = "md5:b6d2fb49c00a528b04f574892359aa55"
 dev = true
 
 [[package]]
@@ -137,20 +129,13 @@ checksum = "md5:7c4c3f58ffa7adec25b85d0d99c0d7ed"
 dev = true
 
 [[package]]
-name = "crayon"
-version = "1.5.3"
-source = "cran"
-raw_version = "1.5.3"
-url = "https://cran.r-project.org/src/contrib/crayon_1.5.3.tar.gz"
-checksum = "md5:bb290c70d23b2200006187ac7839116f"
-
-[[package]]
 name = "curl"
 version = "8.2.0"
 source = "cran"
 raw_version = "8.2.0"
 url = "https://cran.r-project.org/src/contrib/curl_8.2.0.tar.gz"
 checksum = "md5:a810c0e6f0f25acadc19cde82ab3690a"
+dev = true
 
 [[package]]
 name = "desc"
@@ -189,6 +174,7 @@ source = "cran"
 raw_version = "1.2.0"
 url = "https://cran.r-project.org/src/contrib/fastmap_1.2.0.tar.gz"
 checksum = "md5:f53773acd6ba9a86413e8c2dc6441544"
+dev = true
 
 [[package]]
 name = "fontawesome"
@@ -247,22 +233,6 @@ requires = [
 dev = true
 
 [[package]]
-name = "httpuv"
-version = "1.6.17"
-source = "cran"
-raw_version = "1.6.17"
-url = "https://cran.r-project.org/src/contrib/httpuv_1.6.17.tar.gz"
-checksum = "md5:50763765704e547c15aac4be97cec437"
-requires = [
-    "later",
-    "promises",
-    "R6",
-    "Rcpp",
-    "later",
-    "Rcpp",
-]
-
-[[package]]
 name = "jquerylib"
 version = "0.1.4"
 source = "cran"
@@ -309,16 +279,6 @@ requires = [
 ]
 
 [[package]]
-name = "lgr"
-version = "0.5.2"
-source = "cran"
-raw_version = "0.5.2"
-url = "https://cran.r-project.org/src/contrib/lgr_0.5.2.tar.gz"
-checksum = "md5:5edb5e4a6ce4ebce4af5f89524f101a7"
-requires = ["R6"]
-dev = true
-
-[[package]]
 name = "lifecycle"
 version = "1.0.5"
 source = "cran"
@@ -329,34 +289,7 @@ requires = [
     "cli",
     "rlang",
 ]
-
-[[package]]
-name = "lintr"
-version = "3.4.0"
-source = "cran"
-raw_version = "3.4.0"
-url = "https://cran.r-project.org/src/contrib/lintr_3.4.0.tar.gz"
-checksum = "md5:3fdc242e5d410fdc82f9fb893b0bbdf1"
-requires = [
-    "cli",
-    "codetools",
-    "digest",
-    "glue",
-    "knitr",
-    "rex",
-    "xfun",
-    "xml2",
-    "xmlparsedata",
-]
 dev = true
-
-[[package]]
-name = "magrittr"
-version = "2.0.5"
-source = "cran"
-raw_version = "2.0.5"
-url = "https://cran.r-project.org/src/contrib/magrittr_2.0.5.tar.gz"
-checksum = "md5:4ee23a88bc1589527696d777d7e68dfc"
 
 [[package]]
 name = "memoise"
@@ -419,6 +352,7 @@ source = "cran"
 raw_version = "0.3.0"
 url = "https://cran.r-project.org/src/contrib/otel_0.3.0.tar.gz"
 checksum = "md5:b9c41923305ec69ba71e80b63e86ec02"
+dev = true
 
 [[package]]
 name = "pkgbuild"
@@ -457,29 +391,6 @@ requires = [
 dev = true
 
 [[package]]
-name = "plumber"
-version = "1.3.3"
-source = "cran"
-raw_version = "1.3.3"
-url = "https://cran.r-project.org/src/contrib/plumber_1.3.3.tar.gz"
-checksum = "md5:9402fc35e4f8a71cbc83d0fd45c5414e"
-requires = [
-    "crayon",
-    "httpuv",
-    "jsonlite",
-    "lifecycle",
-    "magrittr",
-    "mime",
-    "promises",
-    "R6",
-    "rlang",
-    "sodium",
-    "stringi",
-    "swagger",
-    "webutils",
-]
-
-[[package]]
 name = "processx"
 version = "3.10.0"
 source = "cran"
@@ -491,23 +402,6 @@ requires = [
     "R6",
 ]
 dev = true
-
-[[package]]
-name = "promises"
-version = "1.5.0"
-source = "cran"
-raw_version = "1.5.0"
-url = "https://cran.r-project.org/src/contrib/promises_1.5.0.tar.gz"
-checksum = "md5:365a4097be36772605653818da60eae6"
-requires = [
-    "fastmap",
-    "later",
-    "lifecycle",
-    "magrittr",
-    "otel",
-    "R6",
-    "rlang",
-]
 
 [[package]]
 name = "ps"
@@ -534,16 +428,6 @@ source = "cran"
 raw_version = "0.1.0"
 url = "https://cran.r-project.org/src/contrib/rdtools_0.1.0.tar.gz"
 checksum = "md5:15243eafd24d97371d15f573530d9a12"
-dev = true
-
-[[package]]
-name = "rex"
-version = "1.2.2"
-source = "cran"
-raw_version = "1.2.2"
-url = "https://cran.r-project.org/src/contrib/rex_1.2.2.tar.gz"
-checksum = "md5:badb771be4124e348912f34b50b98296"
-requires = ["withr"]
 dev = true
 
 [[package]]
@@ -625,30 +509,6 @@ requires = [
 dev = true
 
 [[package]]
-name = "sodium"
-version = "1.4.0"
-source = "cran"
-raw_version = "1.4.0"
-url = "https://cran.r-project.org/src/contrib/sodium_1.4.0.tar.gz"
-checksum = "md5:aed7815417272ea515eab83ef1868ea6"
-
-[[package]]
-name = "stringi"
-version = "1.8.9"
-source = "cran"
-raw_version = "1.8.9"
-url = "https://cran.r-project.org/src/contrib/stringi_1.8.9.tar.gz"
-checksum = "md5:6888a5ac007ad34590ce6afbd0cb2491"
-
-[[package]]
-name = "swagger"
-version = "5.32.1"
-source = "cran"
-raw_version = "5.32.1"
-url = "https://cran.r-project.org/src/contrib/swagger_5.32.1.tar.gz"
-checksum = "md5:5230dab3a5948f57e1d68a340e81408a"
-
-[[package]]
 name = "sys"
 version = "3.4.3"
 source = "cran"
@@ -685,18 +545,6 @@ url = "https://cran.r-project.org/src/contrib/uuid_1.2-2.tar.gz"
 checksum = "md5:37ebfbe8de2e1275d465cc2f569f1b50"
 
 [[package]]
-name = "webutils"
-version = "1.2.3"
-source = "cran"
-raw_version = "1.2.3"
-url = "https://cran.r-project.org/src/contrib/webutils_1.2.3.tar.gz"
-checksum = "md5:7848a8692a38fd6ee3d6b74b6a430b14"
-requires = [
-    "curl",
-    "jsonlite",
-]
-
-[[package]]
 name = "withr"
 version = "3.0.3"
 source = "cran"
@@ -725,15 +573,6 @@ requires = [
     "cli",
     "rlang",
 ]
-dev = true
-
-[[package]]
-name = "xmlparsedata"
-version = "1.0.5"
-source = "cran"
-raw_version = "1.0.5"
-url = "https://cran.r-project.org/src/contrib/xmlparsedata_1.0.5.tar.gz"
-checksum = "md5:3667d2785071e956227798e2a4cfbd49"
 dev = true
 
 [[package]]

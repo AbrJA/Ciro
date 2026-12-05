@@ -1,13 +1,6 @@
-linters: with_defaults(
-  assignment_linter = Ciro:::assignment_eq_linter,
-  infix_spaces_linter,
-  commas_linter,
-  no_tab_linter,
-  spaces_inside_linter,
-  spaces_left_parentheses_linter,
-  trailing_blank_lines_linter,
-  trailing_whitespace_linter,
-  line_length_linter(120),
-  default = NULL)
+linters: linters_with_defaults(
+    line_length_linter = line_length_linter(120)
+  )
 exclusions: list(
-  "R/RcppExports.R")
+    "inst/tinytest"
+  )

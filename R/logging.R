@@ -6,7 +6,7 @@
 #'
 #' @export
 #'
-#' @seealso [lgr::Logger]
+#' @seealso The \code{lgr} package's Logger class (drop-in compatible)
 #'
 #' @examples
 #' # init logger

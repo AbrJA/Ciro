@@ -40,12 +40,7 @@ importFrom(checkmate,
   test_string
 )
 importFrom(digest,digest)
-importFrom(jsonlite,
-  base64_dec,
-  base64_enc,
-  fromJSON,
-  toJSON
-)
+importFrom(later,run_now)
 importFrom(mime,guess_type)
 importFrom(mirai,
   daemons,
@@ -61,7 +56,6 @@ importFrom(mori,share)
 importFrom(nanonext,
   handler,
   http_server,
-  run_event_loop,
   tls_config
 )
 importFrom(stats,

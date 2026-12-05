@@ -16,9 +16,8 @@ of a single element}
 JSON string
 }
 \description{
-Encode R objects as JSON. Uses \code{yyjsonr} by default which provides
-high-performance JSON serialization written in C. Falls back to
-\code{jsonlite} when 'yyjsonr' is not installed.
+Encode R objects as JSON using \code{yyjsonr}, a high-performance JSON
+serialization library written in C.
 }
 \examples{
 to_json(NULL)
