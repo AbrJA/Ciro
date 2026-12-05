@@ -23,7 +23,7 @@ auth_backend = AuthBackendBasic$new(FUN = auth_fun)
 
 # test backend
 # define credentials (see RFC)
-creds = jsonlite::base64_enc("user-1:password-1")
+creds = base64enc::base64encode(charToRaw("user-1:password-1"))
 # generate request headers
 h = list("Authorization" = sprintf("Basic \%s", creds))
 # simulate request

@@ -50,7 +50,7 @@ expect_equal(capture("trace", "message"), character(0))
 
 # Test logg message structure
 entry = capture("info", "message", data = list(one = 1))
-parsed = jsonlite::fromJSON(entry)
+parsed = yyjsonr::read_json_str(entry)
 expect_true(inherits(parsed, "list"))
 expect_equal(length(parsed), 6L)
 expect_equal(names(parsed), c("timestamp", "level", "name", "pid", "msg", "data"))

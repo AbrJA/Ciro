@@ -13,6 +13,8 @@
 #' @importFrom nanonext http_server handler tls_config
 #' @importFrom mirai mirai daemons status
 #' @importFrom later run_now
+#' @importFrom promises then as.promise
+#' @importFrom base64enc base64decode base64encode
 #' @importFrom mizu mizu_pool mizu_submit mizu_pool_stop
 #' @importFrom mori share
 #' @useDynLib Ciro, .registration=TRUE

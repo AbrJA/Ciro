@@ -70,32 +70,37 @@
   res
 }
 
-# Expression evaluated inside worker processes. Defined once at package load
-# inside a minimal environment parented on the package namespace: both
-# serialize cheaply (small env + namespace reference) and resolve fast in the
-# workers. Expressions whose environment IS the namespace directly were
-# measured to delay result delivery back to the main process.
+# Expression evaluated inside worker processes. Parsed without source
+# references (keep.source = FALSE): the srcref/srcfile attributes otherwise
+# captured by the parser add ~3 MB to the serialized task payload, stalling
+# every dispatch. The environment is a minimal child of the global
+# environment so that serialization writes a marker and base lookups work
+# inside the worker.
 .worker_expr = local({
-  worker_env = new.env(parent = asNamespace("Ciro"))
-  eval(quote(quote({
-    if (!"package:Ciro" %in% search()) {
-      library(Ciro)
-    }
-    request = Ciro:::.request_from_data(req_data)
-    response = Ciro:::.response_from_data(res_data)
-    res = tryCatch(
-      FUN(request, response),
-      HTTPErrorRaise = function(e) e$response,
-      error = function(e) structure(
-        list(message = conditionMessage(e), call = conditionCall(e)),
-        class = "CiroDaemonError"
-      )
+  src = '
+{
+  if (!"package:Ciro" %in% search()) {
+    library(Ciro)
+  }
+  request = Ciro:::.request_from_data(req_data)
+  response = Ciro:::.response_from_data(res_data)
+  res = tryCatch(
+    FUN(request, response),
+    HTTPErrorRaise = function(e) e$response,
+    error = function(e) structure(
+      list(message = conditionMessage(e), call = conditionCall(e)),
+      class = "CiroDaemonError"
     )
-    if (inherits(res, "CiroDaemonError")) {
-      res
-    } else {
-      final = if (inherits(res, "Response")) res else response
-      Ciro:::.response_to_data(final)
-    }
-  })), envir = worker_env)
+  )
+  if (inherits(res, "CiroDaemonError")) {
+    res
+  } else {
+    final = if (inherits(res, "Response")) res else response
+    Ciro:::.response_to_data(final)
+  }
+}
+'
+  expr = parse(text = src, keep.source = FALSE)[[1L]]
+  environment(expr) = new.env(parent = globalenv())
+  expr
 })

@@ -30,7 +30,7 @@
 #'
 #' # test backend
 #' # define credentials (see RFC)
-#' creds = jsonlite::base64_enc("user-1:password-1")
+#' creds = base64enc::base64encode(charToRaw("user-1:password-1"))
 #' # generate request headers
 #' h = list("Authorization" = sprintf("Basic %s", creds))
 #' # simulate request
@@ -74,7 +74,7 @@ AuthBackendBasic = R6::R6Class(
     extract_credentials = function(request, response) {
       token = super$parse_auth_token_from_request(request, response)
       #-------------------------------------------------------
-      token = try(rawToChar(jsonlite::base64_dec(token)), silent = TRUE)
+      token = try(rawToChar(base64enc::base64decode(token)), silent = TRUE)
       if (inherits(token, "try-error")) {
         raise(self$HTTPError$unauthorized(
           body = "401 Invalid Authorization Header: Unable to decode credentials",

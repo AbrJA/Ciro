@@ -56,7 +56,7 @@ rs = Response$new()
 expect_equal(obj$.__enclos_env__$private$parse_auth_token_from_request(rq, rs), "token")
 
 # Test extract credentials
-rq = Request$new(headers = list(Authorization = paste("Basic", jsonlite::base64_enc("usr:pwd"))))
+rq = Request$new(headers = list(Authorization = paste("Basic", base64enc::base64encode(charToRaw("usr:pwd")))))
 rs = Response$new()
 l = list(user = "usr", password = "pwd")
 expect_equal(obj$.__enclos_env__$private$extract_credentials(rq, rs), l)
@@ -71,7 +71,7 @@ expect_equal(e$response$body, "401 Invalid Authorization Header: Unable to decod
 expect_equal(e$response$headers[["WWW-Authenticate"]], "Basic")
 
 # Test extract credentials
-rq = Request$new(headers = list(Authorization = paste("Basic", jsonlite::base64_enc("user"))))
+rq = Request$new(headers = list(Authorization = paste("Basic", base64enc::base64encode(charToRaw("user")))))
 rs = Response$new()
 e = tryCatch(obj$.__enclos_env__$private$extract_credentials(rq, rs),
              error = function(e) e)

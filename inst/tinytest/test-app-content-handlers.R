@@ -71,7 +71,7 @@ files = c("test.R", "test.txt", "testdata.csv", "testdata.rds", "testplot.jpg",
           "testplot.pdf", "testplot.png")
 request_static_files = Request$new(path = "/list_static_files")
 rs = app$process_request(request_static_files)
-expect_equal(sort(jsonlite::fromJSON(rs$body)), sort(files))
+expect_equal(sort(yyjsonr::read_json_str(rs$body)), sort(files))
 
 for (file in files) {
   request_file = Request$new(path = paste0("/static/", file))

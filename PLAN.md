@@ -146,19 +146,27 @@ Rscript /tmp/opencode/smoke/client.R 6311
      Response$new del coordinador).
   6. **mizu descarta el entorno de la expresión**: pasar el language object
      como valor vía `do.call(mizu_submit, ...)`.
-- **PROBLEMA ABIERTO**: bajo alta concurrencia en el SERVIDOR (oha -c 256),
-  el path async degrada a ~20-60ms/petición (18-43 req/s) mientras que en
-  proceso secuencial va a ~1ms. El pump reentrante + protocolo cv de mirai
-  con muchas peticiones en vuelo tiene contención. Para handlers pesados
-  (500ms+) el overhead es <10% y la funcionalidad es correcta (tests +
-  smoke + concurrencia verificada con 4 workers en paralelo). Queda abierto:
-  cómo hacer el collect no-bloqueante sin degradar el protocolo de mirai.
+- **PROBLEMA RESUELTO (async bajo concurrencia)**: el async se degradaba a
+  ~18 req/s por dos causas encadenadas: (1) `.worker_expr` arrastraba
+  atributos `srcref/srcfile` del parser (~3,1 MB por payload, ~40 ms por
+  dispatch al serializar); (2) el callback síncrono de `handler()` obliga a
+  esperar dentro del callback, y `call_aio_` bloqueado dentro del loop de
+  `later` no recibe la finalización (timeouts de 16-100 ms). Solución:
+  expresión construida con `parse(keep.source = FALSE)` (payload de 1,6 KB)
+  + `handler_stream` con respuestas diferidas por promesa (`promises::then`:
+  el callback retorna al instante y la respuesta se envía desde el event
+  loop cuando el worker termina). Respuestas ahora usan chunked
+  transfer-encoding (sin Content-Length).
+
 - **Benchmark (oha -z 15s -c 256, mismo host, 16 cores)**:
-  * nanonext crudo: 24-36K req/s (techo del engine)
-  * Ciro sync (nuevo): ~1.2-1.4K req/s (1.7x plumber)
+  * nanonext crudo (handler normal): 24-36K req/s
+  * nanonext crudo (handler_stream): ~14-16K req/s (chunked)
+  * Ciro sync: ~1.8K req/s (2.3x plumber)
+  * Ciro mirai async: ~750 req/s hello, ~694 req/s /work(10ms)
+  * Ciro mizu async: ~765 req/s hello, ~725 req/s /work(10ms)
   * plumber: ~650-780 req/s
-  * Ciro viejo (Rserve forks): ~9.7-12.5K req/s
-  * Ciro async (mirai, 4 workers): 17-27 req/s (ver problema abierto)
+  * (antes de los fixes: async ~18 req/s; sync ~1.3K)
+
 - **Body vacío + keep-alive**: nanonext no emite Content-Length para bodies
   vacíos y el cliente se queda colgado. Solución: `Content-Length: 0`
   explícito en `convert_response` (bug de nanonext, reportado upstream).

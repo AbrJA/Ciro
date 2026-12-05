@@ -445,9 +445,21 @@ Application = R6::R6Class(
     #' @return [Response] object.
     process_task = function(task) {
       checkmate::assert_class(task, "CiroTask")
-      response = private$await_task(task)
-      private$run_response_phase(task$request, response, task$mw_called)
-      return(response)
+      value = private$resolve_task(task)
+      return(private$complete_task(task, value))
+    },
+    #' @description
+    #' Converts a resolved asynchronous task into a [Response] and runs the
+    #' response middlewares. Called by the `BackendNanonext` server from the
+    #' promise callback once the worker finishes - non-blocking, so the
+    #' server keeps serving other requests concurrently.
+    #' @param task `CiroTask` object returned by `Application$process_request()`.
+    #' @param value Result of the worker: plain response data, an error value
+    #'   or an error condition.
+    #' @return [Response] object.
+    finalize_task = function(task, value) {
+      checkmate::assert_class(task, "CiroTask")
+      return(private$complete_task(task, value))
     },
     #' @description
     #' Stores an object in shared memory so that asynchronous handlers
@@ -722,43 +734,46 @@ Application = R6::R6Class(
       return(invisible(TRUE))
     },
     #------------------------------------------------------------------------
-    await_task = function(task_obj) {
+    resolve_task = function(task_obj) {
       task = task_obj$task
       if (task_obj$executor == "mirai") {
-        # resolve via NNG's own wait thread. The mirai recvAio is a signalling
-        # Aio: driving its resolution through the reentrant later loop is
-        # unstable (delayed wake-ups, protocol corruption), while call_aio()
-        # resolves it on a dedicated wait thread quickly and safely
+        # resolve via NNG's own wait thread (blocking). Used only when
+        # resolving synchronously (tests / user calls) - the server resolves
+        # asynchronously through the task promise
         nanonext::call_aio(task$data)
         while (nanonext::.unresolved(task$data)) {
           later::run_now(0)
         }
         value = task$data
         if (inherits(value, "unresolvedValue")) {
-          # the aio state was still settling - fall back to the blocking,
-          # protocol-correct collect (mirai's own mechanism)
           nanonext::call_aio_(task)
           value = task$data
         }
-        if (mirai::is_error_value(value)) {
-          return(private$task_error_to_response(value, task_obj$request))
+        return(value)
+      }
+      repeat {
+        value = try(mizu::mizu_collect(task, timeout = 0), silent = TRUE)
+        if (!inherits(value, "mizu_timeout")) {
+          return(value)
         }
-      } else {
-        repeat {
-          value = try(mizu::mizu_collect(task, timeout = 0), silent = TRUE)
-          if (!inherits(value, "mizu_timeout")) {
-            break
-          }
-          later::run_now(0)
-        }
-        if (inherits(value, "try-error")) {
-          return(private$task_error_to_response(value, task_obj$request))
-        }
+        later::run_now(0)
+      }
+    },
+    #------------------------------------------------------------------------
+    complete_task = function(task, value) {
+      response = private$value_to_response(value, task$request)
+      private$run_response_phase(task$request, response, task$mw_called)
+      return(response)
+    },
+    #------------------------------------------------------------------------
+    value_to_response = function(value, request) {
+      if (inherits(value, "try-error") || mirai::is_error_value(value)) {
+        return(private$task_error_to_response(value, request))
       }
       if (inherits(value, "CiroDaemonError")) {
         self$logger$error("",
           context = list(
-            request_id = task_obj$request$id,
+            request_id = request$id,
             message = paste(value$message, deparse(value$call), collapse = "\n")
           )
         )
@@ -767,7 +782,7 @@ Application = R6::R6Class(
       if (!is.list(value)) {
         self$logger$error("",
           context = list(
-            request_id = task_obj$request$id,
+            request_id = request$id,
             message = sprintf("worker returned object of class '%s' instead of response data", paste(class(value), collapse = "/"))
           )
         )

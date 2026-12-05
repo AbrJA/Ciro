@@ -8,6 +8,10 @@
   and the per-route `async` flag. Handlers run in background `mirai` daemons
   (no `fork()`, safe with OpenBLAS/data.table/torch, scales to remote
   machines) or a local `mizu` pool (shared memory, sub-microsecond dispatch).
+  Responses are delivered through nanonext streaming handlers (chunked
+  transfer-encoding): the server callback returns immediately and the
+  response is sent when the worker resolves, so the event loop keeps
+  serving other requests.
 * `Application$share()` registers objects in shared memory via `mori`,
   consumed by workers with zero-copy (`request$context$shared`).
 * `Application$process_task()` resolves asynchronous tasks returned by

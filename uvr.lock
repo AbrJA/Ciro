@@ -32,7 +32,6 @@ source = "cran"
 raw_version = "0.1-6"
 url = "https://cran.r-project.org/src/contrib/base64enc_0.1-6.tar.gz"
 checksum = "md5:2c4ecc969451a673ee05eb2e725fcbaf"
-dev = true
 
 [[package]]
 name = "brew"
@@ -108,7 +107,6 @@ source = "cran"
 raw_version = "3.6.6"
 url = "https://cran.r-project.org/src/contrib/cli_3.6.6.tar.gz"
 checksum = "md5:eedc08ba864ae6cd640b05eff1a607ee"
-dev = true
 
 [[package]]
 name = "commonmark"
@@ -174,7 +172,6 @@ source = "cran"
 raw_version = "1.2.0"
 url = "https://cran.r-project.org/src/contrib/fastmap_1.2.0.tar.gz"
 checksum = "md5:f53773acd6ba9a86413e8c2dc6441544"
-dev = true
 
 [[package]]
 name = "fontawesome"
@@ -249,6 +246,7 @@ source = "cran"
 raw_version = "2.0.0"
 url = "https://cran.r-project.org/src/contrib/jsonlite_2.0.0.tar.gz"
 checksum = "md5:3e54e6fbc0c9063936e3d01e91419c14"
+dev = true
 
 [[package]]
 name = "knitr"
@@ -289,7 +287,14 @@ requires = [
     "cli",
     "rlang",
 ]
-dev = true
+
+[[package]]
+name = "magrittr"
+version = "2.0.5"
+source = "cran"
+raw_version = "2.0.5"
+url = "https://cran.r-project.org/src/contrib/magrittr_2.0.5.tar.gz"
+checksum = "md5:4ee23a88bc1589527696d777d7e68dfc"
 
 [[package]]
 name = "memoise"
@@ -352,7 +357,6 @@ source = "cran"
 raw_version = "0.3.0"
 url = "https://cran.r-project.org/src/contrib/otel_0.3.0.tar.gz"
 checksum = "md5:b9c41923305ec69ba71e80b63e86ec02"
-dev = true
 
 [[package]]
 name = "pkgbuild"
@@ -402,6 +406,23 @@ requires = [
     "R6",
 ]
 dev = true
+
+[[package]]
+name = "promises"
+version = "1.5.0"
+source = "cran"
+raw_version = "1.5.0"
+url = "https://cran.r-project.org/src/contrib/promises_1.5.0.tar.gz"
+checksum = "md5:365a4097be36772605653818da60eae6"
+requires = [
+    "fastmap",
+    "later",
+    "lifecycle",
+    "magrittr",
+    "otel",
+    "R6",
+    "rlang",
+]
 
 [[package]]
 name = "ps"

@@ -86,33 +86,42 @@ BackendNanonext = R6::R6Class(
 
       url = sprintf("http://%s:%d", host, http_port)
 
-      handler_fn = function(req) {
+      # streaming handler: the callback returns immediately; async handlers
+      # register a promise that sends the response later from the event loop.
+      # This is what allows true concurrency (the synchronous handler
+      # contract of nanonext would force the callback to block until the
+      # worker finishes).
+      handler_fn = function(conn, req) {
         request = self$set_request(req)
         result = try(app$process_request(request), silent = TRUE)
         if (inherits(result, "try-error")) {
           app$logger$error("",
             context = list(request_id = request$id, message = as.character(result))
           )
-          return(list(
-            status = 500L,
-            headers = c("Content-Type" = "text/plain; charset=utf-8"),
-            body = "500 Internal Server Error"
-          ))
+          return(private$send_response(conn, app$HTTPError$internal_server_error()))
         }
         if (inherits(result, "CiroTask")) {
-          result = try(app$process_task(result), silent = TRUE)
-          if (inherits(result, "try-error")) {
-            app$logger$error("",
-              context = list(request_id = request$id, message = as.character(result))
-            )
-            return(list(
-              status = 500L,
-              headers = c("Content-Type" = "text/plain; charset=utf-8"),
-              body = "500 Internal Server Error"
-            ))
-          }
+          promises::then(
+            promises::as.promise(result$task),
+            onFulfilled = function(value) {
+              response = try(app$finalize_task(result, value), silent = TRUE)
+              if (inherits(response, "try-error")) {
+                response = app$HTTPError$internal_server_error()
+              }
+              private$send_response(conn, response)
+            },
+            onRejected = function(error) {
+              response = try(app$finalize_task(result, error), silent = TRUE)
+              if (inherits(response, "try-error")) {
+                response = app$HTTPError$internal_server_error()
+              }
+              private$send_response(conn, response)
+            }
+          )
+          return(invisible())
         }
-        self$convert_response(result)
+        private$send_response(conn, result)
+        invisible()
       }
 
       if (is.character(tls) && length(tls) == 1L) {
@@ -121,7 +130,7 @@ BackendNanonext = R6::R6Class(
 
       server = nanonext::http_server(
         url = url,
-        handlers = nanonext::handler("/", handler_fn, method = "*", prefix = TRUE),
+        handlers = nanonext::handler_stream("/", handler_fn, method = "*", prefix = TRUE),
         tls = tls
       )
 
@@ -231,6 +240,27 @@ BackendNanonext = R6::R6Class(
   ),
   private = list(
     headers_to_split = NULL,
+    send_response = function(conn, response) {
+      wire = self$convert_response(response)
+      headers = wire$headers
+      # chunked transfer encoding is managed by the server - these headers
+      # must not be forwarded
+      headers = headers[!tolower(names(headers)) %in% c("content-length", "transfer-encoding")]
+      body = wire$body
+      if (is.null(body)) {
+        body = character()
+      }
+      if (length(body) == 0L) {
+        body = ""
+      }
+      conn$set_status(wire$status)
+      for (i in seq_along(headers)) {
+        conn$set_header(names(headers)[[i]], headers[[i]])
+      }
+      conn$send(body)
+      conn$close()
+      invisible()
+    },
     parse_headers = function(headers) {
       res = list()
       if (length(headers) > 0L) {

@@ -147,6 +147,7 @@ in the majority of the cases using \link{HTTPError} will be enough.}
     \item \href{#method-Application-append_middleware}{\code{Application$append_middleware()}}
     \item \href{#method-Application-process_request}{\code{Application$process_request()}}
     \item \href{#method-Application-process_task}{\code{Application$process_task()}}
+    \item \href{#method-Application-finalize_task}{\code{Application$finalize_task()}}
     \item \href{#method-Application-share}{\code{Application$share()}}
     \item \href{#method-Application-start_workers}{\code{Application$start_workers()}}
     \item \href{#method-Application-stop_workers}{\code{Application$stop_workers()}}
@@ -463,6 +464,33 @@ concurrently.
     \describe{
       \item{\code{task}}{\code{CiroTask} object returned by
 \code{Application$process_request()}.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    \link{Response} object.
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-Application-finalize_task"></a>}}
+\if{latex}{\out{\hypertarget{method-Application-finalize_task}{}}}
+\subsection{\code{Application$finalize_task()}}{
+  Converts a resolved asynchronous task into a \link{Response} and runs the
+response middlewares. Called by the \code{BackendNanonext} server from the
+promise callback once the worker finishes - non-blocking, so the
+server keeps serving other requests concurrently.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{Application$finalize_task(task, value)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{task}}{\code{CiroTask} object returned by \code{Application$process_request()}.}
+      \item{\code{value}}{Result of the worker: plain response data, an error value
+or an error condition.}
     }
     \if{html}{\out{</div>}}
   }

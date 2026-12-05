@@ -47,15 +47,17 @@ Imports:
   mizu (>= 0.1.0),
   mori (>= 0.2.0),
   yyjsonr (>= 0.1.18),
+  promises (>= 1.2.0),
   Rcpp (>= 1.0.3),
   R6 (>= 2.4.0),
   uuid (>= 0.1-2),
   checkmate (>= 1.9.4),
   mime (>= 0.7),
-  jsonlite (>= 1.6),
+  base64enc (>= 0.1-3),
   digest (>= 0.6.29)
 Suggests:
   tinytest (>= 1.0.0),
+  jsonlite (>= 1.6),
   knitr (>= 1.34),
   rmarkdown (>= 2.11),
   curl (>= 4.3),
