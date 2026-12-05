@@ -155,7 +155,8 @@ Response = R6::R6Class(
         checkmate::assert_string(value)
       }
       if (tolower(name) %in% c("content-type", "content-length")) {
-        warning("'Content-Length' and 'Content-Type' not accepted by Rserve.")
+        warning("'Content-Length' and 'Content-Type' are managed by Ciro - ",
+                "use `set_content_type()` to change the response content type.")
         return(invisible(self))
       }
       if (tolower(name) == "set-cookie") {
@@ -187,7 +188,8 @@ Response = R6::R6Class(
         checkmate::assert_string(value)
       }
       if (tolower(name) %in% c("content-type", "content-length")) {
-        warning("'Content-Length' and 'Content-Type' not accepted by Rserve.")
+        warning("'Content-Length' and 'Content-Type' are managed by Ciro - ",
+                "use `set_content_type()` to change the response content type.")
         return(invisible(self))
       }
       if (tolower(name) == "set-cookie") {

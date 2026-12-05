@@ -80,14 +80,9 @@ You may have noticed strange \code{.req} and \code{.res} argument names. Startin
 from \code{Ciro} v0.4.0 these “reserved” names allows to benefit from
 autocomplete:
 
-<img
-src=“\url{https://s3.eu-west-1.amazonaws.com/cdn.rexy.ai/assets/req-res.gif}”
-width=“640” style=“vertical-align:bottom”, alt=“request-response
-autocomplete gif”>
-
-Technically \code{.req} and \code{.res} are just empty instances of \code{?Request} and
-\code{?Response} classes exported by \code{Ciro} in order to make autocomplete
-work.
+<img Technically \code{.req} and \code{.res} are just empty instances of
+\code{?Request} and \code{?Response} classes exported by \code{Ciro} in order to make
+autocomplete work.
 }
 
 \subsection{2. Register endpoint}{
@@ -158,10 +153,10 @@ app$add_swagger_ui(path = "/doc", path_openapi = "/openapi.yaml", use_cdn = TRUE
 
 \subsection{5. Start the app}{
 
-Now all is ready and we can start application with Rserve backend. It
-will block R session and start listening for incoming requests.
+Now all is ready and we can start application with the nanonext backend.
+It will block the R session and start listening for incoming requests.
 
-\if{html}{\out{<div class="sourceCode r">}}\preformatted{backend = BackendRserve$new()
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{backend = BackendNanonext$new()
 backend$start(app, http_port = 8080)
 }\if{html}{\out{</div>}}
 }
@@ -197,7 +192,7 @@ Authors:
 Other contributors:
 \itemize{
   \item David Zimmermann \email{david_j_zimmermann@hotmail.com} [contributor]
-  \item rexy.ai [copyright holder, funder]
+  \item rexy.ai [copyright holder]
 }
 
 }

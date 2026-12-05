@@ -21,7 +21,7 @@ Let's consider an example. We develop an application which calculates `factorial
 
 ```{r}
 library(Ciro)
-backend = BackendRserve$new()
+backend = BackendNanonext$new()
 application = Application$new()
 application$add_get(path = "/factorial", function(.req, .res) {
   x = .req$get_param_query("x")

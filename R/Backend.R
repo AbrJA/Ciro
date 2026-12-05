@@ -23,17 +23,6 @@ Backend = R6::R6Class(
   private = list()
 )
 
-# TODO
-BackendHttpuv = R6::R6Class(
-  classname = "BackendHttpuv",
-  inherit = Backend,
-  public = list(
-    # start = function(app, http_port, ...) {
-    #   httpuv::startServer(host = "0.0.0.0", port = http_port, app = list(call = private$process_request))
-    # }
-  )
-)
-
 #nocov end
 
 #' @title Creates nanonext backend for processing HTTP requests
@@ -98,7 +87,7 @@ BackendNanonext = R6::R6Class(
       url = sprintf("http://%s:%d", host, http_port)
 
       handler_fn = function(req) {
-        request = self$set_request(app, req)
+        request = self$set_request(req)
         result = try(app$process_request(request), silent = TRUE)
         if (inherits(result, "try-error")) {
           app$logger$error("",
@@ -145,12 +134,11 @@ BackendNanonext = R6::R6Class(
     }, # nocov end
     #' @description
     #' Parse nanonext HTTP request and construct [Request] object.
-    #' @param app [Application] object.
     #' @param req List received from the nanonext HTTP handler: contains
     #'   `method`, `uri`, `headers` (named character vector) and `body`
     #'   (raw vector).
     #' @return [Request] object.
-    set_request = function(app, req) {
+    set_request = function(req) {
       uri = req[["uri"]]
       query_string = NULL
       if (grepl("?", uri, fixed = TRUE)) {
@@ -270,7 +258,7 @@ BackendNanonext = R6::R6Class(
         values = cpp_url_decode(gsub("+", " ", values, fixed = TRUE))
         res = as.list(values)
         names(res) = keys
-        # omit empty keys and empty values (same behavior as the Rserve backend)
+        # omit empty keys and empty values
         res = res[nzchar(names(res)) & nzchar(values)]
       }
       return(res)
@@ -335,6 +323,36 @@ BackendNanonext = R6::R6Class(
         request$cookies = cpp_parse_cookies(trimws(strsplit(cookie, ";", fixed = TRUE)[[1L]]))
       }
       return(request)
+    }
+  )
+)
+
+#' @title Creates ApplicationProcess object
+#'
+#' @description
+#' Creates ApplicationProcess to hold PID of a running application started
+#' in background mode by `BackendNanonext$start(background = TRUE)`.
+#' @export
+#'
+ApplicationProcess = R6::R6Class(
+  classname = "ApplicationProcess",
+  public = list(
+    #' @field pid Process identificator.
+    pid = NULL,
+    #' @description
+    #' Creates ApplicationProcess object
+    #' @param pid Process identificator.
+    initialize = function(pid) {
+      self$pid = pid
+    },
+    #' @description
+    #' Send signal to process.
+    #' @param signal Signal code.
+    kill = function(signal = 15L) {
+      # get child processes
+      child_pids = suppressWarnings(system(sprintf("pgrep -P %s", self$pid), intern = TRUE))
+      # kill all
+      tools::pskill(c(self$pid, child_pids), signal)
     }
   )
 )

@@ -3,11 +3,11 @@
 export(.req)
 export(.res)
 export(Application)
+export(ApplicationProcess)
 export(AuthBackendBasic)
 export(AuthBackendBearer)
 export(AuthMiddleware)
 export(BackendNanonext)
-export(BackendRserve)
 export(CORSMiddleware)
 export(ETagMiddleware)
 export(EncodeDecodeMiddleware)
@@ -63,10 +63,6 @@ importFrom(nanonext,
   http_server,
   run_event_loop,
   tls_config
-)
-importFrom(promises,
-  as.promise,
-  then
 )
 importFrom(stats,
   runif,

@@ -16,7 +16,7 @@ Other AuthBackend:
 }
 \concept{AuthBackend}
 \section{Super class}{
-\code{Middleware} -> \code{AuthMiddleware}
+\code{\link[Ciro:Middleware]{Middleware}} -> \code{AuthMiddleware}
 }
 \section{Methods}{
 \subsection{Public methods}{

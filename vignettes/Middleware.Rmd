@@ -32,7 +32,7 @@ library(Ciro)
 
 app = Application$new(content_type = "application/json")
 
-backend = BackendRserve$new()
+backend = BackendNanonext$new()
 
 app$add_get("/foo", function(.req, .res) {
   body = Ciro::to_json(.req$parameters_query)

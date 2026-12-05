@@ -17,12 +17,10 @@ mori = ">=0.2.0"
 nanonext = ">=1.10.0"
 parallel = "*"
 plumber = "*"
-promises = "*"
 uuid = ">=0.1-2"
 yyjsonr = ">=0.1.18"
 
 [dev-dependencies]
-Rserve = ">=1.7.3"
 curl = "*"
 knitr = "*"
 lgr = ">=0.3.2"

@@ -6,44 +6,42 @@ source("setup.R")
 # import application example
 app = ex_app("content-handlers")
 
-backend = Ciro:::BackendRserve$new()
-
 request_json = Request$new(path = "/json")
-rs = backend$convert_response(app$process_request(request_json))
-expect_equal(rs[[1]], "{\"answer\":\"json\"}")
+rs = app$process_request(request_json)
+expect_equal(rs$body, "{\"answer\":\"json\"}")
+expect_equal(rs$content_type, "application/json")
 
 request_text = Request$new(path = "/text")
-rs = backend$convert_response(app$process_request(request_text))
-expect_equal(rs[[1]], "text")
+rs = app$process_request(request_text)
+expect_equal(rs$body, "text")
+expect_equal(rs$content_type, "text/plain")
 
 request_xwfu = Request$new(path = "/x-www-form-urlencoded", method = "POST",
                            content_type = "application/x-www-form-urlencoded",
                            body = "foo=bar&a=b")
-rs = backend$convert_response(app$process_request(request_xwfu))
-rs = unserialize(rs[[1]])
-expect_equal(rs, list(answer = "x-www-form-urlencoded"))
+rs = app$process_request(request_xwfu)
+expect_equal(unserialize(rs$body), list(answer = "x-www-form-urlencoded"))
+expect_equal(rs$content_type, "application/x-www-form-urlencoded")
 
 request_uct = Request$new(path = "/unknown-content-type")
-rs = backend$convert_response(app$process_request(request_uct))
-expect_true(is.character(rs[[1]]))
+rs = app$process_request(request_uct)
+expect_true(is.character(rs$body))
 
 request_rds = Request$new(path = "/rds")
-rs = backend$convert_response(app$process_request(request_rds))
-rs = unserialize(rs[[1]])
-expect_equal(rs, list(answer = "rds"))
+rs = app$process_request(request_rds)
+expect_equal(unserialize(rs$body), list(answer = "rds"))
 
 request_rds2 = Request$new(path = "/rds2")
-rs = backend$convert_response(app$process_request(request_rds2))
-rs = unserialize(rs[[1]])
-expect_equal(rs, list(answer = "rds2"))
+rs = app$process_request(request_rds2)
+expect_equal(unserialize(rs$body), list(answer = "rds2"))
 
 HTTPError$set_content_type("application/json")
 ContentHandlers = Ciro:::ContentHandlersFactory$new()
 HTTPError$set_encode(ContentHandlers$get_encode("application/json"))
 request_404 = Request$new(path = "/404")
-rs = backend$convert_response(app$process_request(request_404))
-expect_equal(rs[[1]], "{\"error\":\"404 Not Found\"}")
-expect_equal(rs[[2]], "application/json")
+rs = app$process_request(request_404)
+expect_equal(rs$body, "{\"error\":\"404 Not Found\"}")
+expect_equal(rs$content_type, "application/json")
 
 # Test reset method
 HTTPError$reset()
@@ -53,8 +51,8 @@ rq = Request$new(
   body = charToRaw("{\"hello\" : \"world\"}"),
   content_type = "application/json"
 )
-rs = backend$convert_response(app$process_request(rq))
-expect_equal(unserialize(rs[[1]]), list(hello = "world"))
+rs = app$process_request(rq)
+expect_equal(unserialize(rs$body), list(hello = "world"))
 
 # Test decode invalid JSON decode
 rq = Request$new(
@@ -63,26 +61,24 @@ rq = Request$new(
   body = charToRaw("{\"bad\" : json}"),
   content_type = "application/json"
 )
-rs = backend$convert_response(app$process_request(rq))
+rs = app$process_request(rq)
 err_msg = "Error parsing JSON [Loc: 9]: unexpected character, expected a JSON value"
-expect_equal(rs[[1]], err_msg)
-expect_equal(rs[[2]], "text/plain")
-
+expect_equal(rs$body, err_msg)
+expect_equal(rs$content_type, "text/plain")
 
 # Test static files
 files = c("test.R", "test.txt", "testdata.csv", "testdata.rds", "testplot.jpg",
           "testplot.pdf", "testplot.png")
 request_static_files = Request$new(path = "/list_static_files")
-rs = backend$convert_response(app$process_request(request_static_files))
-expect_equal(sort(jsonlite::fromJSON(rs[[1]])), sort(files))
+rs = app$process_request(request_static_files)
+expect_equal(sort(jsonlite::fromJSON(rs$body)), sort(files))
 
 for (file in files) {
   request_file = Request$new(path = paste0("/static/", file))
-  rs = backend$convert_response(app$process_request(request_file))
-  expect_true(grepl(paste0(file, "$"), rs[[1]]))
+  rs = app$process_request(request_file)
+  expect_true(grepl(paste0(file, "$"), rs$body))
   mime = mime::guess_type(file)
-  expect_equal(rs[[2]], mime)
+  expect_equal(rs$content_type, mime)
 }
-
 
 cleanup_app()

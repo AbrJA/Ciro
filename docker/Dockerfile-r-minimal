@@ -1,4 +1,4 @@
-FROM docker.io/rhub/r-minimal:4.2.0
+FROM docker.io/rhub/r-minimal:4.6.0
 
 ENV R_CRAN_PKGS Rcpp R6 uuid checkmate mime jsonlite digest nanonext mirai mizu mori yyjsonr promises later
 

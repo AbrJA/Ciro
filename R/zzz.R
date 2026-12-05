@@ -15,7 +15,6 @@
 #' @importFrom mirai mirai daemons status
 #' @importFrom mizu mizu_pool mizu_submit mizu_pool_stop
 #' @importFrom mori share
-#' @importFrom promises as.promise then
 #' @useDynLib Ciro, .registration=TRUE
 .onUnload = function(libpath) { # nocov start
   library.dynam.unload("Ciro", libpath)

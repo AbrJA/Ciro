@@ -17,7 +17,7 @@ requests while the worker computes - the main thread never blocks on
 a handler.
 }
 \section{Super class}{
-\code{Backend} -> \code{BackendNanonext}
+\code{\link[Ciro:Backend]{Backend}} -> \code{BackendNanonext}
 }
 \section{Methods}{
 \subsection{Public methods}{
@@ -97,13 +97,12 @@ on UNIX.}
   Parse nanonext HTTP request and construct \link{Request} object.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
-    \preformatted{BackendNanonext$set_request(app, req)}
+    \preformatted{BackendNanonext$set_request(req)}
     \if{html}{\out{</div>}}
   }
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{app}}{\link{Application} object.}
       \item{\code{req}}{List received from the nanonext HTTP handler: contains
 \code{method}, \code{uri}, \code{headers} (named character vector) and \code{body}
 (raw vector).}

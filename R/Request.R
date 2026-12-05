@@ -1,7 +1,7 @@
 #' @title Creates Request object
 #'
 #' @description
-#' Called internally for handling incoming requests from Rserve side.
+#' Called internally for handling incoming requests from the HTTP backend.
 #' Also useful for testing.
 #'
 #' @export

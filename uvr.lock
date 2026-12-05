@@ -18,15 +18,6 @@ url = "https://cran.r-project.org/src/contrib/Rcpp_1.1.2.tar.gz"
 checksum = "md5:353d35176db9c570705a0a324c06fdca"
 
 [[package]]
-name = "Rserve"
-version = "1.8.19-4.1"
-source = "cran"
-raw_version = "1.8-19.1"
-url = "https://cran.r-project.org/src/contrib/Rserve_1.8-19.1.tar.gz"
-checksum = "md5:671f555bfac0ae1ba713b526b6a4cf1a"
-dev = true
-
-[[package]]
 name = "backports"
 version = "1.5.1"
 source = "cran"

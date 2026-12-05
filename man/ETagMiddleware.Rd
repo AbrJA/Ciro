@@ -154,7 +154,7 @@ app$process_request(req)
 \link{Middleware} \link{Application}
 }
 \section{Super class}{
-\code{Middleware} -> \code{EtagMiddleware}
+\code{\link[Ciro:Middleware]{Middleware}} -> \code{EtagMiddleware}
 }
 \section{Public fields}{
   \if{html}{\out{<div class="r6-fields">}}

@@ -35,9 +35,9 @@ rs = obj$bad_gateway()
 expect_equal(obj$content_type, "application/json")
 expect_equal(rs$content_type, "application/json")
 
-backend = Ciro:::BackendRserve$new()
+backend = Ciro:::BackendNanonext$new()
 # fails with 500 because rs$encode = NULL
-expect_equal(backend$convert_response(rs)[[1]], "500 Internal Server Error (body is not character or raw)")
+expect_equal(backend$convert_response(rs)$status, 500L)
 
 # test reset works
 obj$reset()

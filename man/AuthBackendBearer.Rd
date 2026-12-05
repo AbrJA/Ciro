@@ -47,7 +47,7 @@ Other AuthBackend:
 }
 \concept{AuthBackend}
 \section{Super class}{
-\code{AuthBackend} -> \code{AuthBackendBearer}
+\code{\link[Ciro:AuthBackend]{AuthBackend}} -> \code{AuthBackendBearer}
 }
 \section{Methods}{
 \subsection{Public methods}{

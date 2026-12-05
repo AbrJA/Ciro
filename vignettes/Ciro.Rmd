@@ -84,8 +84,7 @@ fib_handler = function(.req, .res) {
 
 You may have noticed strange `.req` and `.res` argument names. Starting from `Ciro` v0.4.0 these "reserved" names allows to benefit from autocomplete:
 
-<img src="https://s3.eu-west-1.amazonaws.com/cdn.rexy.ai/assets/req-res.gif" width="640" style="vertical-align:bottom", alt="request-response autocomplete gif">
-
+<img 
 Technically `.req` and `.res` are just empty instances of `?Request` and `?Response` classes exported by `Ciro` in order to make autocomplete work.
 
 ## 2. Register endpoint
@@ -151,10 +150,10 @@ app$add_swagger_ui(path = "/doc", path_openapi = "/openapi.yaml", use_cdn = TRUE
 
 ## 5. Start the app
 
-Now all is ready and we can start application with Rserve backend. It will block R session and start listening for incoming requests.
+Now all is ready and we can start application with the nanonext backend. It will block the R session and start listening for incoming requests.
 
 ```{r eval = FALSE}
-backend = BackendRserve$new()
+backend = BackendNanonext$new()
 backend$start(app, http_port = 8080)
 ```
 
@@ -196,7 +195,7 @@ pid = run_bg({
   yaml_file = system.file("examples", "openapi", "openapi.yaml", package = "Ciro")
   app$add_openapi(path = "/openapi.yaml", file_path = yaml_file)
   app$add_swagger_ui(path = "/doc", path_openapi = "/openapi.yaml", use_cdn = TRUE)
-  backend = BackendRserve$new()
+  backend = BackendNanonext$new()
   backend$start(app, http_port = 8080)
 })
 tools::pskill(pid)

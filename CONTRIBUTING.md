@@ -4,8 +4,7 @@ Interested in contributing? Great! We really welcome bug reports and pull reques
 
 ### Asking Questions
 
-- [chat on gitter](https://gitter.im/Ciro/community)
-- post a question on Stack Overflow using the [ciro] tag
+- open a [GitHub issue](https://github.com/AbrJA/ciro/issues) for questions and bug reports
 
 ### Bug reports
 

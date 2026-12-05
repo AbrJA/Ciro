@@ -1,6 +1,5 @@
 # Test Application class
 
-backend = Ciro:::BackendRserve$new()
 
 # Test empty object
 a = Application$new()
@@ -131,9 +130,10 @@ rq = Request$new(path = "/")
 rs = Response$new()
 
 
-server_header = paste("Server", getOption("Ciro.headers.server"), sep = ": ")
-r = backend$convert_response(a$process_request(rq))
-expect_equal(r, list("text", "text/plain", server_header, 200L))
+r = a$process_request(rq)
+expect_equal(r$body, "text")
+expect_equal(r$content_type, "text/plain")
+expect_equal(r$status_code, 200L)
 
 # Test endpoints method
 a = Application$new()
@@ -215,16 +215,16 @@ code = '
       response$body = "OK!"
     }
   )
-  backend = Ciro:::BackendRserve$new(precompile = FALSE)
-  backend$start(app, http_port = 1234)
+  backend = BackendNanonext$new()
+  backend$start(app, http_port = 1234, host = "127.0.0.1")
 '
 writeLines(code, con = tmp)
 
 do_test_external = function() {
   pid = sys::exec_background(file.path(R.home("bin"), "Rscript"), args = tmp, std_out = FALSE, std_err = FALSE)
   on.exit(tools::pskill(pid))
-  Sys.sleep(3)
-  ans = curl::curl_fetch_memory("http://localhost:1234/status")
+  Sys.sleep(4)
+  ans = curl::curl_fetch_memory("http://127.0.0.1:1234/status")
   expect_equal(rawToChar(ans$content), "OK!")
 }
 

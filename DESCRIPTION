@@ -32,7 +32,7 @@ Authors@R: c(
          role = "ctb",
          email = "david_j_zimmermann@hotmail.com"),
   person(given = "rexy.ai",
-         role = c("cph", "fnd")))
+         role = "cph"))
 URL: https://github.com/AbrJA/ciro
 BugReports: https://github.com/AbrJA/ciro/issues
 License: GPL (>= 2)
@@ -46,7 +46,6 @@ Imports:
   mizu (>= 0.1.0),
   mori (>= 0.2.0),
   yyjsonr (>= 0.1.18),
-  promises,
   Rcpp (>= 1.0.3),
   R6 (>= 2.4.0),
   uuid (>= 0.1-2),
@@ -63,7 +62,6 @@ Suggests:
   rmarkdown,
   curl,
   sys,
-  Rserve (>= 1.7.3)
 LinkingTo:
   Rcpp
 ByteCompile: true

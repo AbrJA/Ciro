@@ -9,7 +9,7 @@ req = list(
   headers = c("Host" = "127.0.0.1:8080", "Accept" = "*/*", "Accept-Language" = "en-US, en;q=0.9", "X-Multi" = "a, b, c"),
   body = raw()
 )
-rq = backend$set_request(Application$new(), req)
+rq = backend$set_request(req)
 expect_equal(rq$path, "/hello")
 expect_equal(rq$method, "GET")
 expect_equal(rq$parameters_query, list(name = "world", x = "1"))
@@ -26,7 +26,7 @@ req = list(
   headers = c("Content-Type" = "application/json"),
   body = charToRaw('{"a": 1}')
 )
-rq = backend$set_request(Application$new(), req)
+rq = backend$set_request(req)
 expect_equal(rq$method, "POST")
 expect_equal(rq$content_type, "application/json")
 expect_equal(rq$body, charToRaw('{"a": 1}'))
@@ -38,7 +38,7 @@ req = list(
   headers = c("Content-Type" = "application/x-www-form-urlencoded"),
   body = charToRaw("foo=bar&a=b")
 )
-rq = backend$set_request(Application$new(), req)
+rq = backend$set_request(req)
 expect_equal(rq$parameters_body, list(foo = "bar", a = "b"))
 
 # --- set_request: url encoded values ---
@@ -48,7 +48,7 @@ req = list(
   headers = c("Host" = "h"),
   body = raw()
 )
-rq = backend$set_request(Application$new(), req)
+rq = backend$set_request(req)
 expect_equal(rq$parameters_query, list(msg = "hello world", p = "/path/"))
 
 # --- set_request: cookies ---
@@ -58,7 +58,7 @@ req = list(
   headers = c("Cookie" = "a=1; b=2"),
   body = raw()
 )
-rq = backend$set_request(Application$new(), req)
+rq = backend$set_request(req)
 expect_equal(rq$cookies[["a"]], "1")
 expect_equal(rq$cookies[["b"]], "2")
 

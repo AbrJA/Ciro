@@ -352,9 +352,8 @@ Application = R6::R6Class(
     #' @return [Response] object for synchronous handlers, or a
     #'   `CiroTask` object for asynchronous handlers.
     process_request = function(request = NULL) {
-      # if we use fork-mode then on.exit wlll be called in a fork and
-      # request_id will never be updated. Hence if the input request is `private$request`
-      # we need to do it manually
+      # when the input request is `private$request` the request id needs to
+      # be regenerated manually
       if (is.null(request)) {
         request = private$request
         request$set_id()
@@ -556,9 +555,6 @@ Application = R6::R6Class(
     n_workers = NULL,
     mizu_pool = NULL,
     daemons_prepared = FALSE,
-    # according to
-    # https://github.com/s-u/Rserve/blob/d5c1dfd029256549f6ca9ed5b5a4b4195934537d/src/http.c#L29
-    # only "GET", "POST", ""HEAD" are ""natively supported. Other methods are "custom"
     #------------------------------------------------------------------------
     supported_methods = c("GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"),
     #------------------------------------------------------------------------

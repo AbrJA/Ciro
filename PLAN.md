@@ -46,9 +46,8 @@ conservando la API pública actual: `Application$new()`, `add_get/add_post/...`,
 6. **JSON con yyjsonr**: `to_json()`/`from_json()` usan `yyjsonr::write_json_str`
    / `read_json_raw` (con fallback a jsonlite si yyjsonr no está instalado).
    `EncodeDecodeMiddleware` hereda el cambio de forma transparente.
-7. **Rserve queda como backend opcional** (compatibilidad): `BackendRserve`
-   se mantiene pero `Rserve` ya no es dependencia hard; se comprueba con
-   `requireNamespace()` en `start()`.
+7. **Rserve eliminado**: el backend legado y su motor de fork se quitaron del
+   proyecto; Ciro solo depende de nanonext.
 8. **Los parsers C++ (Rcpp) se conservan en esta fase** (headers, cookies,
    multipart, url encode/decode): son utilidades genéricas sin dependencia de
    Rserve y reescribirlos en R puro degradaría el rendimiento. Portarlos a R
@@ -69,8 +68,8 @@ conservando la API pública actual: `Application$new()`, `add_get/add_post/...`,
       lazy startup de workers (`daemons()` / `mizu_pool()`).
 - [x] `app$share()` con mori + inyección en `request$context$shared`.
 - [x] `to_json`/`from_json` con yyjsonr (fallback jsonlite).
-- [x] Default backend = `BackendNanonext`; `BackendRserve` opcional
-      (`requireNamespace` guard, Rserve movido a Suggests).
+- [x] Backend por defecto = `BackendNanonext`; se elimino el backend
+      Rserve legado y su motor basado en fork.
 - [x] Docs regeneradas con roxygen2; NAMESPACE limpio; README/NEWS/ejemplos
       actualizados; Dockerfiles al stack nuevo.
 - [x] Validación: 972 tests tinytest OK (50 nuevos: backend nanonext + async
@@ -95,16 +94,16 @@ conservando la API pública actual: `Application$new()`, `add_get/add_post/...`,
 
 | Archivo | Cambio |
 |---|---|
-| `DESCRIPTION` | Quitar `Rserve` de Imports; añadir `nanonext`, `mirai`, `mizu`, `mori`, `yyjsonr`, `promises` |
+| `DESCRIPTION` | Quitar `Rserve`; añadir `nanonext`, `mirai`, `mizu`, `mori`, `yyjsonr` |
 | `NAMESPACE` | Quitar `importFrom(Rserve, Rserve)`; el resto se usa vía `pkg::fn` |
 | `R/zzz.R` | Quitar `.onAttach` de Rserve; header `Server` ahora reporta nanonext |
 | `R/json.R` | `to_json`/`from_json` con yyjsonr + fallback jsonlite |
 | `R/Backend.R` | Nuevo `BackendNanonext` (motor principal) |
-| `R/BackendRserve.R` | Guard `requireNamespace("Rserve")`; sin cambios de API |
+| `R/BackendRserve.R` | Eliminado (backend legado retirado en la limpieza) |
 | `R/Application.R` | `executor`, `async`, `share()`, `process_task()`, dispatch |
 | `R/utils.R` | Helpers: parseo de query string, `%||%` |
 | `inst/examples/*` | Ejemplo `hello` con BackendNanonext; nuevo ejemplo async+mori |
-| `uvr.toml` | Dependencias actualizadas (nanonext, mirai, mizu, mori, yyjsonr, promises) |
+| `uvr.toml` | Dependencias actualizadas (nanonext, mirai, mizu, mori, yyjsonr) |
 
 ## Verificación
 

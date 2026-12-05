@@ -11,7 +11,7 @@ Controls how Ciro encodes and decodes different content types.
 \link{Middleware} \link{Application} \link{ContentHandlers}
 }
 \section{Super class}{
-\code{Middleware} -> \code{EncodeDecodeMiddleware}
+\code{\link[Ciro:Middleware]{Middleware}} -> \code{EncodeDecodeMiddleware}
 }
 \section{Public fields}{
   \if{html}{\out{<div class="r6-fields">}}

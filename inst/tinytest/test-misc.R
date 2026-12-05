@@ -5,8 +5,6 @@ is_string = Ciro:::is_string
 is_path = Ciro:::is_path
 guess_mime = Ciro:::guess_mime
 list_named = Ciro:::list_named
-find_port = Ciro:::find_port
-port_is_taken = Ciro:::port_is_taken
 to_string = Ciro:::to_string
 from_json = Ciro:::from_json
 
@@ -68,17 +66,3 @@ expect_error(list_named(-1))
 expect_error(list_named('a'))
 expect_error(list_named(length = 1, names = c('1', '2')))
 
-# Test TCP port is not used
-rserve_port = 6311
-expect_false(port_is_taken(rserve_port))
-expect_equal(find_port(), rserve_port)
-
-# Test when port is binned
-if (.Platform$OS.type == "unix") {
-  ps = parallel::mcparallel({
-    socketConnection("localhost", rserve_port, server = TRUE)
-  })
-  Sys.sleep(0.3) # wait to start process
-  expect_false(find_port() == rserve_port) # should be not equal default
-  tools::pskill(ps$pid) # kill process
-}

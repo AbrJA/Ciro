@@ -38,7 +38,7 @@ app$process_request(req)
 \link{Middleware} \link{Application}
 }
 \section{Super class}{
-\code{Middleware} -> \code{CORSMiddleware}
+\code{\link[Ciro:Middleware]{Middleware}} -> \code{CORSMiddleware}
 }
 \section{Methods}{
 \subsection{Public methods}{

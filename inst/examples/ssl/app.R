@@ -36,7 +36,7 @@ if (any(!file.exists(ssl_files))) {
   system("./get-ssl-cert.sh", wait = TRUE)
 }
 
-# set up options according to https://github.com/s-u/Rserve/wiki/rserve.conf
+# serve HTTPS with a server certificate (see ?Ciro::BackendNanonext)
 backend = BackendNanonext$new()
 backend$start(
   app,

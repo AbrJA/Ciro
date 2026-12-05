@@ -48,7 +48,7 @@ Other AuthBackend:
 }
 \concept{AuthBackend}
 \section{Super class}{
-\code{AuthBackend} -> \code{AuthBackendBasic}
+\code{\link[Ciro:AuthBackend]{AuthBackend}} -> \code{AuthBackendBasic}
 }
 \section{Methods}{
 \subsection{Public methods}{
