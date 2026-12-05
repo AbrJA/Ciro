@@ -1,0 +1,905 @@
+#' @title Creates application - Ciro usage starts from here
+#'
+#' @description
+#' Creates Application object.
+#' Application provides an interface for building high-performance
+#' REST API by registering R functions as handlers http requests.
+#' @details
+#' There are several advanced options to control how HTTP headers are
+#' processed:
+#' - `options("Ciro.headers.server")` controls response `"Server"` header
+#' - `options("Ciro.headers.split")` controls which header values
+#' split by comma during parsing. See
+#' [https://en.wikipedia.org/wiki/List_of_HTTP_header_fields](),
+#' [https://stackoverflow.com/a/29550711/3048453]()
+#'
+#' There is also an option to switch-off runtime types validation in
+#' the Request/Response handlers. This might provide some performance gains,
+#' but ultimately leads to less robust applications. Use at your own risk!
+#' See `options("Ciro.runtime.asserts")`
+#' @export
+#'
+#' @seealso [HTTPError] [Middleware]
+#'          [Request] [Response]
+#'
+#' @examples
+#' # init logger
+#' app_logger = Logger$new()
+#' # set log level for the middleware
+#' app_logger$set_log_level("debug")
+#' # set logger name
+#' app_logger$set_name("MW Logger")
+#' # init middleware to logging
+#' mw = Middleware$new(
+#'   process_request = function(rq, rs) {
+#'     app_logger$info(sprintf("Incomming request (id %s): %s", rq$id, rq$path))
+#'   },
+#'   process_response = function(rq, rs) {
+#'     app_logger$info(sprintf("Outgoing response (id %s): %s", rq$id, rs$status))
+#'   },
+#'   id = "awesome-app-logger"
+#' )
+#'
+#' # init application
+#' app = Application$new(middleware = list(mw))
+#'
+#' # set internal log level
+#' app$logger$set_log_level("error")
+#'
+#' # define simply request handler
+#' status_handler = function(rq, rs) {
+#'   rs$set_body("OK")
+#'   rs$set_content_type("text/plain")
+#'   rs$set_status_code(200L)
+#' }
+#' # add route
+#' app$add_get("/status", status_handler, "exact")
+#'
+#' # add static file handler
+#' desc_file = system.file("DESCRIPTION", package = "Ciro")
+#' # add route
+#' app$add_static("/desc", desc_file, "text/plain")
+#'
+#' # define say message handler
+#' say_handler = function(rq, rs) {
+#'   who = rq$parameters_path[["user"]]
+#'   msg = rq$parameters_query[["message"]]
+#'   if (is.null(msg)) msg = "Hello"
+#'   rs$set_body(paste(who, "say", dQuote(msg)))
+#'   rs$set_content_type("text/plain")
+#'   rs$set_status_code(200L)
+#' }
+#' # add route
+#' app$add_get("/say/{user}", say_handler, "regex")
+#'
+#' # print application info
+#' app
+#'
+#' # test app
+#' # simulate requests
+#' not_found_rq = Request$new(path = "/no")
+#' status_rq = Request$new(path = "/status")
+#' desc_rq = Request$new(path = "/desc")
+#' say_rq = Request$new(path = "/say/anonym", parameters_query = list("message" = "Hola"))
+#' # process prepared requests
+#' app$process_request(not_found_rq)
+#' app$process_request(status_rq)
+#' app$process_request(desc_rq)
+#' app$process_request(say_rq)
+#'
+#' # run app
+#' backend = BackendNanonext$new()
+#' \donttest{
+#' if (interactive()) {
+#'   backend$start(app, 8080)
+#' }
+#' }
+#'
+Application = R6::R6Class(
+  classname = "Application",
+  public = list(
+    #' @field logger Logger object which records events during request processing.
+    #'   Alternatively user can use loggers from lgr package as a drop-in
+    #'   replacement - `Logger` methods and loggers created by `lgr` share
+    #'   function signatures.
+    logger = NULL,
+
+    #' @field content_type Default response body content type.
+    content_type = NULL,
+
+    #' @field HTTPError Class which raises HTTP errors.
+    #'   Global [HTTPError] is used by default. In theory user can replace it with
+    #'   his own class (see `Ciro:::HTTPErrorFactory`). However we believe
+    #'   in the majority of the cases using [HTTPError] will be enough.
+    HTTPError = NULL,
+
+    #' @field executor Execution engine used to run handlers:
+    #'   `"sync"`, `"mirai"` or `"mizu"`. Set at construction. Read only.
+    executor = NULL,
+
+    #' @field shared Environment with objects registered via
+    #'   `Application$share()`. Shared objects are backed by shared memory
+    #'   (`mori`) and are available inside asynchronous handlers through
+    #'   `request$context$shared`.
+    shared = NULL,
+
+    #' @description
+    #' Creates Application object.
+    #' @param middleware List of [Middleware] objects.
+    #' @param content_type Default response body content (media) type. `"text/plain"` by default.
+    #' @param executor Execution engine used to run handlers:
+    #'   * `"sync"` - handlers run on the server (main) thread. Fast for trivial
+    #'     handlers but blocks other requests. Default for backward compatibility.
+    #'   * `"mirai"` - handlers run in background `mirai` daemons (separate
+    #'     processes, no `fork()`). Recommended default for production: scales
+    #'     from local daemons to remote machines/Kubernetes without code changes.
+    #'   * `"mizu"` - handlers run in a local `mizu` pool on shared memory
+    #'     (lock-free queue, sub-microsecond dispatch). Fastest option on a
+    #'     single machine; also supports Python workers (`mizu_py_launcher`).
+    #'
+    #'   The executor can be overridden per-route with the `async` argument of
+    #'   `Application$add_route()` and friends.
+    #' @param n_workers Number of background workers started when the executor
+    #'   is `"mirai"` or `"mizu"`. Can be adjusted later with
+    #'   `Application$start_workers()`.
+    #' @param ... Not used at the moment.
+    initialize = function(middleware = list(EncodeDecodeMiddleware$new()), content_type = "text/plain",
+                          executor = c("sync", "mirai", "mizu"), n_workers = 1L, ...) {
+      private$backend = BackendNanonext$new()
+      private$routes = new.env(parent = emptyenv())
+      private$handlers = new.env(parent = emptyenv())
+      private$handler_async = new.env(parent = emptyenv())
+
+      self$executor = match.arg(executor)
+      private$n_workers = checkmate::assert_int(n_workers, lower = 1L)
+      private$mizu_pool = NULL
+
+      self$logger = Logger$new("info", name = "Application")
+      self$content_type = content_type
+      self$HTTPError = HTTPError
+      self$shared = new.env(parent = emptyenv())
+
+      private$response = Response$new(content_type = self$content_type)
+      private$request = Request$new()
+
+
+      checkmate::assert_list(middleware, types = "Middleware", unique = TRUE)
+      private$middleware = list()
+
+      for (mw in middleware) {
+        self$append_middleware(mw)
+      }
+
+      return(invisible(self))
+    },
+
+    #' @description
+    #' Adds endpoint and register user-supplied R function as a handler.
+    #' @param path Endpoint path.
+    #' @param method HTTP method. Allowed methods at the moment:
+    #'   `GET`, `HEAD`, `POST`, `PUT`, `DELETE`, `OPTIONS`, `PATCH`.
+    #' @param FUN User function to handle requests. `FUN` **must** take two arguments:
+    #'   first is `request` ([Request]) and second is `response` ([Response]).\cr
+    #'   The goal of the user function is to **modify** `response` or throw
+    #'   exception (call [raise()] or [stop()]).\cr
+    #'   Both `response` and `request` objects modified in-place and internally
+    #'   passed further to Ciro execution pipeline.
+    #' @param match Defines how route will be processed. Allowed values:
+    #'   * `exact` - match route as is. Returns 404 if route is not matched.
+    #'   * `partial` - match route as prefix. Returns 404 if prefix are not matched.
+    #'   * `regex` - match route as template. Returns 404 if template pattern not matched.
+    #' @param async Whether the handler runs asynchronously in a background
+    #'   worker (`mirai` daemon or `mizu` pool). `NULL` (default) inherits the
+    #'   application `executor` (`"sync"`/`"mirai"`/`"mizu"`). `TRUE` forces
+    #'   asynchronous execution (using the `"mirai"` executor when the
+    #'   application executor is `"sync"`); `FALSE` forces synchronous
+    #'   execution on the server thread. Asynchronous handlers must not rely
+    #'   on the response object they receive - instead they can either
+    #'   mutate the `response` passed to them (it is sent to the worker and
+    #'   returned once done) or return a new [Response] object.
+    #' @param ... Not used.
+    add_route = function(path, method, FUN, match = c("exact", "partial", "regex"), async = NULL, ...) {
+      checkmate::assert_string(path, min.chars = 1L, pattern = "^/")
+      checkmate::assert_choice(method, private$supported_methods)
+      checkmate::assert_function(FUN, nargs = 2L)
+      checkmate::assert_flag(async, null.ok = TRUE)
+
+      # Add router if no exists
+      if (is.null(private$routes[[method]])) {
+        private$routes[[method]] = Router$new()
+      }
+      # Generate ID for handler
+      id = as.character(length(private$handlers) + 1L)
+
+      # Add path
+      private$routes[[method]]$add_path(path, match, id)
+      # Add handler
+      private$handlers[[id]] = compiler::cmpfun(FUN)
+      if (!is.null(async)) {
+        private$handler_async[[id]] = async
+      }
+      return(invisible(self))
+    },
+    #' @description
+    #' Shorthand to `Application$add_route()` with `GET` method.
+    #' @param path Endpoint path.
+    #' @param FUN User function to handle requests. `FUN` **must** take two arguments:
+    #'   first is `request` ([Request]) and second is `response` ([Response]).\cr
+    #'   The goal of the user function is to **modify** `response` or throw
+    #'   exception (call [raise()] or [stop()]).\cr
+    #'   Both `response` and `request` objects modified in-place and internally
+    #'   passed further to Ciro execution pipeline.
+    #' @param match Defines how route will be processed. Allowed values:
+    #'   * `exact` - match route as is. Returns 404 if route is not matched.
+    #'   * `partial` - match route as prefix. Returns 404 if prefix are not matched.
+    #'   * `regex` - match route as template. Returns 404 if template pattern not matched.
+    #' @param ... Not used.
+    #' @param add_head Adds HEAD method.
+    add_get = function(path, FUN, match = c("exact", "partial", "regex"), ..., add_head = TRUE) {
+      if (isTRUE(add_head)) {
+        self$add_route(path, "HEAD", FUN, match, ...)
+      }
+      self$add_route(path, "GET", FUN, match, ...)
+      return(invisible(self))
+    },
+    #' @description
+    #' Shorthand to `Application$add_route()` with `POST` method.
+    #' @param path Endpoint path.
+    #' @param FUN User function to handle requests. `FUN` **must** take two arguments:
+    #'   first is `request` ([Request]) and second is `response` ([Response]).\cr
+    #'   The goal of the user function is to **modify** `response` or throw
+    #'   exception (call [raise()] or [stop()]).\cr
+    #'   Both `response` and `request` objects modified in-place and internally
+    #'   passed further to Ciro execution pipeline.
+    #' @param match Defines how route will be processed. Allowed values:
+    #'   * `exact` - match route as is. Returns 404 if route is not matched.
+    #'   * `partial` - match route as prefix. Returns 404 if prefix are not matched.
+    #'   * `regex` - match route as template. Returns 404 if template pattern not matched.
+    #' @param ... Not used.
+    add_post = function(path, FUN, match = c("exact", "partial", "regex"), ...) {
+      self$add_route(path, "POST", FUN, match, ...)
+      return(invisible(self))
+    },
+    #' @description
+    #' Adds `GET` method to serve file or directory at `file_path`.
+    #' @param path Endpoint path.
+    #' @param file_path Path file or directory.
+    #' @param content_type MIME-type for the content.\cr
+    #'   If `content_type = NULL` then MIME code `content_type`  will be inferred
+    #'   automatically (from file extension).\cr
+    #'   If it will be impossible to guess about file type then `content_type` will
+    #'   be set to `application/octet-stream`.
+    #' @param ... Not used.
+    add_static = function(path, file_path, content_type = NULL, ...) {
+      handler = private$static_handler(url_path = path, file_path = file_path, content_type = content_type)
+      self$add_route(path, "GET", handler, attr(handler, "match"), ...)
+      return(invisible(self))
+    },
+    #' @description
+    #' Adds endpoint to serve [OpenAPI](https://www.openapis.org/) description of
+    #'   available methods.
+    #' @param path path Endpoint path.
+    #' @param file_path Path to the OpenAPI specification file.
+    add_openapi = function(path = "/openapi.yaml", file_path = "openapi.yaml") {
+      checkmate::assert_string(path, pattern = "/.*")
+      file_path = path.expand(file_path)
+      checkmate::assert_file_exists(file_path, extension = c("yaml", "yml", "json"))
+
+      content_type = switch(
+        tools::file_ext(file_path),
+        json = "application/json",
+        "text/plain"
+      )
+
+      self$add_static(path = path, file_path = file_path, content_type = content_type)
+      return(invisible(self))
+    },
+    #' @description
+    #' Adds endpoint to show [Swagger UI](https://swagger.io/tools/swagger-ui/).
+    #' @param path path Endpoint path.
+    #' @param path_openapi Path to the OpenAPI specification file.
+    #' @param use_cdn Use CDN to load Swagger UI libraries.
+    #' @param path_swagger_assets Swagger UI asstes endpoint.
+    #' @param file_path Path to Swagger UI HTML file.
+    add_swagger_ui = function(path = "/swagger", path_openapi = "/openapi.yaml",
+                              use_cdn = TRUE, path_swagger_assets = "/__swagger__/",
+                              file_path = "swagger-ui.html") {
+      # check openapi defenition is already added
+      checkmate::assert_choice(path_openapi, self$endpoints$GET[names(self$endpoints$GET) == "exact"])
+      checkmate::assert_string(file_path)
+      checkmate::assert_string(path_swagger_assets, pattern = "^/")
+      checkmate::assert_flag(use_cdn)
+      file_path = path.expand(file_path)
+
+      file_dir = dirname(file_path)
+      if (!dir.exists(file_dir)) {
+        dir.create(file_dir, recursive = TRUE)
+      }
+
+      html = readLines(system.file("swagger", "index.html", package = packageName()))
+      html = gsub("{path_openapi}", path_openapi, html, fixed = TRUE)
+
+      if (use_cdn) {
+        cdn_url = "https://cdn.jsdelivr.net/npm/swagger-ui-dist@latest"
+        html = gsub("{path_swagger_assets}", cdn_url, html, fixed = TRUE)
+      } else {
+        path_swagger_assets = sub("/$", "", path_swagger_assets)
+        html = gsub("{path_swagger_assets}", path_swagger_assets, html, fixed = TRUE)
+        self$add_static(path_swagger_assets, system.file("swagger", package = packageName()))
+      }
+      writeLines(html, file_path)
+      self$add_static(path, file_path, "text/html")
+      return(invisible(self))
+    },
+    #' @description
+    #' Appends middleware to handlers pipeline.
+    #' @param mw [Middleware] object.
+    append_middleware = function(mw) {
+      checkmate::assert_r6(mw, classes = "Middleware")
+      private$middleware = append(private$middleware, mw)
+      return(invisible(self))
+    },
+    #' @description
+    #' Process incoming request and generate [Response] object.
+    #'
+    #' When the matched handler is asynchronous (see `executor` / `async`
+    #' arguments) the method returns a `CiroTask` object immediately,
+    #' without blocking. Resolve it with `Application$process_task()` -
+    #' the `BackendNanonext` server does this automatically while keeping
+    #' the event loop running so that other requests are served concurrently.
+    #' @param request [Request] object.\cr
+    #'   Useful for tests your handlers before deploy application.
+    #' @return [Response] object for synchronous handlers, or a
+    #'   `CiroTask` object for asynchronous handlers.
+    process_request = function(request = NULL) {
+      # if we use fork-mode then on.exit wlll be called in a fork and
+      # request_id will never be updated. Hence if the input request is `private$request`
+      # we need to do it manually
+      if (is.null(request)) {
+        request = private$request
+        request$set_id()
+      }
+      on.exit(private$request$reset())
+
+      response = private$response
+      private$eval_with_error_handling({
+        response$reset()
+        response$set_content_type(self$content_type)
+      })
+
+      # log request
+      self$logger$debug(
+        "",
+        context = list(
+          request_id = request$id,
+          request = list(
+            method = request$method,
+            path = request$path,
+            parameters_query = request$parameters_query,
+            parameters_path = request$parameters_path,
+            headers = request$headers
+          )
+        )
+      )
+
+      # Call middleware for the request
+      mw_flag = "process_request"
+      mw_called = integer(0)
+      need_call_handler = TRUE
+      for (id in seq_along(private$middleware)) {
+        mw_id = private$middleware[[id]][["id"]]
+        self$logger$trace(
+          "",
+          context = list(
+            request_id = request$id,
+            middleware = mw_id,
+            message = sprintf("call %s middleware", mw_flag)
+          )
+        )
+        FUN = private$middleware[[id]][[mw_flag]]
+        mw_status = private$eval_with_error_handling(FUN(request, response))
+        mw_called = c(mw_called, id)
+        # break loop on error
+        if (!isTRUE(mw_status)) {
+          need_call_handler = FALSE
+          break
+        }
+      }
+
+      # call handler
+      if (isTRUE(need_call_handler)) {
+        # as a side effect we will populate request$parameters_path (if any)
+        # handler_id is assigned in the process_request frame
+        handler_status = private$eval_with_error_handling({
+          handler_id = private$match_handler(request, response)
+        })
+        if (isTRUE(handler_status)) {
+          if (private$handler_is_async(handler_id)) {
+            return(private$dispatch_async(request, response, handler_id, mw_called))
+          }
+          private$eval_with_error_handling({
+            FUN = private$handlers[[handler_id]]
+            self$logger$trace(
+              "",
+              context = list(
+                request_id = request$id,
+                message = sprintf("call handler '%s'", handler_id)
+              )
+            )
+            FUN(request, response)
+          })
+        }
+      }
+
+      # call middleware for the response
+      private$run_response_phase(request, response, mw_called)
+      return(response)
+    },
+    #' @description
+    #' Resolves an asynchronous task returned by `Application$process_request()`
+    #' and runs the response middlewares. Called automatically by the
+    #' `BackendNanonext` server - it keeps the event loop running while
+    #' waiting for the background worker, so other requests are processed
+    #' concurrently.
+    #' @param task `CiroTask` object returned by
+    #'   `Application$process_request()`.
+    #' @return [Response] object.
+    process_task = function(task) {
+      checkmate::assert_class(task, "CiroTask")
+      response = private$await_task(task)
+      private$run_response_phase(task$request, response, task$mw_called)
+      return(response)
+    },
+    #' @description
+    #' Stores an object in shared memory so that asynchronous handlers
+    #' running in background workers (`mirai` daemons / `mizu` pool) can
+    #' consume it with zero-copy (the shared object is serialized as a
+    #' ~30-byte identifier instead of its contents).
+    #'
+    #' Inside handlers the shared objects are available through
+    #' `request$context$shared` (a list, keyed by `name`).
+    #' @param name Name of the shared object.
+    #' @param object R object to share. Note that only atomic vectors, lists
+    #'   and data frames are backed by shared memory - other objects are
+    #'   stored as regular R objects and still serialized per request.
+    #' @return `self` invisibly.
+    share = function(name, object) {
+      checkmate::assert_string(name, min.chars = 1L)
+      if (requireNamespace("mori", quietly = TRUE)) {
+        self$shared[[name]] = mori::share(object)
+      } else {
+        self$logger$warn("", context = "package 'mori' is not installed - object stored without shared memory backing")
+        self$shared[[name]] = object
+      }
+      return(invisible(self))
+    },
+    #' @description
+    #' Starts background workers used by asynchronous handlers.
+    #' @param n Number of workers (`mirai` daemons or `mizu` pool size).
+    start_workers = function(n = 1L) {
+      checkmate::assert_int(n, lower = 1L)
+      private$n_workers = n
+      if (self$executor == "mirai") {
+        mirai::daemons(n)
+        self$logger$info("", context = sprintf("started %d mirai daemon(s)", n))
+      } else if (self$executor == "mizu") {
+        if (!is.null(private$mizu_pool)) {
+          mizu::mizu_pool_stop(private$mizu_pool)
+        }
+        private$mizu_pool = mizu::mizu_pool(n_workers = n)
+        self$logger$info("", context = sprintf("started mizu pool with %d worker(s)", n))
+      }
+      return(invisible(self))
+    },
+    #' @description
+    #' Stops background workers and releases resources (shared memory pool /
+    #' mirai daemons).
+    stop_workers = function() {
+      if (self$executor == "mirai") {
+        try(mirai::daemons(0), silent = TRUE)
+        private$daemons_prepared = FALSE
+      } else if (self$executor == "mizu") {
+        if (!is.null(private$mizu_pool)) {
+          mizu::mizu_pool_stop(private$mizu_pool)
+          private$mizu_pool = NULL
+        }
+      }
+      return(invisible(self))
+    },
+    #' @description
+    #' Prints application details.
+    print = function() {
+      cat("<Ciro Application>")
+      cat("\n")
+      cat("  executor:", self$executor)
+      cat("\n")
+      mw = private$middleware
+      if (length(mw) > 0L) {
+        cat("  <Middlewares>")
+        cat("\n")
+        for (m in mw) {
+          if (!identical(m$process_request, TRUE)) {
+            cat(" [request]")
+          }
+          if (!identical(m$process_response, TRUE)) {
+            cat("[response]")
+          }
+          cat(":", m$id)
+          cat("\n")
+        }
+      }
+      ep = self$endpoints
+      if (length(ep) > 0L) {
+        cat("  <Endpoints>")
+        cat("\n")
+        for (m in names(ep)) {
+          cat(sprintf("    %s [%s]: %s\n", m, names(ep[[m]]), ep[[m]]), sep = "")
+        }
+      }
+      return(invisible(self))
+    }
+  ),
+  active = list(
+    #' @field endpoints  Prints all the registered routes with allowed methods.
+    endpoints = function() {
+      lapply(private$routes, function(r) r$paths)
+    }
+  ),
+  private = list(
+    routes = NULL,
+    handlers = NULL,
+    handler_async = NULL,
+    middleware = NULL,
+    response = NULL,
+    request = NULL,
+    backend = NULL,
+    n_workers = NULL,
+    mizu_pool = NULL,
+    daemons_prepared = FALSE,
+    # according to
+    # https://github.com/s-u/Rserve/blob/d5c1dfd029256549f6ca9ed5b5a4b4195934537d/src/http.c#L29
+    # only "GET", "POST", ""HEAD" are ""natively supported. Other methods are "custom"
+    #------------------------------------------------------------------------
+    supported_methods = c("GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"),
+    #------------------------------------------------------------------------
+    static_handler = function(url_path, file_path, content_type = NULL) {
+      checkmate::assert_string(url_path, min.chars = 1L, pattern = "^/")
+      checkmate::assert_string(file_path)
+      checkmate::assert_string(content_type, null.ok = TRUE)
+      # FIXME: seems not required in contructor
+      checkmate::assert(
+        checkmate::check_file_exists(file_path, access = "r"),
+        checkmate::check_directory_exists(file_path, access = "r"),
+        combine = "or"
+      )
+      # FIXME: need to expand?
+      # file_path = path.expand(file_path)
+      file_path = normalizePath(file_path) # absolute path
+      url_nchars = nchar(url_path) # prevent calc every time
+      if (dir.exists(file_path)) {
+        # file_path is a DIRECTORY
+        handler = function(request, response) {
+          fl = substr(request$path, url_nchars + 1L, nchar(request$path))
+          fl = file.path(file_path, fl)
+          if (!file.exists(fl) || dir.exists(fl)) {
+            raise(self$HTTPError$not_found())
+          } else {
+            response$body = c(file = fl)
+            response$content_type = guess_mime(fl, content_type)
+            response$status_code = 200L
+          }
+        }
+        attr(handler, "match") = "partial"
+      } else {
+        # file_path is a FILE
+        handler = function(request, response) {
+          if (!file.exists(file_path)) {
+            raise(self$HTTPError$not_found())
+          } else {
+            response$body = c(file = file_path)
+            response$content_type = guess_mime(file_path, content_type)
+            response$status_code = 200L
+          }
+        }
+        attr(handler, "match") = "exact"
+      }
+      return(handler)
+    },
+    #------------------------------------------------------------------------
+    match_handler = function(request, response) {
+      # Early stop if no routes for this method
+      router = private$routes[[request$method]]
+      if (is.null(router) || router$size() == 0L) {
+        self$logger$trace("",
+          context = list(request_id = request$id,
+               message = sprintf("no handlers registered for the method '%s'", request$method))
+        )
+        raise(self$HTTPError$method_not_allowed())
+      }
+      # Get handler UID
+      self$logger$trace("",
+        context = list(request_id = request$id,
+             message = sprintf("try to match requested path '%s'", request$path))
+      )
+      id = router$match_path(request$path)
+      if (is.null(id)) {
+        self$logger$trace("",
+          context = list(
+            request_id = request$id,
+            message = "requested path not matched"
+          )
+        )
+        raise(self$HTTPError$not_found())
+      }
+
+      self$logger$trace("",
+        context = list(
+          request_id = request$id,
+          message = "requested path matched"
+        )
+      )
+      # if there are extracted parameters
+      parameters_path = attr(id, 'parameters_path')
+      if (is.list(parameters_path)) {
+        request$parameters_path = parameters_path
+      }
+      return(id)
+    },
+    #------------------------------------------------------------------------
+    handler_is_async = function(handler_id) {
+      flag = private$handler_async[[handler_id]]
+      if (is.null(flag)) {
+        return(!identical(self$executor, "sync"))
+      }
+      return(isTRUE(flag))
+    },
+    #------------------------------------------------------------------------
+    dispatch_async = function(request, response, handler_id, mw_called) {
+      FUN = private$handlers[[handler_id]]
+      executor = self$executor
+      if (identical(executor, "sync")) {
+        # handler-level async = TRUE forces mirai when executor is "sync"
+        executor = "mirai"
+      }
+      worker_response = private$clone_response(response)
+      if (length(self$shared) > 0L) {
+        request$context$shared = as.list(self$shared)
+      }
+      self$logger$trace("",
+        context = list(
+          request_id = request$id,
+          message = sprintf("dispatch handler '%s' to %s worker", handler_id, executor)
+        )
+      )
+      private$ensure_workers(executor)
+
+      req_data = .request_to_data(request)
+      res_data = .response_to_data(worker_response)
+
+      if (executor == "mirai") {
+        task = mirai::mirai(
+          .worker_expr,
+          .args = list(FUN = FUN, req_data = req_data, res_data = res_data)
+        )
+      } else {
+        # mizu evaluates expressions in a fresh environment (worker globals +
+        # task arguments only), so pass the language object as a value
+        task = do.call(
+          mizu::mizu_submit,
+          list(
+            private$mizu_pool,
+            Ciro:::.worker_expr,
+            FUN = FUN, req_data = req_data, res_data = res_data
+          )
+        )
+      }
+      structure(
+        list(
+          task = task,
+          executor = executor,
+          request = request,
+          response = worker_response,
+          mw_called = mw_called
+        ),
+        class = "CiroTask"
+      )
+    },
+    #------------------------------------------------------------------------
+    ensure_workers = function(executor = self$executor) {
+      if (executor == "mirai") {
+        st = try(mirai::status(), silent = TRUE)
+        if (inherits(st, "try-error") || is.null(st$daemons) || identical(st$daemons, 0L)) {
+          mirai::daemons(private$n_workers)
+          private$daemons_prepared = FALSE
+          self$logger$info("", context = sprintf("started %d mirai daemon(s)", private$n_workers))
+        }
+        if (!isTRUE(private$daemons_prepared)) {
+          mirai::everywhere(library(Ciro))
+          private$daemons_prepared = TRUE
+        }
+      } else if (executor == "mizu") {
+        if (is.null(private$mizu_pool)) {
+          private$mizu_pool = mizu::mizu_pool(n_workers = private$n_workers)
+          self$logger$info("", context = sprintf("started mizu pool with %d worker(s)", private$n_workers))
+        }
+      }
+      return(invisible(TRUE))
+    },
+    #------------------------------------------------------------------------
+    await_task = function(task_obj) {
+      task = task_obj$task
+      if (task_obj$executor == "mirai") {
+        # resolve via NNG's own wait thread. The mirai recvAio is a signalling
+        # Aio: driving its resolution through the reentrant later loop is
+        # unstable (delayed wake-ups, protocol corruption), while call_aio()
+        # resolves it on a dedicated wait thread quickly and safely
+        nanonext::call_aio(task$data)
+        while (nanonext::.unresolved(task$data)) {
+          nanonext::run_event_loop(0L)
+        }
+        value = task$data
+        if (inherits(value, "unresolvedValue")) {
+          # the aio state was still settling - fall back to the blocking,
+          # protocol-correct collect (mirai's own mechanism)
+          nanonext::call_aio_(task)
+          value = task$data
+        }
+        if (mirai::is_error_value(value)) {
+          return(private$task_error_to_response(value, task_obj$request))
+        }
+      } else {
+        repeat {
+          value = try(mizu::mizu_collect(task, timeout = 0), silent = TRUE)
+          if (!inherits(value, "mizu_timeout")) {
+            break
+          }
+          nanonext::run_event_loop(0L)
+        }
+        if (inherits(value, "try-error")) {
+          return(private$task_error_to_response(value, task_obj$request))
+        }
+      }
+      if (inherits(value, "CiroDaemonError")) {
+        self$logger$error("",
+          context = list(
+            request_id = task_obj$request$id,
+            message = paste(value$message, deparse(value$call), collapse = "\n")
+          )
+        )
+        return(self$HTTPError$internal_server_error())
+      }
+      if (!is.list(value)) {
+        self$logger$error("",
+          context = list(
+            request_id = task_obj$request$id,
+            message = sprintf("worker returned object of class '%s' instead of response data", paste(class(value), collapse = "/"))
+          )
+        )
+        return(self$HTTPError$internal_server_error())
+      }
+      return(.response_from_data(value))
+    },
+    #------------------------------------------------------------------------
+    task_error_to_response = function(error, request) {
+      x = error
+      # mirai wraps R errors as 'miraiError' character strings carrying the
+      # original condition fields as attributes
+      if (inherits(x, "miraiError")) {
+        response_attr = attr(x, "response", exact = TRUE)
+        if (!is.null(response_attr)) {
+          x = response_attr
+        } else if (!is.null(attr(x, "class", exact = TRUE))) {
+          x = structure(list(
+            message = attr(x, "message", exact = TRUE),
+            call = attr(x, "call", exact = TRUE)
+          ), class = attr(x, "class", exact = TRUE))
+        }
+      }
+      if (inherits(x, "HTTPErrorRaise")) {
+        x = x$response
+      }
+      if (inherits(x, "HTTPError")) {
+        res = Response$new(
+          body = x$body,
+          content_type = x$content_type,
+          headers = x$headers,
+          status_code = x$status_code,
+          encode = identity
+        )
+        res$body = self$HTTPError$encode(x$body)
+        return(res)
+      }
+      self$logger$error("",
+        context = list(
+          request_id = request$id,
+          message = paste(as.character(error), collapse = "\n")
+        )
+      )
+      return(self$HTTPError$internal_server_error())
+    },
+    #------------------------------------------------------------------------
+    run_response_phase = function(request, response, mw_called) {
+      mw_flag = "process_response"
+      # call in reverse order
+      for (id in rev(mw_called)) {
+        mw_id = private$middleware[[id]][["id"]]
+        self$logger$trace(
+          "",
+          context = list(
+            request_id = request$id,
+            middleware = mw_id,
+            message = sprintf("call %s middleware", mw_flag)
+          )
+        )
+        FUN = private$middleware[[id]][[mw_flag]]
+        private$eval_with_error_handling(FUN(request, response))
+      }
+
+      # log response
+      self$logger$debug(
+        "",
+        context = list(
+          request_id = request$id,
+          response = list(
+            status_code = response$status_code,
+            headers = response$headers
+          )
+        )
+      )
+      return(invisible(TRUE))
+    },
+    #------------------------------------------------------------------------
+    clone_response = function(response) {
+      res = Response$new(
+        body = response$body,
+        content_type = response$content_type,
+        headers = response$headers,
+        status_code = response$status_code,
+        encode = response$encode
+      )
+      res$cookies = response$cookies
+      ctx = new.env(parent = emptyenv())
+      for (nm in ls(response$context, all.names = TRUE)) {
+        ctx[[nm]] = response$context[[nm]]
+      }
+      res$context = ctx
+      return(res)
+    },
+    #------------------------------------------------------------------------
+    eval_with_error_handling = function(expr, request = private$request, response = private$response) {
+      expanded_traceback = isTRUE(getOption("Ciro.runtime.traceback", TRUE))
+      if (expanded_traceback) {
+        x = try_capture_stack(expr)
+      } else {
+        x = try(expr, silent = TRUE)
+      }
+
+      success = TRUE
+      if (inherits(x, "HTTPErrorRaise")) {
+        # HTTPError response
+        x = x$response
+      } else {
+        if (inherits(x, "error")) {
+          # means UNHANDLED exception in middleware
+          self$logger$error(
+            "",
+            context = list(
+              request_id = request$id,
+              message = get_traceback(x)
+            )
+          )
+          x = self$HTTPError$internal_server_error()
+        }
+      }
+      if (inherits(x, "HTTPError")) {
+        for (field in c("body", "content_type", "headers", "status_code")) {
+          response[[field]] = x[[field]]
+        }
+        response$body = self$HTTPError$encode(x$body)
+        response$encode = identity
+        success = FALSE
+      }
+      return(success)
+    }
+  )
+)

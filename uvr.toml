@@ -1,0 +1,33 @@
+[project]
+name = "Ciro"
+r_version = ">=4.6.0"
+description = "A Fast Framework for Building HTTP APIs"
+
+[dependencies]
+R6 = ">=2.4.0"
+Rcpp = ">=1.0.3"
+checkmate = ">=1.9.4"
+digest = ">=0.6.29"
+jsonlite = ">=1.6"
+methods = "*"
+mime = ">=0.7"
+mirai = ">=2.0.0"
+mizu = ">=0.1.0"
+mori = ">=0.2.0"
+nanonext = ">=1.10.0"
+parallel = "*"
+plumber = "*"
+promises = "*"
+uuid = ">=0.1-2"
+yyjsonr = ">=0.1.18"
+
+[dev-dependencies]
+Rserve = ">=1.7.3"
+curl = "*"
+knitr = "*"
+lgr = ">=0.3.2"
+lintr = "*"
+rmarkdown = "*"
+roxygen2 = "*"
+sys = "*"
+tinytest = ">=1.0.0"

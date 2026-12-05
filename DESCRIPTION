@@ -1,0 +1,74 @@
+Package: Ciro
+Type: Package
+Title: A Fast Framework for Building HTTP APIs
+Description:
+  Allows to easily create high-performance full featured HTTP APIs from R
+  functions. Provides high-level classes such as 'Request', 'Response',
+  'Application', 'Middleware' in order to streamline server side
+  application development. Serves requests with the 'nanonext' HTTP server
+  (C level, cross-platform, TLS and WebSockets). Handlers can run
+  asynchronously in background workers using 'mirai' or 'mizu', with shared
+  state in shared memory via 'mori' and fast JSON (de)serialization via
+  'yyjsonr'. Named in honor of Ciro Jaimes.
+Version: 0.1.0
+Authors@R: c(
+  person(given = "Abraham",
+         family = "Jaimes",
+         role = c("aut", "cre"),
+         email = "abraham.jaimes.mx@gmail.com",
+         comment = c(GitHub = "AbrJA")),
+  person(given = "Dmitry",
+         family = "Selivanov",
+         role = "aut",
+         email = "selivanov.dmitriy@gmail.com",
+         comment = c(ORCID = "0000-0001-5413-1506")),
+  person(given = "Artem",
+         family = "Klevtsov",
+         role = "aut",
+         email = "a.a.klevtsov@gmail.com",
+         comment = c(ORCID = "0000-0003-0492-6647")),
+  person(given = "David",
+         family = "Zimmermann",
+         role = "ctb",
+         email = "david_j_zimmermann@hotmail.com"),
+  person(given = "rexy.ai",
+         role = c("cph", "fnd")))
+URL: https://github.com/AbrJA/ciro
+BugReports: https://github.com/AbrJA/ciro/issues
+License: GPL (>= 2)
+Depends:
+  R (>= 3.6.0)
+Imports:
+  methods,
+  parallel,
+  nanonext (>= 1.10.0),
+  mirai (>= 2.0.0),
+  mizu (>= 0.1.0),
+  mori (>= 0.2.0),
+  yyjsonr (>= 0.1.18),
+  promises,
+  Rcpp (>= 1.0.3),
+  R6 (>= 2.4.0),
+  uuid (>= 0.1-2),
+  checkmate (>= 1.9.4),
+  mime (>= 0.7),
+  jsonlite (>= 1.6),
+  digest (>= 0.6.29)
+Suggests:
+  tinytest (>= 1.0.0),
+  lgr (>= 0.3.2),
+  later,
+  lintr,
+  knitr,
+  rmarkdown,
+  curl,
+  sys,
+  Rserve (>= 1.7.3)
+LinkingTo:
+  Rcpp
+ByteCompile: true
+KeepSource: true
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE, roclets = c("rd", "namespace", "collate"))
+VignetteBuilder: knitr
+Config/roxygen2/version: 8.1.2
