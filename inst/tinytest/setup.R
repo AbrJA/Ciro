@@ -1,3 +1,5 @@
+options(Ciro.runtime.asserts = TRUE)
+
 # get example application
 ex_app = function(name) {
   app_file = system.file("examples", name, "app.R", package = "Ciro")

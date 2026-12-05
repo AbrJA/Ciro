@@ -357,29 +357,29 @@ Application = R6::R6Class(
       if (is.null(request)) {
         request = private$request
         request$set_id()
+        on.exit(private$request$reset())
       }
-      on.exit(private$request$reset())
 
       response = private$response
-      private$eval_with_error_handling({
-        response$reset()
-        response$set_content_type(self$content_type)
-      })
+      response$reset()
+      response$set_content_type(self$content_type)
 
       # log request
-      self$logger$debug(
-        "",
-        context = list(
-          request_id = request$id,
-          request = list(
-            method = request$method,
-            path = request$path,
-            parameters_query = request$parameters_query,
-            parameters_path = request$parameters_path,
-            headers = request$headers
+      if (self$logger$enabled("debug")) {
+        self$logger$debug(
+          "",
+          context = list(
+            request_id = request$id,
+            request = list(
+              method = request$method,
+              path = request$path,
+              parameters_query = request$parameters_query,
+              parameters_path = request$parameters_path,
+              headers = request$headers
+            )
           )
         )
-      )
+      }
 
       # Call middleware for the request
       mw_flag = "process_request"
@@ -387,14 +387,16 @@ Application = R6::R6Class(
       need_call_handler = TRUE
       for (id in seq_along(private$middleware)) {
         mw_id = private$middleware[[id]][["id"]]
-        self$logger$trace(
-          "",
-          context = list(
-            request_id = request$id,
-            middleware = mw_id,
-            message = sprintf("call %s middleware", mw_flag)
+        if (self$logger$enabled("trace")) {
+          self$logger$trace(
+            "",
+            context = list(
+              request_id = request$id,
+              middleware = mw_id,
+              message = sprintf("call %s middleware", mw_flag)
+            )
           )
-        )
+        }
         FUN = private$middleware[[id]][[mw_flag]]
         mw_status = private$eval_with_error_handling(FUN(request, response))
         mw_called = c(mw_called, id)
@@ -407,24 +409,23 @@ Application = R6::R6Class(
 
       # call handler
       if (isTRUE(need_call_handler)) {
-        # as a side effect we will populate request$parameters_path (if any)
-        # handler_id is assigned in the process_request frame
-        handler_status = private$eval_with_error_handling({
-          handler_id = private$match_handler(request, response)
-        })
-        if (isTRUE(handler_status)) {
+        # as a side effect matching populates request$parameters_path (if any)
+        handler_id = private$guarded_value(private$match_handler(request, response))
+        if (!is.null(handler_id)) {
           if (private$handler_is_async(handler_id)) {
             return(private$dispatch_async(request, response, handler_id, mw_called))
           }
           private$eval_with_error_handling({
             FUN = private$handlers[[handler_id]]
-            self$logger$trace(
-              "",
-              context = list(
-                request_id = request$id,
-                message = sprintf("call handler '%s'", handler_id)
+            if (self$logger$enabled("trace")) {
+              self$logger$trace(
+                "",
+                context = list(
+                  request_id = request$id,
+                  message = sprintf("call handler '%s'", handler_id)
+                )
               )
-            )
+            }
             FUN(request, response)
           })
         }
@@ -705,7 +706,7 @@ Application = R6::R6Class(
         list(
           task = task,
           executor = executor,
-          request = request,
+          request = .request_from_data(req_data),
           response = worker_response,
           mw_called = mw_called
         ),
@@ -834,29 +835,33 @@ Application = R6::R6Class(
       # call in reverse order
       for (id in rev(mw_called)) {
         mw_id = private$middleware[[id]][["id"]]
-        self$logger$trace(
-          "",
-          context = list(
-            request_id = request$id,
-            middleware = mw_id,
-            message = sprintf("call %s middleware", mw_flag)
+        if (self$logger$enabled("trace")) {
+          self$logger$trace(
+            "",
+            context = list(
+              request_id = request$id,
+              middleware = mw_id,
+              message = sprintf("call %s middleware", mw_flag)
+            )
           )
-        )
+        }
         FUN = private$middleware[[id]][[mw_flag]]
         private$eval_with_error_handling(FUN(request, response))
       }
 
       # log response
-      self$logger$debug(
-        "",
-        context = list(
-          request_id = request$id,
-          response = list(
-            status_code = response$status_code,
-            headers = response$headers
+      if (self$logger$enabled("debug")) {
+        self$logger$debug(
+          "",
+          context = list(
+            request_id = request$id,
+            response = list(
+              status_code = response$status_code,
+              headers = response$headers
+            )
           )
         )
-      )
+      }
       return(invisible(TRUE))
     },
     #------------------------------------------------------------------------
@@ -877,30 +882,41 @@ Application = R6::R6Class(
       return(res)
     },
     #------------------------------------------------------------------------
+    guarded_value = function(expr, request = private$request, response = private$response) {
+      x = private$run_guarded(expr, request, response)
+      if (inherits(x, "CiroGuardError")) {
+        return(NULL)
+      }
+      return(x)
+    },
+    #------------------------------------------------------------------------
     eval_with_error_handling = function(expr, request = private$request, response = private$response) {
-      expanded_traceback = isTRUE(getOption("Ciro.runtime.traceback", TRUE))
+      x = private$run_guarded(expr, request, response)
+      return(!inherits(x, "CiroGuardError"))
+    },
+    #------------------------------------------------------------------------
+    run_guarded = function(expr, request, response) {
+      expanded_traceback = isTRUE(getOption("Ciro.runtime.traceback", FALSE))
       if (expanded_traceback) {
+        # evaluates in the caller frame and captures the call stack on error
         x = try_capture_stack(expr)
       } else {
         x = try(expr, silent = TRUE)
-      }
-
-      success = TRUE
-      if (inherits(x, "HTTPErrorRaise")) {
-        # HTTPError response
-        x = x$response
-      } else {
-        if (inherits(x, "error")) {
-          # means UNHANDLED exception in middleware
-          self$logger$error(
-            "",
-            context = list(
-              request_id = request$id,
-              message = get_traceback(x)
-            )
-          )
-          x = self$HTTPError$internal_server_error()
+        if (inherits(x, "try-error")) {
+          x = attr(x, "condition")
         }
+      }
+      if (inherits(x, "HTTPErrorRaise")) {
+        x = x$response
+      } else if (inherits(x, "error")) {
+        self$logger$error(
+          "",
+          context = list(
+            request_id = request$id,
+            message = get_traceback(x)
+          )
+        )
+        x = self$HTTPError$internal_server_error()
       }
       if (inherits(x, "HTTPError")) {
         for (field in c("body", "content_type", "headers", "status_code")) {
@@ -908,9 +924,9 @@ Application = R6::R6Class(
         }
         response$body = self$HTTPError$encode(x$body)
         response$encode = identity
-        success = FALSE
+        return(structure(list(), class = "CiroGuardError"))
       }
-      return(success)
+      return(x)
     }
   )
 )

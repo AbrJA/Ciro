@@ -1,4 +1,5 @@
 if (requireNamespace("tinytest", quietly = TRUE)) {
+  options(Ciro.runtime.asserts = TRUE)
   # set a seed to make the test deterministic
   set.seed(42)
 

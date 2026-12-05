@@ -24,6 +24,7 @@ The \code{lgr} package's Logger class (drop-in compatible)
   \itemize{
     \item \href{#method-Logger-initialize}{\code{Logger$new()}}
     \item \href{#method-Logger-set_name}{\code{Logger$set_name()}}
+    \item \href{#method-Logger-enabled}{\code{Logger$enabled()}}
     \item \href{#method-Logger-set_log_level}{\code{Logger$set_log_level()}}
     \item \href{#method-Logger-set_printer}{\code{Logger$set_printer()}}
     \item \href{#method-Logger-trace}{\code{Logger$trace()}}
@@ -79,6 +80,31 @@ By default when \code{printer = NULL} logger writes message in JSON format to \c
       \item{\code{name}}{Logger name.}
     }
     \if{html}{\out{</div>}}
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-Logger-enabled"></a>}}
+\if{latex}{\out{\hypertarget{method-Logger-enabled}{}}}
+\subsection{\code{Logger$enabled()}}{
+  Check whether messages of a given level would be logged. Useful to
+avoid building expensive log contexts in hot paths.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{Logger$enabled(
+  level = c("info", "fatal", "error", "warn", "debug", "trace", "off", "all")
+)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{level}}{Log level to test.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    Logical value.
   }
 }
 

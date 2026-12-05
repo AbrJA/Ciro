@@ -60,10 +60,13 @@ Ciro.headers.split = c(
 
   default_options = options()
 
-  runtime_asserts = Sys.getenv("CIRO_RUNTIME_ASSERTS", unset = TRUE)
+  runtime_asserts = Sys.getenv("CIRO_RUNTIME_ASSERTS", unset = FALSE)
   runtime_asserts = isTRUE(as.logical(runtime_asserts))
+  runtime_traceback = Sys.getenv("CIRO_RUNTIME_TRACEBACK", unset = FALSE)
+  runtime_traceback = isTRUE(as.logical(runtime_traceback))
   ciro_options = list(
     "Ciro.runtime.asserts" = runtime_asserts,
+    "Ciro.runtime.traceback" = runtime_traceback,
     "Ciro.headers.server" = paste(
       paste("Ciro", packageVersion("Ciro"), sep = "/"),
       paste("nanonext", packageVersion("nanonext"), sep = "/"),

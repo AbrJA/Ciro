@@ -22,3 +22,9 @@
   removed.
 * Fixed a latent buffer access in multipart parsing (`strip_quotes()` called
   on an empty optional regex group).
+* Performance: runtime asserts and expanded tracebacks are opt-in
+  (`options(Ciro.runtime.asserts = TRUE)` /
+  `options(Ciro.runtime.traceback = TRUE)`); the request object is pooled in
+  the default backend; log context building is skipped when the level is
+  disabled. The worker task expression is parsed without source references
+  (the srcref attributes added ~3 MB to every dispatch payload).

@@ -161,10 +161,12 @@ Rscript /tmp/opencode/smoke/client.R 6311
 - **Benchmark (oha -z 15s -c 256, mismo host, 16 cores)**:
   * nanonext crudo (handler normal): 24-36K req/s
   * nanonext crudo (handler_stream): ~14-16K req/s (chunked)
-  * Ciro sync: ~1.8K req/s (2.3x plumber)
-  * Ciro mirai async: ~750 req/s hello, ~694 req/s /work(10ms)
-  * Ciro mizu async: ~765 req/s hello, ~725 req/s /work(10ms)
-  * plumber: ~650-780 req/s
+  * Ciro sync: ~2.3K req/s hello (2.9x plumber)
+  * Ciro async (mirai/mizu, 4 workers): ~680-750 req/s hello
+  * Carga pesada (handler 10ms): plumber 84 req/s vs Ciro async ~700 req/s
+    (8.5x) - el caso de uso real (inferencia ML, microservicios)
+  * Referencia del benchmark publico: httpuv ~6K, RestRserve viejo ~2.4K,
+    plumber ~800; los lideres (Julia/Go/Rust) 40-70K son compilados
   * (antes de los fixes: async ~18 req/s; sync ~1.3K)
 
 - **Body vacío + keep-alive**: nanonext no emite Content-Length para bodies

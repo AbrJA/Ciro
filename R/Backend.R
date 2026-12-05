@@ -163,13 +163,34 @@ BackendNanonext = R6::R6Class(
       method = req[["method"]]
       content_type = headers[["content-type"]]
 
-      request = Request$new(
-        path = uri,
-        method = method,
-        headers = headers,
-        body = body,
-        content_type = content_type
-      )
+      # pooled Request: reuse one instance and overwrite its fields.
+      # The async executor keeps an independent snapshot of the request,
+      # so reuse is safe once the task has been dispatched.
+      request = private$request_pool
+      if (is.null(request)) {
+        request = Request$new(
+          path = uri,
+          method = method,
+          headers = headers,
+          body = body,
+          content_type = content_type
+        )
+        private$request_pool = request
+      } else {
+        request$path = uri
+        request$method = method
+        request$headers = headers
+        request$body = body
+        request$content_type = content_type
+        request$parameters_query = list()
+        request$parameters_body = list()
+        request$parameters_path = list()
+        request$files = list()
+        request$cookies = list()
+        request$context = new.env(parent = emptyenv())
+        request$decode = NULL
+        request$set_id()
+      }
       request$parameters_query = private$parse_query(query_string)
       private$parse_body_and_content_type(body, request)
       private$parse_cookies(request)
@@ -240,6 +261,7 @@ BackendNanonext = R6::R6Class(
   ),
   private = list(
     headers_to_split = NULL,
+    request_pool = NULL,
     send_response = function(conn, response) {
       wire = self$convert_response(response)
       headers = wire$headers

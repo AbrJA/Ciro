@@ -42,6 +42,16 @@ Logger = R6::R6Class(
       invisible(self)
     },
     #' @description
+    #' Check whether messages of a given level would be logged. Useful to
+    #' avoid building expensive log contexts in hot paths.
+    #' @param level Log level to test.
+    #' @return Logical value.
+    enabled = function(level = c("info", "fatal", "error", "warn", "debug", "trace", "off", "all")) {
+      level = match.arg(level)
+      level_value = logging_constants[[level]]
+      return(isTRUE(private$level >= level_value) || is.na(private$level))
+    },
+    #' @description
     #' Sets log level.
     #' @param level Log level. Allowed values: info, fatal, error, warn, debug,
     #'   trace, off, all.
