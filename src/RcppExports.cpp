@@ -84,6 +84,51 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// cpp_parse_request
+List cpp_parse_request(SEXP uri_sexp, SEXP method_sexp, SEXP headers_sexp, SEXP body_sexp, SEXP headers_to_split_sexp);
+RcppExport SEXP _Ciro_cpp_parse_request(SEXP uri_sexpSEXP, SEXP method_sexpSEXP, SEXP headers_sexpSEXP, SEXP body_sexpSEXP, SEXP headers_to_split_sexpSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< SEXP >::type uri_sexp(uri_sexpSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type method_sexp(method_sexpSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type headers_sexp(headers_sexpSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type body_sexp(body_sexpSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type headers_to_split_sexp(headers_to_split_sexpSEXP);
+    rcpp_result_gen = Rcpp::wrap(cpp_parse_request(uri_sexp, method_sexp, headers_sexp, body_sexp, headers_to_split_sexp));
+    return rcpp_result_gen;
+END_RCPP
+}
+// cpp_fill_request
+void cpp_fill_request(Environment request, List parsed);
+RcppExport SEXP _Ciro_cpp_fill_request(SEXP requestSEXP, SEXP parsedSEXP) {
+BEGIN_RCPP
+    Rcpp::traits::input_parameter< Environment >::type request(requestSEXP);
+    Rcpp::traits::input_parameter< List >::type parsed(parsedSEXP);
+    cpp_fill_request(request, parsed);
+    return R_NilValue;
+END_RCPP
+}
+// cpp_reset_response
+void cpp_reset_response(Environment response, std::string content_type, std::string server_header);
+RcppExport SEXP _Ciro_cpp_reset_response(SEXP responseSEXP, SEXP content_typeSEXP, SEXP server_headerSEXP) {
+BEGIN_RCPP
+    Rcpp::traits::input_parameter< Environment >::type response(responseSEXP);
+    Rcpp::traits::input_parameter< std::string >::type content_type(content_typeSEXP);
+    Rcpp::traits::input_parameter< std::string >::type server_header(server_headerSEXP);
+    cpp_reset_response(response, content_type, server_header);
+    return R_NilValue;
+END_RCPP
+}
+// cpp_wire_response
+SEXP cpp_wire_response(Environment response);
+RcppExport SEXP _Ciro_cpp_wire_response(SEXP responseSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< Environment >::type response(responseSEXP);
+    rcpp_result_gen = Rcpp::wrap(cpp_wire_response(response));
+    return rcpp_result_gen;
+END_RCPP
+}
 // cpp_router_build
 SEXP cpp_router_build(CharacterVector exact_paths, CharacterVector exact_ids, CharacterVector prefix_paths, CharacterVector prefix_ids, LogicalVector prefix_is_prefix, CharacterVector tmpl_prefixes, CharacterVector tmpl_templates, CharacterVector tmpl_ids);
 RcppExport SEXP _Ciro_cpp_router_build(SEXP exact_pathsSEXP, SEXP exact_idsSEXP, SEXP prefix_pathsSEXP, SEXP prefix_idsSEXP, SEXP prefix_is_prefixSEXP, SEXP tmpl_prefixesSEXP, SEXP tmpl_templatesSEXP, SEXP tmpl_idsSEXP) {
@@ -143,6 +188,10 @@ static const R_CallMethodDef CallEntries[] = {
     {"_Ciro_cpp_parse_multipart_boundary", (DL_FUNC) &_Ciro_cpp_parse_multipart_boundary, 1},
     {"_Ciro_cpp_parse_multipart_body", (DL_FUNC) &_Ciro_cpp_parse_multipart_body, 2},
     {"_Ciro_raw_slice", (DL_FUNC) &_Ciro_raw_slice, 3},
+    {"_Ciro_cpp_parse_request", (DL_FUNC) &_Ciro_cpp_parse_request, 5},
+    {"_Ciro_cpp_fill_request", (DL_FUNC) &_Ciro_cpp_fill_request, 2},
+    {"_Ciro_cpp_reset_response", (DL_FUNC) &_Ciro_cpp_reset_response, 3},
+    {"_Ciro_cpp_wire_response", (DL_FUNC) &_Ciro_cpp_wire_response, 1},
     {"_Ciro_cpp_router_build", (DL_FUNC) &_Ciro_cpp_router_build, 8},
     {"_Ciro_cpp_router_match", (DL_FUNC) &_Ciro_cpp_router_match, 2},
     {"_Ciro_cpp_url_decode", (DL_FUNC) &_Ciro_cpp_url_decode, 1},

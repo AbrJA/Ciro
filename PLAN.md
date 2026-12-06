@@ -161,7 +161,7 @@ Rscript /tmp/opencode/smoke/client.R 6311
 - **Benchmark (oha -z 15s -c 256, mismo host, 16 cores)**:
   * nanonext crudo (handler normal): 24-36K req/s
   * nanonext crudo (handler_stream): ~14-16K req/s (chunked)
-  * Ciro sync: ~2.3K req/s hello (2.9x plumber)
+  * Ciro sync: ~3.26K req/s hello por proceso (4.3x plumber), pipeline 227us
   * Ciro async (mirai/mizu, 4 workers): ~680-750 req/s hello
   * Carga pesada (handler 10ms): plumber 84 req/s vs Ciro async ~700 req/s
     (8.5x) - el caso de uso real (inferencia ML, microservicios)
@@ -188,6 +188,11 @@ Rscript /tmp/opencode/smoke/client.R 6311
 | Ciro 4 procesos hello | 7.797 | 439% | 581 MB |
 | FastAPI /work (10ms, threadpool) | 3.500 | 146% | 263 MB |
 | Ciro /work (10ms, sync) | 695 | 68% | 581 MB |
+| Ciro hello (hot path C++) | ~7.0K agregado 4 proc (arnes limitado), 3.26K/proc | | |
+
+Actualizacion: el hot path C++ (parseo + respuesta + router) bajo el pipeline
+a 227 us/req. El limite del arnes de 4 oha concurrentes ronda 7K req/s, asi
+que el agregado por procesos no refleja el 3.26K/proceso.
 
 Notas: la ventaja de FastAPI en /work viene del threadpool (40 hilos por
 worker) para esperas I/O; con trabajo CPU-bound ambos quedan limitados por

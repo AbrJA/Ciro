@@ -361,8 +361,11 @@ Application = R6::R6Class(
       }
 
       response = private$response
-      response$reset()
-      response$set_content_type(self$content_type)
+      server_header = getOption("Ciro.headers.server")
+      if (is.null(server_header)) {
+        server_header = ""
+      }
+      cpp_reset_response(response, self$content_type, server_header)
 
       mw_called = integer(0)
       task = NULL

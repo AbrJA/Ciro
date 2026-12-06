@@ -25,9 +25,10 @@
 * `serve()` starts several worker processes (one HTTP server each) behind a
   generated nginx configuration - the R equivalent of `gunicorn -w N` /
   `uvicorn --workers N`, for horizontal scaling across CPU cores.
-* The router matching runs in C++ (segment matching, precompiled at
-  registration time) and the request pipeline is guarded by a single
-  `tryCatch` unless the expanded traceback option is enabled.
+* The router matching, request parsing (URI/query/headers/forms/cookies,
+  filling the pooled Request object) and response assembly run in C++
+  (Rcpp); the request pipeline is guarded by a single `tryCatch` unless the
+  expanded traceback option is enabled.
 * Performance: runtime asserts and expanded tracebacks are opt-in
   (`options(Ciro.runtime.asserts = TRUE)` /
   `options(Ciro.runtime.traceback = TRUE)`); the request object is pooled in

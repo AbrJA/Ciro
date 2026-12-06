@@ -29,24 +29,32 @@ EncodeDecodeMiddleware = R6::R6Class(
       self$id = id
 
       self$process_request = function(request, response) {
+        body = request$body
+        # fast path: requests without content type and body need no decoding
+        if (is.null(request$content_type) &&
+            (is.null(body) || (is.raw(body) && length(body) == 0L))) {
+          return(invisible(TRUE))
+        }
         decode = request$decode
         if (!is.function(decode)) {
-          # if it is a request without body and content_type -
-          # just set decode to identity
-          if (is.null(request$content_type) && is.null(request$body)) {
-            decode = identity
-          } else {
-            decode = self$ContentHandlers$get_decode(content_type = request$content_type)
-          }
+          decode = self$ContentHandlers$get_decode(content_type = request$content_type)
         }
-        request$body = decode(request$body)
+        request$body = decode(body)
         invisible(TRUE)
       }
 
       self$process_response = function(request, response) {
-        # this means that response wants RestRerveApplication to select
-        # how to encode automatically
+        # this means that response wants Ciro to select how to encode
+        # automatically
         encode = response$encode
+
+        # fast path: single strings for plain content types are already
+        # in their final representation
+        if (is.null(encode) && is_string(response$body) &&
+            is.null(names(response$body)) &&
+            response$content_type %in% c("text/plain", "text/html", "text/css", "application/javascript")) {
+          return(invisible(TRUE))
+        }
 
         if (!is_string(response$body)) {
           if (!is.function(encode)) {

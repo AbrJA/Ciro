@@ -148,52 +148,20 @@ BackendNanonext = R6::R6Class(
     #'   (raw vector).
     #' @return [Request] object.
     set_request = function(req) {
-      uri = req[["uri"]]
-      query_string = NULL
-      if (grepl("?", uri, fixed = TRUE)) {
-        parts = strsplit(uri, "?", fixed = TRUE)[[1L]]
-        uri = parts[[1L]]
-        query_string = parts[[2L]]
-      }
-      headers = private$parse_headers(req[["headers"]])
-      body = req[["body"]]
-      if (is.null(body)) {
-        body = raw()
-      }
-      method = req[["method"]]
-      content_type = headers[["content-type"]]
-
-      # pooled Request: reuse one instance and overwrite its fields.
-      # The async executor keeps an independent snapshot of the request,
-      # so reuse is safe once the task has been dispatched.
       request = private$request_pool
       if (is.null(request)) {
-        request = Request$new(
-          path = uri,
-          method = method,
-          headers = headers,
-          body = body,
-          content_type = content_type
-        )
+        request = Request$new()
         private$request_pool = request
-      } else {
-        request$path = uri
-        request$method = method
-        request$headers = headers
-        request$body = body
-        request$content_type = content_type
-        request$parameters_query = list()
-        request$parameters_body = list()
-        request$parameters_path = list()
-        request$files = list()
-        request$cookies = list()
-        request$context = new.env(parent = emptyenv())
-        request$decode = NULL
-        request$set_id()
       }
-      request$parameters_query = private$parse_query(query_string)
-      private$parse_body_and_content_type(body, request)
-      private$parse_cookies(request)
+      parsed = cpp_parse_request(
+        req[["uri"]],
+        req[["method"]],
+        req[["headers"]],
+        req[["body"]],
+        private$headers_to_split
+      )
+      cpp_fill_request(request, parsed)
+      request$set_id()
       return(request)
     },
     #' @description
@@ -203,6 +171,10 @@ BackendNanonext = R6::R6Class(
     #' @return List with `status` (integer), `headers` (named character
     #'   vector) and `body` (character or raw vector).
     convert_response = function(response) {
+      fast = cpp_wire_response(response)
+      if (!is.null(fast)) {
+        return(fast)
+      }
       body = response$body
 
       headers = character(0)
@@ -282,99 +254,6 @@ BackendNanonext = R6::R6Class(
       conn$send(body)
       conn$close()
       invisible()
-    },
-    parse_headers = function(headers) {
-      res = list()
-      if (length(headers) > 0L) {
-        nm = tolower(names(headers))
-        for (i in seq_along(headers)) {
-          value = headers[[i]]
-          if (nm[[i]] %in% private$headers_to_split && grepl(",", value, fixed = TRUE)) {
-            value = trimws(strsplit(value, ",", fixed = TRUE)[[1L]])
-          }
-          res[[nm[[i]]]] = value
-        }
-      }
-      return(res)
-    },
-    parse_query = function(query_string) {
-      res = structure(list(), names = character())
-      if (is_string(query_string) && nzchar(query_string)) {
-        parts = strsplit(query_string, "&", fixed = TRUE)[[1L]]
-        pairs = strsplit(parts, "=", fixed = TRUE)
-        keys = vapply(pairs, `[[`, FUN.VALUE = character(1), 1L)
-        values = vapply(pairs, function(pair) {
-          if (length(pair) > 1L) pair[[2L]] else ""
-        }, FUN.VALUE = character(1))
-        keys = cpp_url_decode(gsub("+", " ", keys, fixed = TRUE))
-        values = cpp_url_decode(gsub("+", " ", values, fixed = TRUE))
-        res = as.list(values)
-        names(res) = keys
-        # omit empty keys and empty values
-        res = res[nzchar(names(res)) & nzchar(values)]
-      }
-      return(res)
-    },
-    parse_form_urlencoded = function(body, request) {
-      if (length(body) > 0L) {
-        body = rawToChar(body)
-        parts = strsplit(body, "&", fixed = TRUE)[[1L]]
-        pairs = strsplit(parts, "=", fixed = TRUE)
-        keys = vapply(pairs, `[[`, FUN.VALUE = character(1), 1L)
-        values = vapply(pairs, function(pair) {
-          if (length(pair) > 1L) pair[[2L]] else ""
-        }, FUN.VALUE = character(1))
-        keys = cpp_url_decode(gsub("+", " ", keys, fixed = TRUE))
-        values = cpp_url_decode(gsub("+", " ", values, fixed = TRUE))
-        res = as.list(values)
-        names(res) = keys
-        res = res[nzchar(names(res)) & nzchar(values)]
-        request$parameters_body = res
-      }
-      return(request)
-    },
-    parse_form_multipart = function(body, request) {
-      boundary = cpp_parse_multipart_boundary(request$content_type)
-      res = cpp_parse_multipart_body(body, boundary)
-      if (length(res$values) > 0L) {
-        values = unlist(res$values, use.names = TRUE)
-        values = values[nzchar(names(values)) & nzchar(values)]
-        keys = cpp_url_decode(names(values))
-        values = cpp_url_decode(values)
-        request$parameters_body[keys] = values
-      }
-      if (length(res$files) > 0L) {
-        request$files = res$files
-        keys = cpp_url_decode(names(res$files))
-        values = cpp_url_decode(vapply(res$files, "[[", character(1), "filename"))
-        request$parameters_body[keys] = values
-      }
-      return(request)
-    },
-    parse_body_and_content_type = function(body, request) {
-      if (is.null(request$content_type)) {
-        request$content_type = "text/plain"
-      }
-      if (length(body) == 0L) {
-        return(request)
-      }
-      if (identical(request$content_type, "application/x-www-form-urlencoded")) {
-        return(private$parse_form_urlencoded(body, request))
-      }
-      if (startsWith(request$content_type, "multipart/form-data")) {
-        return(private$parse_form_multipart(body, request))
-      }
-      return(request)
-    },
-    parse_cookies = function(request) {
-      cookie = request$headers[["cookie"]]
-      if (!is.null(cookie)) {
-        if (length(cookie) > 1L) {
-          cookie = paste(cookie, collapse = "; ")
-        }
-        request$cookies = cpp_parse_cookies(trimws(strsplit(cookie, ";", fixed = TRUE)[[1L]]))
-      }
-      return(request)
     }
   )
 )
