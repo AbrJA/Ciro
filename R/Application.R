@@ -369,12 +369,14 @@ Application = R6::R6Class(
 
       mw_called = integer(0)
       task = NULL
+      log_debug = self$logger$enabled("debug")
+      log_trace = self$logger$enabled("trace")
 
       # one tryCatch guards the whole request phase (per-step wrappers are
       # only used when the expanded traceback option is enabled)
       tryCatch({
         # log request
-        if (self$logger$enabled("debug")) {
+        if (log_debug) {
           self$logger$debug(
             "",
             context = list(
@@ -395,7 +397,7 @@ Application = R6::R6Class(
         need_call_handler = TRUE
         for (id in seq_along(private$middleware)) {
           mw_id = private$middleware[[id]][["id"]]
-          if (self$logger$enabled("trace")) {
+          if (log_trace) {
             self$logger$trace(
               "",
               context = list(
@@ -423,11 +425,17 @@ Application = R6::R6Class(
             handler_id = NULL
           }
           if (!is.null(handler_id)) {
-            if (private$handler_is_async(handler_id)) {
+            async_flag = private$handler_async[[handler_id]]
+            is_async = if (is.null(async_flag)) {
+              !identical(self$executor, "sync")
+            } else {
+              isTRUE(async_flag)
+            }
+            if (is_async) {
               task = private$dispatch_async(request, response, handler_id, mw_called)
             } else {
               FUN = private$handlers[[handler_id]]
-              if (self$logger$enabled("trace")) {
+              if (log_trace) {
                 self$logger$trace(
                   "",
                   context = list(
@@ -854,10 +862,12 @@ Application = R6::R6Class(
     #------------------------------------------------------------------------
     run_response_phase = function(request, response, mw_called) {
       mw_flag = "process_response"
+      log_trace = self$logger$enabled("trace")
+      log_debug = self$logger$enabled("debug")
       # call in reverse order
       for (id in rev(mw_called)) {
         mw_id = private$middleware[[id]][["id"]]
-        if (self$logger$enabled("trace")) {
+        if (log_trace) {
           self$logger$trace(
             "",
             context = list(
@@ -879,7 +889,7 @@ Application = R6::R6Class(
       }
 
       # log response
-      if (self$logger$enabled("debug")) {
+      if (log_debug) {
         self$logger$debug(
           "",
           context = list(

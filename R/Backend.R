@@ -161,7 +161,6 @@ BackendNanonext = R6::R6Class(
         private$headers_to_split
       )
       cpp_fill_request(request, parsed)
-      request$set_id()
       return(request)
     },
     #' @description

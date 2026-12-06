@@ -46,9 +46,12 @@ Logger = R6::R6Class(
     #' avoid building expensive log contexts in hot paths.
     #' @param level Log level to test.
     #' @return Logical value.
-    enabled = function(level = c("info", "fatal", "error", "warn", "debug", "trace", "off", "all")) {
-      level = match.arg(level)
-      level_value = logging_constants[[level]]
+    enabled = function(level = "info") {
+      level_value = switch(level,
+        fatal = 100, error = 200, warn = 300, info = 400,
+        debug = 500, trace = 600, off = 0, all = NA_real_,
+        stop("unknown log level: ", level, call. = FALSE)
+      )
       return(isTRUE(private$level >= level_value) || is.na(private$level))
     },
     #' @description

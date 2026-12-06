@@ -161,7 +161,8 @@ Rscript /tmp/opencode/smoke/client.R 6311
 - **Benchmark (oha -z 15s -c 256, mismo host, 16 cores)**:
   * nanonext crudo (handler normal): 24-36K req/s
   * nanonext crudo (handler_stream): ~14-16K req/s (chunked)
-  * Ciro sync: ~3.26K req/s hello por proceso (4.3x plumber), pipeline 227us
+  * Ciro sync: ~4.0K req/s hello por proceso (5.2x plumber), pipeline 171us
+    (+2% con LD_PRELOAD=libjemalloc)
   * Ciro async (mirai/mizu, 4 workers): ~680-750 req/s hello
   * Carga pesada (handler 10ms): plumber 84 req/s vs Ciro async ~700 req/s
     (8.5x) - el caso de uso real (inferencia ML, microservicios)

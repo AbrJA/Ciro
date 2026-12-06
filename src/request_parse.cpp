@@ -2,6 +2,8 @@
 #include <string>
 #include <vector>
 #include <cstdlib>
+#include <random>
+#include <cstdio>
 
 using namespace Rcpp;
 
@@ -12,6 +14,23 @@ Rcpp::List cpp_parse_multipart_body(Rcpp::RawVector body, const char *boundary);
 Rcpp::List cpp_parse_cookies(Rcpp::CharacterVector x);
 
 namespace {
+
+std::string ciro_request_id() {
+  static std::mt19937_64 engine(std::random_device{}() ^
+    static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(&engine)));
+  static std::uint64_t counter = 0;
+  std::uint64_t a = engine();
+  std::uint64_t b = engine() ^ (++counter);
+  char buf[37];
+  std::snprintf(buf, sizeof(buf),
+                "%08x-%04x-%04x-%04x-%012llx",
+                static_cast<unsigned>(a & 0xFFFFFFFFu),
+                static_cast<unsigned>((a >> 32) & 0xFFFFu),
+                static_cast<unsigned>((b & 0x0FFFu) | 0x4000u),
+                static_cast<unsigned>(((b >> 12) & 0x3FFFu) | 0x8000u),
+                static_cast<unsigned long long>(b >> 26));
+  return std::string(buf);
+}
 
 SEXP ciro_new_env() {
 #if R_VERSION >= R_Version(4, 5, 0)
@@ -308,6 +327,11 @@ void cpp_fill_request(Environment request, List parsed) {
   request.assign("cookies", parsed["cookies"]);
   request.assign("decode", R_NilValue);
   request.assign("context", ciro_new_env());
+  Environment enclos = request[".__enclos_env__"];
+  if (!Rf_isNull(enclos.get("private"))) {
+    Environment priv = enclos["private"];
+    priv.assign("request_id", ciro_request_id());
+  }
   return;
 }
 

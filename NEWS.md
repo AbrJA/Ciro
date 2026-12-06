@@ -29,6 +29,8 @@
   filling the pooled Request object) and response assembly run in C++
   (Rcpp); the request pipeline is guarded by a single `tryCatch` unless the
   expanded traceback option is enabled.
+* Request ids are generated in C++, log-level checks are computed once per
+  request, and the per-handler async flag avoids an extra method call.
 * Performance: runtime asserts and expanded tracebacks are opt-in
   (`options(Ciro.runtime.asserts = TRUE)` /
   `options(Ciro.runtime.traceback = TRUE)`); the request object is pooled in
