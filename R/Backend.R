@@ -93,6 +93,9 @@ BackendNanonext = R6::R6Class(
       # worker finishes).
       handler_fn = function(conn, req) {
         request = self$set_request(req)
+        if (length(app$shared) > 0L) {
+          request$context$shared = as.list(app$shared)
+        }
         result = try(app$process_request(request), silent = TRUE)
         if (inherits(result, "try-error")) {
           app$logger$error("",

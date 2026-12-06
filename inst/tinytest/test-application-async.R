@@ -35,7 +35,7 @@ rq = Request$new(path = "/echo", method = "POST", body = charToRaw('{"x": 1}'), 
 task = app3$process_request(rq)
 expect_true(inherits(task, "CiroTask"))
 rs = app3$process_task(task)
-expect_equivalent(yyjsonr::read_json_str(rs$body), list(x = 1))
+expect_equivalent(yyjsonr::read_json_raw(rs$body), list(x = 1))
 expect_equal(rs$content_type, "application/json")
 
 # --- HTTPError raised inside a daemon ---
@@ -83,7 +83,7 @@ app3$add_get("/say/{name}", function(request, response) {
 rq = Request$new(path = "/say/world")
 task = app3$process_request(rq)
 rs = app3$process_task(task)
-expect_equivalent(yyjsonr::read_json_str(rs$body), list(hello = "world"))
+expect_equivalent(yyjsonr::read_json_raw(rs$body), list(hello = "world"))
 
 # --- share() registers objects (mori backed) ---
 app5 = Application$new(content_type = "application/json", executor = "mirai")
@@ -101,7 +101,7 @@ app5$add_get("/model", function(request, response) {
 rq = Request$new(path = "/model")
 task = app5$process_request(rq)
 rs = app5$process_task(task)
-expect_equivalent(yyjsonr::read_json_str(rs$body), list(name = "m1", n = 10L))
+expect_equivalent(yyjsonr::read_json_raw(rs$body), list(name = "m1", n = 10L))
 
 # --- handler returning a new Response object ---
 app6 = Application$new(content_type = "text/plain", executor = "mirai")
@@ -124,7 +124,7 @@ task = app7$process_request(rq)
 expect_true(inherits(task, "CiroTask"))
 expect_true(inherits(task$task, "mizu_task"))
 rs = app7$process_task(task)
-body = yyjsonr::read_json_str(rs$body)
+body = yyjsonr::read_json_raw(rs$body)
 expect_equal(body$engine, "mizu")
 expect_true(body$worker != Sys.getpid())
 

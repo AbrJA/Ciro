@@ -493,10 +493,11 @@ Application = R6::R6Class(
       return(private$complete_task(task, value))
     },
     #' @description
-    #' Stores an object in shared memory so that asynchronous handlers
-    #' running in background workers (`mirai` daemons / `mizu` pool) can
-    #' consume it with zero-copy (the shared object is serialized as a
-    #' ~30-byte identifier instead of its contents).
+    #' Stores an object in shared memory so that handlers running in
+    #' background workers (`mirai` daemons / `mizu` pool) and in other
+    #' `serve()` worker processes can consume it with zero-copy (the shared
+    #' object is serialized as a ~30-byte identifier instead of its
+    #' contents).
     #'
     #' Inside handlers the shared objects are available through
     #' `request$context$shared` (a list, keyed by `name`).
@@ -701,7 +702,7 @@ Application = R6::R6Class(
         executor = "mirai"
       }
       worker_response = private$clone_response(response)
-      if (length(self$shared) > 0L) {
+      if (length(self$shared) > 0L && is.null(request$context$shared)) {
         request$context$shared = as.list(self$shared)
       }
       self$logger$trace("",

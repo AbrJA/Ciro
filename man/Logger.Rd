@@ -91,9 +91,7 @@ By default when \code{printer = NULL} logger writes message in JSON format to \c
 avoid building expensive log contexts in hot paths.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
-    \preformatted{Logger$enabled(
-  level = c("info", "fatal", "error", "warn", "debug", "trace", "off", "all")
-)}
+    \preformatted{Logger$enabled(level = "info")}
     \if{html}{\out{</div>}}
   }
   \subsection{Arguments}{

@@ -503,10 +503,11 @@ or an error condition.}
 \if{html}{\out{<a id="method-Application-share"></a>}}
 \if{latex}{\out{\hypertarget{method-Application-share}{}}}
 \subsection{\code{Application$share()}}{
-  Stores an object in shared memory so that asynchronous handlers
-running in background workers (\code{mirai} daemons / \code{mizu} pool) can
-consume it with zero-copy (the shared object is serialized as a
-~30-byte identifier instead of its contents).
+  Stores an object in shared memory so that handlers running in
+background workers (\code{mirai} daemons / \code{mizu} pool) and in other
+\code{serve()} worker processes can consume it with zero-copy (the shared
+object is serialized as a ~30-byte identifier instead of its
+contents).
 
 Inside handlers the shared objects are available through
 \code{request$context$shared} (a list, keyed by \code{name}).

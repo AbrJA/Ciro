@@ -66,7 +66,7 @@ expect_error(decoder(rawToChar("1 = 1")))
 # Test predefined encoders when charset and that ContentHandlers functions are case insensitive
 for (ct in c("application/json; charset=utf-8", "APPlication/JSON; charset=utf-8")) {
   encoder = obj$get_encode(ct)
-  expect_equal(encoder(list(param = 'value')), "{\"param\":\"value\"}")
+  expect_equal(encoder(list(param = 'value')), charToRaw("{\"param\":\"value\"}"))
 }
 for (ct in c("text/plain; charset=utf-8", "TEXT/plain; charset=latin1")) {
   encoder = obj$get_encode(ct)

@@ -8,7 +8,7 @@ app = ex_app("content-handlers")
 
 request_json = Request$new(path = "/json")
 rs = app$process_request(request_json)
-expect_equal(rs$body, "{\"answer\":\"json\"}")
+expect_equal(rs$body, charToRaw("{\"answer\":\"json\"}"))
 expect_equal(rs$content_type, "application/json")
 
 request_text = Request$new(path = "/text")
@@ -40,7 +40,7 @@ ContentHandlers = Ciro:::ContentHandlersFactory$new()
 HTTPError$set_encode(ContentHandlers$get_encode("application/json"))
 request_404 = Request$new(path = "/404")
 rs = app$process_request(request_404)
-expect_equal(rs$body, "{\"error\":\"404 Not Found\"}")
+expect_equal(rs$body, charToRaw("{\"error\":\"404 Not Found\"}"))
 expect_equal(rs$content_type, "application/json")
 
 # Test reset method
@@ -71,7 +71,7 @@ files = c("test.R", "test.txt", "testdata.csv", "testdata.rds", "testplot.jpg",
           "testplot.pdf", "testplot.png")
 request_static_files = Request$new(path = "/list_static_files")
 rs = app$process_request(request_static_files)
-expect_equal(sort(yyjsonr::read_json_str(rs$body)), sort(files))
+expect_equal(sort(yyjsonr::read_json_raw(rs$body)), sort(files))
 
 for (file in files) {
   request_file = Request$new(path = paste0("/static/", file))

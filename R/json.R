@@ -25,6 +25,25 @@ to_json = function(x, unbox = TRUE)  {
   yyjsonr::write_json_str(x, opts)
 }
 
+# internal: JSON response encoding straight to a raw vector (avoids an
+# extra string copy for large payloads)
+to_json_raw = function(x, unbox = TRUE) {
+  opts = yyjsonr::opts_write_json(
+    auto_unbox = unbox,
+    dataframe = "columns",
+    num_specials = "null",
+    str_specials = "null",
+    null = "null"
+  )
+  res = yyjsonr::write_json_raw(x, opts)
+  # write_json_raw terminates the buffer with a NUL byte
+  n = length(res)
+  if (n > 0L && res[[n]] == as.raw(0)) {
+    res = res[-n]
+  }
+  return(res)
+}
+
 from_json = function(x) {
   opts = yyjsonr::opts_read_json(
     promote_num_to_string = TRUE,

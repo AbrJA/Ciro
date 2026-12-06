@@ -116,7 +116,7 @@ ContentHandlersFactory = R6::R6Class(
       private$supported_decode_types = NULL
 
       # set default encoders
-      self$set_encode("application/json", to_json)
+      self$set_encode("application/json", to_json_raw)
       self$set_encode("text/plain", to_string)
       self$set_encode("text/html", to_string)
       self$set_encode("text/css", to_string)

@@ -31,6 +31,12 @@
   expanded traceback option is enabled.
 * Request ids are generated in C++, log-level checks are computed once per
   request, and the per-handler async flag avoids an extra method call.
+* JSON responses are encoded straight to a raw vector with `yyjsonr`
+  (`write_json_raw`), avoiding an extra string copy for large payloads.
+* Shared state (`Application$share()`) is exposed to every handler through
+  `request$context$shared` - including synchronous handlers and
+  `serve()` worker processes - so multi-process deployments read shared
+  memory with zero copies.
 * Performance: runtime asserts and expanded tracebacks are opt-in
   (`options(Ciro.runtime.asserts = TRUE)` /
   `options(Ciro.runtime.traceback = TRUE)`); the request object is pooled in

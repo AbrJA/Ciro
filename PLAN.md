@@ -210,3 +210,16 @@ SO_REUSEADDR; nanonext no lo expone. Para competir con uvicorn haria falta:
 (2) SO_REUSEPORT/lista de listeners compartida en nanonext (upstream),
 (3) hot path compilado (router hecho; parseo/respuesta pendiente),
 (4) launcher multi-proceso (hecho con serve()).
+
+
+## Estrategia de rendimiento real (produccion)
+
+El cuello en cargas reales esta en serializacion JSON, estado compartido y
+ejecucion paralela, no en el orquestador. Decisiones:
+- JSON nativo con yyjsonr, encode directo a raw (sin copia a string).
+- Estado de primera clase con mori: `app$share()` visible en
+  `request$context$shared` para handlers sync, async y workers de `serve()`.
+- Hibrido explicito: rutas ligeras sync, rutas pesadas async (mirai/mizu).
+- Mejoras de bajo nivel pendientes: lazy parsing (marginal ~10us) y
+  contribuciones upstream a nanonext (SO_REUSEPORT, bulk send, respuestas
+  diferidas nativas) - los unicos cambios que suben el techo del servidor.
