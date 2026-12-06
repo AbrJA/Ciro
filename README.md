@@ -2,48 +2,71 @@
 
 Named in honor of **Ciro Jaimes**.
 
-
 <!-- badges: start -->
 [![R build status](https://github.com/AbrJA/ciro/workflows/R-CMD-check/badge.svg)](https://github.com/AbrJA/ciro/actions)
 [![License](https://eddelbuettel.github.io/badges/GPL2+.svg)](http://www.gnu.org/licenses/gpl-2.0.html)
 <!-- badges: end -->
 
-[Ciro](https://github.com/AbrJA/ciro) is an R web API framework for building **high-performance** AND **robust** microservices and app backends. It serves requests with the [nanonext](https://github.com/shikokuchuo/nanonext) HTTP server (C level, cross-platform, TLS and WebSockets). Handlers can run asynchronously in background workers - [mirai](https://github.com/shikokuchuo/mirai) daemons (no `fork()`, safe with OpenBLAS/data.table/torch, scales to remote machines) or a local [mizu](https://github.com/shikokuchuo/mizu) pool (shared memory, sub-microsecond dispatch) - with shared state in shared memory via [mori](https://github.com/shikokuchuo/mori) (zero-copy for workers) and fast JSON (de)serialization via [yyjsonr](https://github.com/coolbutuseless/yyjsonr).
+[Ciro](https://github.com/AbrJA/ciro) is an R web API framework for building
+**high-performance** and **robust** microservices and app backends:
+
+- Requests are served by the [nanonext](https://github.com/shikokuchuo/nanonext)
+  HTTP server (C level, keep-alive, cross-platform Linux/macOS/Windows, TLS and
+  WebSockets).
+- Heavy handlers run asynchronously in background workers:
+  [mirai](https://github.com/shikokuchuo/mirai) daemons (no `fork()`, safe with
+  OpenBLAS/data.table/torch, can scale to remote machines) or a local
+  [mizu](https://github.com/shikokuchuo/mizu) pool (shared memory, ultra-low
+  dispatch latency).
+- State is shared with zero copies through
+  [mori](https://github.com/shikokuchuo/mori) shared memory.
+- JSON is (de)serialized with [yyjsonr](https://github.com/coolbutuseless/yyjsonr).
+- Routing, request parsing and response assembly run in compiled C++ (Rcpp);
+  handlers still receive the familiar `Request` / `Response` R6 objects.
 
 ## Quick start
 
-Creating application is as simple as:
 ```r
 library(Ciro)
+
 app = Application$new()
 
 app$add_get(
-  path = "/health", 
+  path = "/health",
   FUN = function(.req, .res) {
     .res$set_body("OK")
   })
 
 app$add_post(
-  path = "/addone", 
+  path = "/addone",
   FUN = function(.req, .res) {
     result = list(x = .req$body$x + 1L)
     .res$set_content_type("application/json")
     .res$set_body(result)
   })
 
-
 backend = BackendNanonext$new()
 backend$start(app, http_port = 8080)
 ```
 
+Test it with `curl`:
+
+```sh
+curl localhost:8080/health
+# OK
+curl -H "Content-Type: application/json" -d '{"x":10}' localhost:8080/addone
+# {"x":11}
+```
+
 ### Asynchronous handlers
 
-Heavy handlers run in background workers without blocking the server:
+Heavy handlers run in background workers without blocking the server. Mark
+routes with `async = TRUE` (or set the executor for the whole app):
 
 ```r
 app = Application$new(executor = "mirai", n_workers = 4)
 
-# share a big object once - workers read it from shared memory (zero-copy)
+# register a big object once - workers read it from shared memory (zero-copy)
 app$share("model", trained_model)
 
 app$add_post(
@@ -55,58 +78,105 @@ app$add_post(
   async = TRUE)
 ```
 
-Test it with `curl`:
+Use `executor = "mizu"` for the fastest local dispatch, or `"sync"` (and
+`async = FALSE` per route) for cheap endpoints that should answer inline.
+Shared objects registered with `app$share()` are available through
+`request$context$shared` in synchronous handlers, asynchronous workers and
+`serve()` worker processes.
 
-```sh
-curl localhost:8080/health
-# OK
-curl -H "Content-Type: application/json" -d '{"x":10}' localhost:8080/addone
-# {"x":11}
+### Serving with multiple workers
+
+`serve()` starts several worker processes - each with its own HTTP server -
+and writes an nginx configuration for a single public port. This is the R
+equivalent of `gunicorn -w N` / `uvicorn --workers N` and it is how request
+parsing, routing and responses scale across CPU cores:
+
+```r
+serve(app, port = 8080, workers = 4)
+# nginx gets started when available; otherwise the generated config is
+# printed together with the per-worker ports
 ```
+
+Without nginx the workers listen on `port + 1`, `port + 2`, ... and their
+process ids are exposed through the returned `CiroServe` handle
+(`$pids`, `$stop()`).
+
 ### Autocomplete
 
-Using convenient `.req`, `.res` names for handler arguments allows to leverage autocomplete.
-
-<img src="https://s3.eu-west-1.amazonaws.com/cdn.rexy.ai/assets/req-res.gif" width="640" style="vertical-align:bottom">
-
-## Learn Ciro
-
-- follow [quick start guide on https://github.com/AbrJA/ciro) for more details.
-- see "Articles" section on https://github.com/AbrJA/ciro
-- check out [examples on https://github.com/AbrJA/ciro](https://github.com/AbrJA/ciro/tree/master/inst/examples)
+Using the convenient `.req` / `.res` names for handler arguments enables
+autocompletion in RStudio/Positron.
 
 ## Features
 
-- Stable, easy to install, few dependencies
-- Concise and intuitive syntax
-- Well documented, comes with **many examples** - see [inst/examples](https://github.com/AbrJA/ciro/tree/master/inst/examples)
-- Fully featured http server with the **support for URL encoded and multipart forms**
-- Build **safe and secure applications** - Ciro supports *https*, provides building blocks for basic/token authentication
-- **Raise meaningful http errors** and allows to interrupt request handling from any place of the user code
-- Saves you from boilerplate code:
-  - automatically decodes request body from the common formats
-  - automatically encodes response body to the common formats
-  - automatically parses URI templates (such as `/get/{item_id}`)
-  - helps to expose OpenAPI and Swagger/Redoc/Rapidoc UI
-- It is [fast](https://github.com/AbrJA/ciro)!
+- Concise and intuitive syntax inspired by Express / Flask / RestRserve
+- Compiled hot path: C++ router (exact hash + template matching), request
+  parsing (URI/query/headers/forms/cookies/multipart) and response assembly
+- Keep-alive HTTP/1.1 server in C with TLS, WebSockets and chunked streaming
+- Asynchronous handlers on `mirai` daemons or a `mizu` pool, with a simple
+  per-route `async` flag and a strategy-style `executor` choice
+- Zero-copy shared state with `mori` (`app$share()`)
+- Fast JSON with `yyjsonr` (raw-to-raw for responses)
+- Middlewares, CORS, ETag caching, basic/token authentication
+- Meaningful HTTP errors (`raise(HTTPError$...)`)
+- OpenAPI exposure plus Swagger/Redoc/RapiDoc UI helpers
+- Multi-process serving (`serve()`) with an nginx configuration generator
+- Natively supported on Linux, macOS and Windows (no `fork()` required)
 
-![](https://github.com/AbrJA/ciro/blob/master/vignettes/img/bench-rps.png?raw=true)
+## Performance
+
+Measured on a 16-core Linux machine with `oha` (keep-alive, 15 s runs). These
+numbers are indicative - always benchmark your own endpoints and machine:
+
+| Scenario | Requests/second |
+|---|---|
+| Synchronous lightweight route (per process) | ~3,900 |
+| Async handler, 4 mirai workers (light route) | ~815 |
+| Async handler, 4 mizu workers (light route) | ~865 |
+| Async handler, 4 workers, 10 ms handler | ~700-730 |
+| Raw nanonext stream handler (engine ceiling) | ~15,000 |
+
+For reference, `plumber` measures ~765 req/s and `plumber2` with `mirai`
+async ~150 req/s under the same harness. Memory: ~145 MB per Ciro worker
+(the full R + nanonext + mirai/mizu stack preloaded).
 
 ## Installation
 
-### From CRAN
+Ciro is not on CRAN yet; install it from GitHub:
+
 ```r
-install.packages("Ciro", repos = "https://cloud.r-project.org")
+# with pak
+pak::pak("AbrJA/ciro")
+
+# or with remotes
+remotes::install_github("AbrJA/ciro")
 ```
+
+Requires R >= 4.3.
+
+## Learn Ciro
+
+- Quick start and articles: https://github.com/AbrJA/ciro
+- Runnable examples: [inst/examples](https://github.com/AbrJA/ciro/tree/main/inst/examples)
 
 ## Contributing
 
-Guidelines for filing issues / pull requests - [CONTRIBUTING.md](https://github.com/AbrJA/ciro/blob/master/CONTRIBUTING.md).
+Guidelines for filing issues / pull requests:
+[CONTRIBUTING.md](https://github.com/AbrJA/ciro/blob/main/CONTRIBUTING.md).
 
 ## Acknowledgements
 
-- [Jeff Allen](https://github.com/trestletech) (@trestletech) for his work on Swagger UI in [plumber](https://github.com/rstudio/plumber) (from where we took inspiration for our implementation)
-- [Brodie Gaslam](https://github.com/brodieG) (@brodieG) for help with understanding on how to get traceback from try-catch function calls. Also thanks [Hadley Wickham](https://github.com/hadley) (@hadley) for `evaluate::try_capture_stack` function which we use for this purpose.
+- [Dmitry Selivanov](https://github.com/dselivanov), [Artem Klevtsov](https://github.com/artemklevtsov)
+  and [David Zimmermann](https://github.com/DavZim) - authors of RestRserve,
+  the framework Ciro takes its design inspiration from.
+- [Charlie Gao](https://github.com/shikokuchuo) (@shikokuchuo) for `nanonext`,
+  `mirai`, `mizu` and `mori`.
+- [Jeff Allen](https://github.com/trestletech) (@trestletech) for his work on
+  Swagger UI in [plumber](https://github.com/rstudio/plumber) (from where we
+  took inspiration for our implementation).
+- [Brodie Gaslam](https://github.com/brodieG) (@brodieG) for help with
+  understanding how to get tracebacks from try-catch function calls. Also
+  thanks [Hadley Wickham](https://github.com/hadley) (@hadley) for
+  `evaluate::try_capture_stack` which we use for this purpose.
 
 ## Known limitations
 
@@ -115,6 +185,10 @@ Guidelines for filing issues / pull requests - [CONTRIBUTING.md](https://github.
   Use `Application$share()` (shared memory via mori) for large or shared state.
 - The synchronous executor runs handlers on the server thread: use the
   asynchronous executors for CPU-heavy work.
+- Responses are sent with chunked transfer-encoding (HTTP/1.1); there is no
+  `Content-Length` for streamed responses.
+- A single public port for `serve()` requires nginx; transparent multi-process
+  binding (SO_REUSEPORT) is not exposed by nanonext yet.
 
 ## Related projects
 
