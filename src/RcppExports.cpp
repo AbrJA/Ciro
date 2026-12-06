@@ -84,6 +84,34 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// cpp_router_build
+SEXP cpp_router_build(CharacterVector exact_paths, CharacterVector exact_ids, CharacterVector prefix_paths, CharacterVector prefix_ids, LogicalVector prefix_is_prefix, CharacterVector tmpl_prefixes, CharacterVector tmpl_templates, CharacterVector tmpl_ids);
+RcppExport SEXP _Ciro_cpp_router_build(SEXP exact_pathsSEXP, SEXP exact_idsSEXP, SEXP prefix_pathsSEXP, SEXP prefix_idsSEXP, SEXP prefix_is_prefixSEXP, SEXP tmpl_prefixesSEXP, SEXP tmpl_templatesSEXP, SEXP tmpl_idsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< CharacterVector >::type exact_paths(exact_pathsSEXP);
+    Rcpp::traits::input_parameter< CharacterVector >::type exact_ids(exact_idsSEXP);
+    Rcpp::traits::input_parameter< CharacterVector >::type prefix_paths(prefix_pathsSEXP);
+    Rcpp::traits::input_parameter< CharacterVector >::type prefix_ids(prefix_idsSEXP);
+    Rcpp::traits::input_parameter< LogicalVector >::type prefix_is_prefix(prefix_is_prefixSEXP);
+    Rcpp::traits::input_parameter< CharacterVector >::type tmpl_prefixes(tmpl_prefixesSEXP);
+    Rcpp::traits::input_parameter< CharacterVector >::type tmpl_templates(tmpl_templatesSEXP);
+    Rcpp::traits::input_parameter< CharacterVector >::type tmpl_ids(tmpl_idsSEXP);
+    rcpp_result_gen = Rcpp::wrap(cpp_router_build(exact_paths, exact_ids, prefix_paths, prefix_ids, prefix_is_prefix, tmpl_prefixes, tmpl_templates, tmpl_ids));
+    return rcpp_result_gen;
+END_RCPP
+}
+// cpp_router_match
+List cpp_router_match(SEXP router_ptr, const std::string& path);
+RcppExport SEXP _Ciro_cpp_router_match(SEXP router_ptrSEXP, SEXP pathSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< SEXP >::type router_ptr(router_ptrSEXP);
+    Rcpp::traits::input_parameter< const std::string& >::type path(pathSEXP);
+    rcpp_result_gen = Rcpp::wrap(cpp_router_match(router_ptr, path));
+    return rcpp_result_gen;
+END_RCPP
+}
 // cpp_url_decode
 Rcpp::CharacterVector cpp_url_decode(Rcpp::CharacterVector x);
 RcppExport SEXP _Ciro_cpp_url_decode(SEXP xSEXP) {
@@ -115,6 +143,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_Ciro_cpp_parse_multipart_boundary", (DL_FUNC) &_Ciro_cpp_parse_multipart_boundary, 1},
     {"_Ciro_cpp_parse_multipart_body", (DL_FUNC) &_Ciro_cpp_parse_multipart_body, 2},
     {"_Ciro_raw_slice", (DL_FUNC) &_Ciro_raw_slice, 3},
+    {"_Ciro_cpp_router_build", (DL_FUNC) &_Ciro_cpp_router_build, 8},
+    {"_Ciro_cpp_router_match", (DL_FUNC) &_Ciro_cpp_router_match, 2},
     {"_Ciro_cpp_url_decode", (DL_FUNC) &_Ciro_cpp_url_decode, 1},
     {"_Ciro_cpp_url_encode", (DL_FUNC) &_Ciro_cpp_url_encode, 1},
     {NULL, NULL, 0}

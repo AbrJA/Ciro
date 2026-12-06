@@ -364,75 +364,94 @@ Application = R6::R6Class(
       response$reset()
       response$set_content_type(self$content_type)
 
-      # log request
-      if (self$logger$enabled("debug")) {
-        self$logger$debug(
-          "",
-          context = list(
-            request_id = request$id,
-            request = list(
-              method = request$method,
-              path = request$path,
-              parameters_query = request$parameters_query,
-              parameters_path = request$parameters_path,
-              headers = request$headers
-            )
-          )
-        )
-      }
-
-      # Call middleware for the request
-      mw_flag = "process_request"
       mw_called = integer(0)
-      need_call_handler = TRUE
-      for (id in seq_along(private$middleware)) {
-        mw_id = private$middleware[[id]][["id"]]
-        if (self$logger$enabled("trace")) {
-          self$logger$trace(
+      task = NULL
+
+      # one tryCatch guards the whole request phase (per-step wrappers are
+      # only used when the expanded traceback option is enabled)
+      tryCatch({
+        # log request
+        if (self$logger$enabled("debug")) {
+          self$logger$debug(
             "",
             context = list(
               request_id = request$id,
-              middleware = mw_id,
-              message = sprintf("call %s middleware", mw_flag)
+              request = list(
+                method = request$method,
+                path = request$path,
+                parameters_query = request$parameters_query,
+                parameters_path = request$parameters_path,
+                headers = request$headers
+              )
             )
           )
         }
-        FUN = private$middleware[[id]][[mw_flag]]
-        mw_status = private$eval_with_error_handling(FUN(request, response))
-        mw_called = c(mw_called, id)
-        # break loop on error
-        if (!isTRUE(mw_status)) {
-          need_call_handler = FALSE
-          break
-        }
-      }
 
-      # call handler
-      if (isTRUE(need_call_handler)) {
-        # as a side effect matching populates request$parameters_path (if any)
-        handler_id = private$guarded_value(private$match_handler(request, response))
-        if (!is.null(handler_id)) {
-          if (private$handler_is_async(handler_id)) {
-            return(private$dispatch_async(request, response, handler_id, mw_called))
-          }
-          private$eval_with_error_handling({
-            FUN = private$handlers[[handler_id]]
-            if (self$logger$enabled("trace")) {
-              self$logger$trace(
-                "",
-                context = list(
-                  request_id = request$id,
-                  message = sprintf("call handler '%s'", handler_id)
-                )
+        # call middleware for the request
+        mw_flag = "process_request"
+        need_call_handler = TRUE
+        for (id in seq_along(private$middleware)) {
+          mw_id = private$middleware[[id]][["id"]]
+          if (self$logger$enabled("trace")) {
+            self$logger$trace(
+              "",
+              context = list(
+                request_id = request$id,
+                middleware = mw_id,
+                message = sprintf("call %s middleware", mw_flag)
               )
-            }
-            FUN(request, response)
-          })
+            )
+          }
+          FUN = private$middleware[[id]][[mw_flag]]
+          mw_called = c(mw_called, id)
+          mw_status = private$step_guard(FUN(request, response))
+          # break the chain only when the guard handled an error
+          if (inherits(mw_status, "CiroGuardError")) {
+            need_call_handler = FALSE
+            break
+          }
         }
+
+        # call handler
+        if (isTRUE(need_call_handler)) {
+          # as a side effect matching populates request$parameters_path (if any)
+          handler_id = private$step_guard(private$match_handler(request, response))
+          if (inherits(handler_id, "CiroGuardError")) {
+            handler_id = NULL
+          }
+          if (!is.null(handler_id)) {
+            if (private$handler_is_async(handler_id)) {
+              task = private$dispatch_async(request, response, handler_id, mw_called)
+            } else {
+              FUN = private$handlers[[handler_id]]
+              if (self$logger$enabled("trace")) {
+                self$logger$trace(
+                  "",
+                  context = list(
+                    request_id = request$id,
+                    message = sprintf("call handler '%s'", handler_id)
+                  )
+                )
+              }
+              private$step_guard(FUN(request, response))
+            }
+          }
+        }
+      }, error = function(e) {
+        private$apply_error(e, request, response)
+      })
+
+      if (!is.null(task)) {
+        return(task)
       }
 
       # call middleware for the response
-      private$run_response_phase(request, response, mw_called)
+      tryCatch(
+        private$run_response_phase(request, response, mw_called),
+        error = function(e) {
+          private$apply_error(e, request, response)
+        }
+      )
       return(response)
     },
     #' @description
@@ -846,7 +865,14 @@ Application = R6::R6Class(
           )
         }
         FUN = private$middleware[[id]][[mw_flag]]
-        private$eval_with_error_handling(FUN(request, response))
+        if (isTRUE(getOption("Ciro.runtime.traceback", FALSE))) {
+          private$eval_with_error_handling(FUN(request, response))
+        } else {
+          tryCatch(
+            FUN(request, response),
+            error = function(e) private$apply_error(e, request, response)
+          )
+        }
       }
 
       # log response
@@ -882,30 +908,20 @@ Application = R6::R6Class(
       return(res)
     },
     #------------------------------------------------------------------------
-    guarded_value = function(expr, request = private$request, response = private$response) {
-      x = private$run_guarded(expr, request, response)
-      if (inherits(x, "CiroGuardError")) {
-        return(NULL)
-      }
-      return(x)
-    },
     #------------------------------------------------------------------------
     eval_with_error_handling = function(expr, request = private$request, response = private$response) {
       x = private$run_guarded(expr, request, response)
       return(!inherits(x, "CiroGuardError"))
     },
     #------------------------------------------------------------------------
-    run_guarded = function(expr, request, response) {
-      expanded_traceback = isTRUE(getOption("Ciro.runtime.traceback", FALSE))
-      if (expanded_traceback) {
-        # evaluates in the caller frame and captures the call stack on error
-        x = try_capture_stack(expr)
-      } else {
-        x = try(expr, silent = TRUE)
-        if (inherits(x, "try-error")) {
-          x = attr(x, "condition")
-        }
+    step_guard = function(expr) {
+      if (isTRUE(getOption("Ciro.runtime.traceback", FALSE))) {
+        return(private$run_guarded(expr))
       }
+      return(force(expr))
+    },
+    #------------------------------------------------------------------------
+    apply_error = function(x, request, response) {
       if (inherits(x, "HTTPErrorRaise")) {
         x = x$response
       } else if (inherits(x, "error")) {
@@ -924,6 +940,24 @@ Application = R6::R6Class(
         }
         response$body = self$HTTPError$encode(x$body)
         response$encode = identity
+      }
+      return(invisible(NULL))
+    },
+    #------------------------------------------------------------------------
+    run_guarded = function(expr, request = private$request, response = private$response) {
+      expanded_traceback = isTRUE(getOption("Ciro.runtime.traceback", FALSE))
+      if (expanded_traceback) {
+        # evaluates in the caller frame and captures the call stack on error
+        x = try_capture_stack(expr)
+      } else {
+        x = try(expr, silent = TRUE)
+        if (inherits(x, "try-error")) {
+          x = attr(x, "condition")
+        }
+      }
+      had_error = inherits(x, "HTTPErrorRaise") || inherits(x, "error")
+      private$apply_error(x, request, response)
+      if (had_error) {
         return(structure(list(), class = "CiroGuardError"))
       }
       return(x)

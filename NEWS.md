@@ -22,6 +22,12 @@
   removed.
 * Fixed a latent buffer access in multipart parsing (`strip_quotes()` called
   on an empty optional regex group).
+* `serve()` starts several worker processes (one HTTP server each) behind a
+  generated nginx configuration - the R equivalent of `gunicorn -w N` /
+  `uvicorn --workers N`, for horizontal scaling across CPU cores.
+* The router matching runs in C++ (segment matching, precompiled at
+  registration time) and the request pipeline is guarded by a single
+  `tryCatch` unless the expanded traceback option is enabled.
 * Performance: runtime asserts and expanded tracebacks are opt-in
   (`options(Ciro.runtime.asserts = TRUE)` /
   `options(Ciro.runtime.traceback = TRUE)`); the request object is pooled in

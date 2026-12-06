@@ -178,3 +178,29 @@ Rscript /tmp/opencode/smoke/client.R 6311
 - **Serialización al daemon**: el payload async son datos planos (~2KB,
   24µs) - el wire format resuelto arriba. Queda como optimización futura
   precargar el app en los daemons con `mirai::everywhere()`.
+
+
+## Comparacion multi-proceso vs FastAPI (4 workers, misma maquina)
+
+| Escenario | RPS | CPU (de 400%) | RSS |
+|---|---|---|---|
+| FastAPI+uvicorn hello | 16.273 | 387% | 256 MB |
+| Ciro 4 procesos hello | 7.797 | 439% | 581 MB |
+| FastAPI /work (10ms, threadpool) | 3.500 | 146% | 263 MB |
+| Ciro /work (10ms, sync) | 695 | 68% | 581 MB |
+
+Notas: la ventaja de FastAPI en /work viene del threadpool (40 hilos por
+worker) para esperas I/O; con trabajo CPU-bound ambos quedan limitados por
+nucleos. Ciro pesa mas por proceso (~145 MB vs ~64 MB) por el stack completo
+precargado. El hot path tiene margen: parseo de request y respuesta aun en R.
+
+## Ecosistema R vs uvicorn
+
+Lo que existe: nanonext (servidor HTTP C), httpuv (libuv, engine de plumber),
+plumber2 (framework moderno sobre httpuv con async mirai), RestRserve (legacy).
+Ninguno implementa workers en el mismo puerto (SO_REUSEPORT). NNG solo fija
+SO_REUSEADDR; nanonext no lo expone. Para competir con uvicorn haria falta:
+(1) respuestas diferidas nativas en el servidor HTTP (hecho con streaming),
+(2) SO_REUSEPORT/lista de listeners compartida en nanonext (upstream),
+(3) hot path compilado (router hecho; parseo/respuesta pendiente),
+(4) launcher multi-proceso (hecho con serve()).

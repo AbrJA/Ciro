@@ -29,6 +29,14 @@ raw_slice <- function(x, offset, size) {
     .Call(`_Ciro_raw_slice`, x, offset, size)
 }
 
+cpp_router_build <- function(exact_paths, exact_ids, prefix_paths, prefix_ids, prefix_is_prefix, tmpl_prefixes, tmpl_templates, tmpl_ids) {
+    .Call(`_Ciro_cpp_router_build`, exact_paths, exact_ids, prefix_paths, prefix_ids, prefix_is_prefix, tmpl_prefixes, tmpl_templates, tmpl_ids)
+}
+
+cpp_router_match <- function(router_ptr, path) {
+    .Call(`_Ciro_cpp_router_match`, router_ptr, path)
+}
+
 cpp_url_decode <- function(x) {
     .Call(`_Ciro_cpp_url_decode`, x)
 }
