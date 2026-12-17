@@ -2,7 +2,7 @@ library(Ciro)
 
 args = commandArgs(trailingOnly = TRUE)
 mode = if (length(args) >= 1L) args[[1L]] else "sync"
-port = if (length(args) >= 2L) as.integer(args[[2L]]) else 8090L
+port = if (length(args) >= 2L) as.integer(args[[2L]]) else 8080L
 workers = if (length(args) >= 3L) as.integer(args[[3L]]) else 3L
 
 if (!mode %in% c("sync", "mirai", "mizu", "serve")) {
@@ -37,27 +37,16 @@ app$add_get(
   async = FALSE
 )
 
-app$add_get(
-  path = "/healthz",
-  FUN = local({
-    label = executor_label
-    function(.req, .res) {
-      .res$set_body(list(status = "ok", executor = label))
-    }
-  }),
-  async = TRUE
+app$add_post(
+  path = "/addone",
+  FUN = function(.req, .res) {
+    .res$set_body(list(x = .req$body$x + 1L))
+  },
+  async = FALSE
 )
 
-app$add_post(
-       path = "/addone",
-       FUN = function(.req, .res) {
-         .res$set_body(list(x = .req$body$x + 1L))
-       },
-       async = FALSE
-     )
-     
-)))))app$add_get(
-       path = "/model",
+app$add_get(
+  path = "/model",
   FUN = function(.req, .res) {
     model = .req$context$shared[["model"]]
     .res$set_body(list(
