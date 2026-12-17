@@ -1,0 +1,14 @@
+services:
+  ciro:
+    build:
+      context: ../..
+      dockerfile: examples/production/Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      WORKERS: "4"
+      INPROC_WORKERS: "1"
+      CIRO_EXECUTOR: "mizu"
+    # /dev/shm is used by mori shared memory; the default 64MB is enough for
+    # the demo model, increase it for large models: shm_size: "1gb"
+    shm_size: "256mb"

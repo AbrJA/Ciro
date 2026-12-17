@@ -22,7 +22,6 @@ export(serve)
 export(to_json)
 exportClasses(HTTPDate)
 import(methods)
-import(parallel)
 importFrom(R6,R6Class)
 importFrom(Rcpp,sourceCpp)
 importFrom(base64enc,

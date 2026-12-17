@@ -1,2 +1,14 @@
 .git
+.gitignore
+.uvr
+uvr.toml
+uvr.lock
 .Rproj.user
+.Rhistory
+.RData
+docs
+inst/doc
+vignettes
+tests
+PLAN.md
+*.tar.gz

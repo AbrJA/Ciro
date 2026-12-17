@@ -37,6 +37,17 @@
   `request$context$shared` - including synchronous handlers and
   `serve()` worker processes - so multi-process deployments read shared
   memory with zero copies.
+* Cleaner design: `Backend` has a real interface
+  (`start(app, http_port = 8080, ...)`), `serve()` accepts a `backend`
+  object, generates worker specs loaded by a packaged worker entry point
+  (`Ciro:::serve_worker`), supports process supervision in blocking mode and
+  stops workers/nginx on exit; `backend$start(background = TRUE)` now spawns
+  a fresh R process instead of forking with `parallel::mcparallel()`.
+* `Application$n_workers` is readable; `BackendNanonext$start(n_workers =
+  NULL)` keeps the application configuration by default and only overrides
+  it when provided. `Application$async_enabled` reports whether the app may
+  dispatch to background workers; synchronous-only applications use regular
+  keep-alive HTTP responses instead of chunked streaming.
 * Performance: runtime asserts and expanded tracebacks are opt-in
   (`options(Ciro.runtime.asserts = TRUE)` /
   `options(Ciro.runtime.traceback = TRUE)`); the request object is pooled in

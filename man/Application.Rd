@@ -124,6 +124,10 @@ in the majority of the cases using \link{HTTPError} will be enough.}
 \code{Application$share()}. Shared objects are backed by shared memory
 (\code{mori}) and are available inside asynchronous handlers through
 \code{request$context$shared}.}
+
+    \item{\code{async_enabled}}{\code{TRUE} when the application may dispatch handlers
+to background workers (async executor or at least one route with
+\code{async = TRUE}). Read only.}
   }
   \if{html}{\out{</div>}}
 }
@@ -131,6 +135,9 @@ in the majority of the cases using \link{HTTPError} will be enough.}
   \if{html}{\out{<div class="r6-active-bindings">}}
   \describe{
     \item{\code{endpoints}}{Prints all the registered routes with allowed methods.}
+
+    \item{\code{n_workers}}{Number of background workers configured for
+asynchronous handlers (\code{mirai} daemons or \code{mizu} pool size).}
   }
   \if{html}{\out{</div>}}
 }
@@ -192,7 +199,7 @@ The executor can be overridden per-route with the \code{async} argument of
 \code{Application$add_route()} and friends.}
       \item{\code{n_workers}}{Number of background workers started when the executor
 is \code{"mirai"} or \code{"mizu"}. Can be adjusted later with
-\code{Application$start_workers()}.}
+\code{Application$start_workers()}. Ignored when \code{executor = "sync"}.}
       \item{\code{...}}{Not used at the moment.}
     }
     \if{html}{\out{</div>}}
@@ -538,13 +545,14 @@ stored as regular R objects and still serialized per request.}
   Starts background workers used by asynchronous handlers.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
-    \preformatted{Application$start_workers(n = 1L)}
+    \preformatted{Application$start_workers(n = NULL)}
     \if{html}{\out{</div>}}
   }
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{n}}{Number of workers (\code{mirai} daemons or \code{mizu} pool size).}
+      \item{\code{n}}{Number of workers (\code{mirai} daemons or \code{mizu} pool size).
+\code{NULL} (default) uses the value configured in \code{Application$new()}.}
     }
     \if{html}{\out{</div>}}
   }

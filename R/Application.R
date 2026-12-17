@@ -123,6 +123,11 @@ Application = R6::R6Class(
     #'   `request$context$shared`.
     shared = NULL,
 
+    #' @field async_enabled `TRUE` when the application may dispatch handlers
+    #'   to background workers (async executor or at least one route with
+    #'   `async = TRUE`). Read only.
+    async_enabled = NULL,
+
     #' @description
     #' Creates Application object.
     #' @param middleware List of [Middleware] objects.
@@ -141,19 +146,19 @@ Application = R6::R6Class(
     #'   `Application$add_route()` and friends.
     #' @param n_workers Number of background workers started when the executor
     #'   is `"mirai"` or `"mizu"`. Can be adjusted later with
-    #'   `Application$start_workers()`.
+    #'   `Application$start_workers()`. Ignored when `executor = "sync"`.
     #' @param ... Not used at the moment.
     initialize = function(middleware = list(EncodeDecodeMiddleware$new()), content_type = "text/plain",
                           executor = c("sync", "mirai", "mizu"), n_workers = 1L, ...) {
-      private$backend = BackendNanonext$new()
       private$routes = new.env(parent = emptyenv())
       private$handlers = new.env(parent = emptyenv())
       private$handler_async = new.env(parent = emptyenv())
 
       self$executor = match.arg(executor)
-      private$n_workers = checkmate::assert_int(n_workers, lower = 1L)
+      private$default_workers = checkmate::assert_int(n_workers, lower = 1L)
       private$mizu_pool = NULL
 
+      self$async_enabled = !identical(self$executor, "sync")
       self$logger = Logger$new("info", name = "Application")
       self$content_type = content_type
       self$HTTPError = HTTPError
@@ -217,6 +222,9 @@ Application = R6::R6Class(
       private$handlers[[id]] = compiler::cmpfun(FUN)
       if (!is.null(async)) {
         private$handler_async[[id]] = async
+        if (isTRUE(async)) {
+          self$async_enabled = TRUE
+        }
       }
       return(invisible(self))
     },
@@ -519,9 +527,13 @@ Application = R6::R6Class(
     #' @description
     #' Starts background workers used by asynchronous handlers.
     #' @param n Number of workers (`mirai` daemons or `mizu` pool size).
-    start_workers = function(n = 1L) {
+    #'   `NULL` (default) uses the value configured in `Application$new()`.
+    start_workers = function(n = NULL) {
+      if (is.null(n)) {
+        n = private$default_workers
+      }
       checkmate::assert_int(n, lower = 1L)
-      private$n_workers = n
+      private$default_workers = n
       if (self$executor == "mirai") {
         mirai::daemons(n)
         self$logger$info("", context = sprintf("started %d mirai daemon(s)", n))
@@ -586,6 +598,11 @@ Application = R6::R6Class(
     #' @field endpoints  Prints all the registered routes with allowed methods.
     endpoints = function() {
       lapply(private$routes, function(r) r$paths)
+    },
+    #' @field n_workers Number of background workers configured for
+    #'   asynchronous handlers (`mirai` daemons or `mizu` pool size).
+    n_workers = function() {
+      private$default_workers
     }
   ),
   private = list(
@@ -595,8 +612,7 @@ Application = R6::R6Class(
     middleware = NULL,
     response = NULL,
     request = NULL,
-    backend = NULL,
-    n_workers = NULL,
+    default_workers = NULL,
     mizu_pool = NULL,
     daemons_prepared = FALSE,
     #------------------------------------------------------------------------
@@ -749,9 +765,9 @@ Application = R6::R6Class(
       if (executor == "mirai") {
         st = try(mirai::status(), silent = TRUE)
         if (inherits(st, "try-error") || is.null(st$daemons) || identical(st$daemons, 0L)) {
-          mirai::daemons(private$n_workers)
+          mirai::daemons(private$default_workers)
           private$daemons_prepared = FALSE
-          self$logger$info("", context = sprintf("started %d mirai daemon(s)", private$n_workers))
+          self$logger$info("", context = sprintf("started %d mirai daemon(s)", private$default_workers))
         }
         if (!isTRUE(private$daemons_prepared)) {
           mirai::everywhere(library(Ciro))
@@ -759,8 +775,8 @@ Application = R6::R6Class(
         }
       } else if (executor == "mizu") {
         if (is.null(private$mizu_pool)) {
-          private$mizu_pool = mizu::mizu_pool(n_workers = private$n_workers)
-          self$logger$info("", context = sprintf("started mizu pool with %d worker(s)", private$n_workers))
+          private$mizu_pool = mizu::mizu_pool(n_workers = private$default_workers)
+          self$logger$info("", context = sprintf("started mizu pool with %d worker(s)", private$default_workers))
         }
       }
       return(invisible(TRUE))

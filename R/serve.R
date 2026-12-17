@@ -1,3 +1,35 @@
+#' @title Worker entry point for multi-process serving
+#'
+#' @description
+#' Internal function executed by each worker process started by [serve()] or
+#' by [BackendNanonext]`$start(background = TRUE)`. Reads a serialized
+#' specification, registers its PID and starts the backend. Not intended to
+#' be called directly.
+#' @param spec_file Path to the worker specification RDS file.
+#' @keywords internal
+serve_worker = function(spec_file) {
+  spec = readRDS(spec_file)
+  if (!is.null(spec$pid_file)) {
+    writeLines(as.character(Sys.getpid()), spec$pid_file)
+  }
+  app = if (!is.null(spec$app_file)) readRDS(spec$app_file) else spec$app
+  if (!is.null(spec$log_level)) {
+    try(app$logger$set_log_level(spec$log_level), silent = TRUE)
+  }
+  backend = spec$backend
+  args = c(
+    list(app = app, http_port = spec$port, host = spec$host),
+    spec$extra
+  )
+  args$app = app
+  args$http_port = spec$port
+  args$host = spec$host
+  if (!is.null(spec$n_workers)) {
+    args$n_workers = spec$n_workers
+  }
+  do.call(backend$start, args)
+}
+
 #' @title Serve an Application from multiple worker processes
 #'
 #' @description
@@ -10,27 +42,44 @@
 #' response writing run in parallel across CPU cores.
 #'
 #' The application is serialized to disk and loaded by each worker, so any
-#' objects referenced by the handlers must be serializable.
+#' objects referenced by the handlers must be serializable. Objects
+#' registered with `Application$share()` (mori shared memory) stay attached
+#' to the `serve()` process: keep it alive while the workers run.
+#'
+#' The generated nginx configuration is adapted to the application: when it
+#' uses asynchronous handlers (chunked streaming responses, which hijack the
+#' connection and cannot keep it alive) nginx opens a new upstream
+#' connection per request; pure synchronous applications keep HTTP/1.1
+#' connections alive and nginx pools them.
 #'
 #' @param app [Application] object.
 #' @param port Public port. With nginx, the proxy listens here and workers
 #'   are bound to `port + 1`, `port + 2`, ...
 #' @param workers Number of worker processes (typically one per CPU core).
 #' @param n_workers Number of async executors (`mirai` daemons or `mizu`
-#'   pool) started inside each worker process.
+#'   pool) started inside each worker process. Ignored when the application
+#'   executor is `"sync"`.
 #' @param host Host the nginx proxy binds to (workers always bind to
 #'   `127.0.0.1`).
-#' @param config_dir Directory where the application RDS, worker scripts and
-#'   the generated `nginx.conf` are written.
+#' @param config_dir Directory where the application RDS, worker specs,
+#'   logs and the generated `nginx.conf` are written. Defaults to a
+#'   subdirectory of the session temporary directory.
 #' @param background Return immediately (TRUE) or block while the workers
-#'   run (FALSE).
+#'   run (FALSE). In blocking mode the workers are supervised (`supervise`)
+#'   and stopped on exit/interrupt.
 #' @param nginx Logical: use nginx in front of the workers. `NULL` (default)
 #'   enables it when an `nginx` executable is found on the PATH; when
 #'   disabled (or unavailable) each worker listens on its own port and the
 #'   proxy configuration is only generated for manual use.
 #' @param startup_timeout Seconds to wait for the workers to become ready.
 #' @param log_level Log level passed to each worker application.
-#' @param ... Passed to [BackendNanonext] `$start()` (e.g. `tls`).
+#' @param backend [Backend] object used to run each worker (its class and
+#'   configuration are serialized to the workers). Defaults to
+#'   [BackendNanonext].
+#' @param supervise When blocking (`background = FALSE`), periodically check
+#'   that the workers are alive and restart the ones that died.
+#' @param ... Additional arguments passed to the backend `start()` method
+#'   inside each worker (e.g. `tls`).
 #' @return A `CiroServe` object (invisibly when `background = TRUE`) with
 #'   `$stop()` to terminate the workers (and nginx).
 #' @export
@@ -38,7 +87,8 @@
 serve = function(app, port = 8080L, workers = 2L, n_workers = 1L,
                  host = "0.0.0.0", config_dir = file.path(tempdir(), "ciro-serve"),
                  background = TRUE, nginx = NULL, startup_timeout = 30,
-                 log_level = "info", ...) {
+                 log_level = "info", backend = BackendNanonext$new(),
+                 supervise = TRUE, ...) {
   checkmate::assert_r6(app, classes = "Application")
   port = checkmate::assert_int(port, lower = 1L, upper = 65535L)
   workers = checkmate::assert_int(workers, lower = 1L)
@@ -49,6 +99,8 @@ serve = function(app, port = 8080L, workers = 2L, n_workers = 1L,
   checkmate::assert_flag(nginx, null.ok = TRUE)
   checkmate::assert_number(startup_timeout, lower = 1)
   checkmate::assert_string(log_level)
+  checkmate::assert_r6(backend, classes = "Backend")
+  checkmate::assert_flag(supervise)
 
   if (is.null(nginx)) {
     nginx = nzchar(Sys.which("nginx"))
@@ -64,34 +116,37 @@ serve = function(app, port = 8080L, workers = 2L, n_workers = 1L,
 
   worker_ports = port + seq_len(workers)
   worker_script = file.path(config_dir, "worker.R")
-  writeLines(c(
-    "args = commandArgs(trailingOnly = TRUE)",
-    "library(Ciro)",
-    "app = readRDS(args[1])",
-    "app$logger$set_log_level(args[4])",
-    sprintf("backend = BackendNanonext$new()"),
-    "writeLines(as.character(Sys.getpid()), file.path(args[5], sprintf('worker-%d.pid', as.integer(args[2]))))",
-    "backend$start(app, http_port = as.integer(args[2]), host = '127.0.0.1', n_workers = as.integer(args[3]))"
-  ), worker_script)
+  writeLines("Ciro:::serve_worker(commandArgs(trailingOnly = TRUE)[1L])", worker_script)
 
+  extra = list(...)
+  spec_files = file.path(config_dir, sprintf("worker-%d.rds", seq_len(workers)))
   pid_files = file.path(config_dir, sprintf("worker-%d.pid", worker_ports))
+  log_files = file.path(config_dir, sprintf("worker-%d.log", seq_len(workers)))
   unlink(pid_files)
-  for (i in seq_len(workers)) {
-    cmd = file.path(R.home("bin"), "Rscript")
+
+  spawn_worker = function(i) {
+    spec = list(
+      app_file = app_file,
+      port = worker_ports[i],
+      host = "127.0.0.1",
+      n_workers = n_workers,
+      log_level = log_level,
+      backend = backend,
+      extra = extra,
+      pid_file = pid_files[i]
+    )
+    saveRDS(spec, spec_files[i])
     system2(
-      cmd,
-      args = c(
-        shQuote(worker_script),
-        shQuote(app_file),
-        shQuote(worker_ports[i]),
-        shQuote(n_workers),
-        shQuote(log_level),
-        shQuote(config_dir)
-      ),
-      stdout = file.path(config_dir, sprintf("worker-%d.log", i)),
-      stderr = file.path(config_dir, sprintf("worker-%d.log", i)),
+      file.path(R.home("bin"), "Rscript"),
+      args = c(shQuote(worker_script), shQuote(spec_files[i])),
+      stdout = log_files[i],
+      stderr = log_files[i],
       wait = FALSE
     )
+  }
+
+  for (i in seq_len(workers)) {
+    spawn_worker(i)
   }
 
   # wait for the workers to accept connections
@@ -107,24 +162,51 @@ serve = function(app, port = 8080L, workers = 2L, n_workers = 1L,
     }
     if (any(!ready)) Sys.sleep(0.2)
   }
-  pids = suppressWarnings(as.integer(vapply(pid_files, function(f) {
-    if (file.exists(f)) readLines(f, warn = FALSE)[1L] else NA_character_
-  }, character(1))))
+  read_pid = function(i) {
+    suppressWarnings(as.integer(tryCatch({
+      readLines(pid_files[i], warn = FALSE)[1L]
+    }, error = function(e) NA_character_)))
+  }
+  pids = vapply(seq_len(workers), read_pid, integer(1))
   if (any(!ready) || anyNA(pids)) {
     for (pid in pids[!is.na(pids)]) tools::pskill(pid, 15L)
     stop("Workers failed to start. Check the logs in ", config_dir, call. = FALSE)
   }
 
-  upstream = paste(
-    c("upstream ciro_backend {", "  least_conn;",
-      sprintf("  server 127.0.0.1:%d;", worker_ports),
-      "  keepalive 128;", "}"),
-    collapse = "\n"
-  )
-  proxy_pass = if (nginx) {
-    sprintf("      proxy_pass http://ciro_backend;")
+  # async applications use chunked streaming responses (nanonext hijacks
+  # the connection: no HTTP keep-alive is possible), so nginx must open a
+  # new upstream connection per request. Synchronous applications keep the
+  # connection alive, which nginx can pool.
+  async_app = isTRUE(app$async_enabled)
+  if (async_app) {
+    upstream = paste(
+      c("upstream ciro_backend {", "  least_conn;",
+        sprintf("  server 127.0.0.1:%d max_fails=0;", worker_ports),
+        "}"),
+      collapse = "\n"
+    )
+    http_opts = c(
+      "  proxy_set_header Host $host;",
+      "  proxy_buffering off;",
+      "  proxy_request_buffering off;"
+    )
+    location_opts = c(
+      "      proxy_http_version 1.0;",
+      "      proxy_set_header Connection close;"
+    )
   } else {
-    sprintf("      proxy_pass http://127.0.0.1:%d;", worker_ports[1])
+    upstream = paste(
+      c("upstream ciro_backend {", "  least_conn;",
+        sprintf("  server 127.0.0.1:%d max_fails=0;", worker_ports),
+        "  keepalive 128;", "}"),
+      collapse = "\n"
+    )
+    http_opts = c(
+      "  proxy_http_version 1.1;",
+      "  proxy_set_header Connection \"\";",
+      "  proxy_set_header Host $host;"
+    )
+    location_opts = character(0)
   }
   nginx_conf = file.path(config_dir, "nginx.conf")
   writeLines(c(
@@ -135,25 +217,20 @@ serve = function(app, port = 8080L, workers = 2L, n_workers = 1L,
     "http {",
     "  access_log off;",
     sprintf("  client_body_temp_path %s;", file.path(config_dir, "client_body")),
-    "  proxy_http_version 1.1;",
-    "  proxy_set_header Connection \"\";",
-    "  proxy_set_header Host $host;",
-    "  proxy_buffering off;",
-    "  proxy_request_buffering off;",
+    http_opts,
     paste0("  ", gsub("\n", "\n  ", upstream)),
     "  server {",
     sprintf("    listen %s:%d;", host, port),
     "    location / {",
-    proxy_pass,
+    "      proxy_pass http://ciro_backend;",
+    location_opts,
     "    }",
     "  }",
     "}"
   ), nginx_conf)
 
   nginx_pid = NULL
-  nginx_cmd = NULL
-  if (nginx) {
-    nginx_cmd = sprintf("nginx -c %s -p %s", shQuote(nginx_conf), shQuote(config_dir))
+  if (isTRUE(nginx)) {
     system2("nginx", c("-c", shQuote(nginx_conf), "-p", shQuote(config_dir)))
     pid_file = file.path(config_dir, "nginx.pid")
     if (file.exists(pid_file)) {
@@ -161,7 +238,7 @@ serve = function(app, port = 8080L, workers = 2L, n_workers = 1L,
     }
   } else {
     message(
-      "nginx not found. Workers are listening on: ",
+      "nginx not available. Workers are listening on: ",
       paste(worker_ports, collapse = ", "), "\n",
       "Generated proxy configuration: ", nginx_conf, "\n",
       "Start it with: nginx -c ", shQuote(nginx_conf), " -p ", shQuote(config_dir)
@@ -174,7 +251,28 @@ serve = function(app, port = 8080L, workers = 2L, n_workers = 1L,
   if (isTRUE(background)) {
     return(invisible(handle))
   }
-  repeat Sys.sleep(3600)
+
+  on.exit(handle$stop(), add = TRUE)
+  repeat {
+    Sys.sleep(2)
+    if (isTRUE(supervise)) {
+      for (i in seq_len(workers)) {
+        pid = read_pid(i)
+        alive = !is.na(pid) && isTRUE(tools::pskill(pid, 0L))
+        if (!alive) {
+          message(sprintf("worker %d (port %d) is not running - restarting",
+                          i, worker_ports[i]))
+          unlink(pid_files[i])
+          spawn_worker(i)
+          wait = Sys.time() + min(startup_timeout, 15)
+          while (!file.exists(pid_files[i]) && Sys.time() < wait) {
+            Sys.sleep(0.1)
+          }
+          handle$pids[i] = read_pid(i)
+        }
+      }
+    }
+  }
 }
 
 #' @title Handle for a multi-process Ciro server
@@ -223,7 +321,9 @@ CiroServe = R6::R6Class(
         tools::pskill(self$nginx_pid, signal)
       }
       for (pid in self$pids) {
-        tools::pskill(pid, signal)
+        if (!is.na(pid)) {
+          tools::pskill(pid, signal)
+        }
       }
       return(invisible(self))
     },

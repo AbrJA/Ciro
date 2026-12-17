@@ -99,7 +99,12 @@ serve(app, port = 8080, workers = 4)
 
 Without nginx the workers listen on `port + 1`, `port + 2`, ... and their
 process ids are exposed through the returned `CiroServe` handle
-(`$pids`, `$stop()`).
+(`$pids`, `$stop()`). In blocking mode (`background = FALSE`) the workers
+are supervised and restarted if they crash.
+
+A production-ready Docker recipe (`r-minimal` + nginx + several workers,
+including the generated nginx configuration and measured numbers) lives in
+[`examples/production`](examples/production/README.md).
 
 ### Autocomplete
 

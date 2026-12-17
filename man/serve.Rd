@@ -15,6 +15,8 @@ serve(
   nginx = NULL,
   startup_timeout = 30,
   log_level = "info",
+  backend = BackendNanonext$new(),
+  supervise = TRUE,
   ...
 )
 }
@@ -27,16 +29,19 @@ are bound to \code{port + 1}, \code{port + 2}, ...}
 \item{workers}{Number of worker processes (typically one per CPU core).}
 
 \item{n_workers}{Number of async executors (\code{mirai} daemons or \code{mizu}
-pool) started inside each worker process.}
+pool) started inside each worker process. Ignored when the application
+executor is \code{"sync"}.}
 
 \item{host}{Host the nginx proxy binds to (workers always bind to
 \verb{127.0.0.1}).}
 
-\item{config_dir}{Directory where the application RDS, worker scripts and
-the generated \code{nginx.conf} are written.}
+\item{config_dir}{Directory where the application RDS, worker specs,
+logs and the generated \code{nginx.conf} are written. Defaults to a
+subdirectory of the session temporary directory.}
 
 \item{background}{Return immediately (TRUE) or block while the workers
-run (FALSE).}
+run (FALSE). In blocking mode the workers are supervised (\code{supervise})
+and stopped on exit/interrupt.}
 
 \item{nginx}{Logical: use nginx in front of the workers. \code{NULL} (default)
 enables it when an \code{nginx} executable is found on the PATH; when
@@ -47,7 +52,15 @@ proxy configuration is only generated for manual use.}
 
 \item{log_level}{Log level passed to each worker application.}
 
-\item{...}{Passed to \link{BackendNanonext} \verb{$start()} (e.g. \code{tls}).}
+\item{backend}{\link{Backend} object used to run each worker (its class and
+configuration are serialized to the workers). Defaults to
+\link{BackendNanonext}.}
+
+\item{supervise}{When blocking (\code{background = FALSE}), periodically check
+that the workers are alive and restart the ones that died.}
+
+\item{...}{Additional arguments passed to the backend \code{start()} method
+inside each worker (e.g. \code{tls}).}
 }
 \value{
 A \code{CiroServe} object (invisibly when \code{background = TRUE}) with
@@ -63,5 +76,13 @@ worker process owns its own HTTP server, so request parsing, routing and
 response writing run in parallel across CPU cores.
 
 The application is serialized to disk and loaded by each worker, so any
-objects referenced by the handlers must be serializable.
+objects referenced by the handlers must be serializable. Objects
+registered with \code{Application$share()} (mori shared memory) stay attached
+to the \code{serve()} process: keep it alive while the workers run.
+
+The generated nginx configuration is adapted to the application: when it
+uses asynchronous handlers (chunked streaming responses, which hijack the
+connection and cannot keep it alive) nginx opens a new upstream
+connection per request; pure synchronous applications keep HTTP/1.1
+connections alive and nginx pools them.
 }

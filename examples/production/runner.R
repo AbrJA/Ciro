@@ -1,0 +1,42 @@
+# Starts N worker processes (each with its own HTTP server) and keeps the
+# process alive while nginx (started by the entrypoint) proxies the public
+# port. Configuration is read from environment variables.
+port = as.integer(Sys.getenv("PORT", "8080"))
+workers = as.integer(Sys.getenv("WORKERS", "4"))
+inproc_workers = as.integer(Sys.getenv("INPROC_WORKERS", "1"))
+executor = Sys.getenv("CIRO_EXECUTOR", "mirai")
+config_dir = Sys.getenv("CONFIG_DIR", "/etc/ciro")
+log_level = Sys.getenv("CIRO_LOG_LEVEL", "off")
+
+library(Ciro)
+
+app = Application$new(
+  content_type = "application/json",
+  executor = executor,
+  n_workers = inproc_workers
+)
+app$logger$set_log_level(log_level)
+
+# state shared with zero copies across worker processes and mirai/mizu daemons
+app$share("model", list(name = "demo-model", coef = runif(100)))
+
+app$add_get("/health", function(request, response) {
+  response$set_body(list(status = "ok"))
+}, async = FALSE)
+
+app$add_post("/predict", function(request, response) {
+  model = request$context$shared[["model"]]
+  Sys.sleep(0.005)
+  response$set_body(list(model = model$name, score = sum(model$coef)))
+}, async = !identical(executor, "sync"))
+
+serve(
+  app,
+  port = port,
+  workers = workers,
+  n_workers = inproc_workers,
+  config_dir = config_dir,
+  nginx = FALSE,
+  log_level = log_level,
+  background = FALSE
+)

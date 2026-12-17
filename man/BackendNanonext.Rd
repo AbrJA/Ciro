@@ -60,7 +60,7 @@ a handler.
   http_port = 8080,
   host = "127.0.0.1",
   tls = NULL,
-  n_workers = 1L,
+  n_workers = NULL,
   background = FALSE,
   ...
 )}
@@ -77,8 +77,11 @@ means not to expose plain http.}
 \code{nanonext::tls_config()} object. When provided the server serves
 HTTPS instead of HTTP.}
       \item{\code{n_workers}}{Number of background workers started for asynchronous
-handlers (\code{mirai} daemons or \code{mizu} pool). Ignored when the
-application executor is \code{"sync"}.}
+handlers (\code{mirai} daemons or \code{mizu} pool). \code{NULL} (default) keeps the
+application configuration (\code{Application$new(n_workers = ...)}) and
+starts the workers lazily on first use. When provided, it overrides
+the application setting (calling \code{app$start_workers()}). Ignored
+when the application executor is \code{"sync"}.}
       \item{\code{background}}{Whether to launch the server in a background process
 on UNIX.}
       \item{\code{...}}{Not used at the moment.}

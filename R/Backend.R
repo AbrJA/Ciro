@@ -14,9 +14,9 @@ Backend = R6::R6Class(
     #' @description
     #' Starts backend.
     #' @param app [Application] object.
-    #' @param port HTTP port.
+    #' @param http_port HTTP port.
     #' @param ... Passed to backend.
-    start = function(app, port, ...) {
+    start = function(app, http_port = 8080, ...) {
       stop("not implemented")
     }
   ),
@@ -62,17 +62,20 @@ BackendNanonext = R6::R6Class(
     #'   `nanonext::tls_config()` object. When provided the server serves
     #'   HTTPS instead of HTTP.
     #' @param n_workers Number of background workers started for asynchronous
-    #'   handlers (`mirai` daemons or `mizu` pool). Ignored when the
-    #'   application executor is `"sync"`.
+    #'   handlers (`mirai` daemons or `mizu` pool). `NULL` (default) keeps the
+    #'   application configuration (`Application$new(n_workers = ...)`) and
+    #'   starts the workers lazily on first use. When provided, it overrides
+    #'   the application setting (calling `app$start_workers()`). Ignored
+    #'   when the application executor is `"sync"`.
     #' @param background Whether to launch the server in a background process
     #'   on UNIX.
     #' @param ... Not used at the moment.
     #' @return [ApplicationProcess] object when `background = TRUE`.
     start = function(app, http_port = 8080, host = "127.0.0.1", tls = NULL,
-                     n_workers = 1L, background = FALSE, ...) { # nocov start
+                     n_workers = NULL, background = FALSE, ...) { # nocov start
       checkmate::assert_int(http_port)
       checkmate::assert_string(host, min.chars = 1L)
-      checkmate::assert_int(n_workers, lower = 1L)
+      checkmate::assert_int(n_workers, lower = 1L, null.ok = TRUE)
       checkmate::assert_flag(background)
 
       if (length(app$endpoints) == 0L) {
@@ -80,17 +83,19 @@ BackendNanonext = R6::R6Class(
       }
       app$logger$info("", context = list(http_port = http_port, endpoints = app$endpoints))
 
-      if (!identical(app$executor, "sync")) {
+      if (!identical(app$executor, "sync") && !is.null(n_workers)) {
         app$start_workers(n_workers)
       }
 
       url = sprintf("http://%s:%d", host, http_port)
 
+      if (isTRUE(app$async_enabled)) {
       # streaming handler: the callback returns immediately; async handlers
       # register a promise that sends the response later from the event loop.
       # This is what allows true concurrency (the synchronous handler
       # contract of nanonext would force the callback to block until the
-      # worker finishes).
+      # worker finishes). Note: nanonext hijacks streaming connections, so
+      # these responses use chunked encoding and no keep-alive.
       handler_fn = function(conn, req) {
         request = self$set_request(req)
         if (length(app$shared) > 0L) {
@@ -126,19 +131,80 @@ BackendNanonext = R6::R6Class(
         private$send_response(conn, result)
         invisible()
       }
+      } else {
+      # sync-only application: use the regular handler. Responses keep the
+      # HTTP/1.1 connection alive (no hijack), which is faster for light
+      # endpoints.
+      handler_fn = function(req) {
+        request = self$set_request(req)
+        if (length(app$shared) > 0L) {
+          request$context$shared = as.list(app$shared)
+        }
+        result = try(app$process_request(request), silent = TRUE)
+        if (inherits(result, "try-error")) {
+          app$logger$error("",
+            context = list(request_id = request$id, message = as.character(result))
+          )
+          return(list(
+            status = 500L,
+            headers = c("Content-Type" = "text/plain; charset=utf-8"),
+            body = "500 Internal Server Error"
+          ))
+        }
+        self$convert_response(result)
+      }
+      }
 
       if (is.character(tls) && length(tls) == 1L) {
         tls = nanonext::tls_config(server = tls)
       }
 
+      if (isTRUE(app$async_enabled)) {
+        srv_handler = nanonext::handler_stream("/", handler_fn, method = "*", prefix = TRUE)
+      } else {
+        srv_handler = nanonext::handler("/", handler_fn, method = "*", prefix = TRUE)
+      }
       server = nanonext::http_server(
         url = url,
-        handlers = nanonext::handler_stream("/", handler_fn, method = "*", prefix = TRUE),
+        handlers = srv_handler,
         tls = tls
       )
 
-      if (isTRUE(background) && .Platform$OS.type == "unix") {
-        pid = parallel::mcparallel(server$serve(), detached = TRUE)[["pid"]]
+      if (isTRUE(background)) {
+        # spawn a fresh R process (no fork) running a copy of the app through
+        # the same packaged worker entry point used by serve()
+        bg_dir = tempfile("ciro-bg-")
+        dir.create(bg_dir, recursive = TRUE, showWarnings = FALSE)
+        app_file = file.path(bg_dir, "app.rds")
+        saveRDS(app, app_file)
+        spec = list(
+          app_file = app_file,
+          port = http_port,
+          host = host,
+          n_workers = n_workers,
+          log_level = NULL,
+          backend = self,
+          extra = c(list(tls = tls), list(...)),
+          pid_file = file.path(bg_dir, "worker.pid")
+        )
+        spec_file = file.path(bg_dir, "spec.rds")
+        saveRDS(spec, spec_file)
+        script = file.path(bg_dir, "worker.R")
+        writeLines("Ciro:::serve_worker(commandArgs(trailingOnly = TRUE)[1L])", script)
+        log_file = file.path(bg_dir, "worker.log")
+        system2(
+          file.path(R.home("bin"), "Rscript"),
+          args = c(shQuote(script), shQuote(spec_file)),
+          stdout = log_file, stderr = log_file, wait = FALSE
+        )
+        deadline = Sys.time() + 15
+        while (!file.exists(spec$pid_file) && Sys.time() < deadline) {
+          Sys.sleep(0.1)
+        }
+        if (!file.exists(spec$pid_file)) {
+          stop("background server failed to start; see ", log_file, call. = FALSE)
+        }
+        pid = as.integer(readLines(spec$pid_file, warn = FALSE)[1L])
         return(ApplicationProcess$new(pid))
       }
       server$serve()

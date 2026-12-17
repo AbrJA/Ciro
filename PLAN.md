@@ -223,3 +223,20 @@ ejecucion paralela, no en el orquestador. Decisiones:
 - Mejoras de bajo nivel pendientes: lazy parsing (marginal ~10us) y
   contribuciones upstream a nanonext (SO_REUSEPORT, bulk send, respuestas
   diferidas nativas) - los unicos cambios que suben el techo del servidor.
+
+
+## Refactor de diseno (revision)
+
+- Interfaz `Backend` real (`start(app, http_port, ...)`); `serve(backend =)`
+  agnostico del transporte; entry point empaquetado `serve_worker()` con
+  spec RDS (sin codigo R generado como strings).
+- Ownership de workers: `Application` configura (`n_workers`, accesible),
+  `Backend$start(n_workers = NULL)` respeta la configuracion y solo
+  sobreescribe si se pasa; `serve(workers, n_workers)` = procesos vs
+  workers async por proceso.
+- `background = TRUE` usa proceso nuevo (sin fork de mcparallel).
+- `serve()` en modo bloqueante supervisa y relanza workers caidos y hace
+  cleanup con on.exit; config nginx adaptada a sync (keep-alive) vs
+  async (streaming).
+- Ejemplo Docker r-minimal + nginx en `examples/production/` (medido: sync
+  4.3K via nginx, async 2.8K health / 556 predict 5ms, imagen 224MB).
