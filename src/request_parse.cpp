@@ -346,6 +346,7 @@ void cpp_reset_response(Environment response, std::string content_type,
   response.assign("cookies", List::create());
   response.assign("context", ciro_new_env());
   response.assign("encode", R_NilValue);
+  response.assign("stream", R_NilValue);
   return;
 }
 

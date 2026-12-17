@@ -128,6 +128,10 @@ Application = R6::R6Class(
     #'   `async = TRUE`). Read only.
     async_enabled = NULL,
 
+    #' @field stream_enabled `TRUE` when at least one route was registered
+    #'   with `stream = TRUE` (chunked streaming responses). Read only.
+    stream_enabled = NULL,
+
     #' @description
     #' Creates Application object.
     #' @param middleware List of [Middleware] objects.
@@ -159,6 +163,7 @@ Application = R6::R6Class(
       private$mizu_pool = NULL
 
       self$async_enabled = !identical(self$executor, "sync")
+      self$stream_enabled = FALSE
       self$logger = Logger$new("info", name = "Application")
       self$content_type = content_type
       self$HTTPError = HTTPError
@@ -202,12 +207,26 @@ Application = R6::R6Class(
     #'   on the response object they receive - instead they can either
     #'   mutate the `response` passed to them (it is sent to the worker and
     #'   returned once done) or return a new [Response] object.
+    #' @param stream Whether the route can send chunked streaming responses
+    #'   (Server-Sent Events, NDJSON, etc.). The handler marks a streaming
+    #'   response with `response$set_stream(producer)` (see
+    #'   [Response]`$set_stream()` and [Stream]). Streaming routes always run
+    #'   synchronously in the server process (they are never dispatched to
+    #'   background workers and cannot be combined with `async = TRUE`). When
+    #'   any route is registered with `stream = TRUE` the server uses the
+    #'   chunked streaming transport for all responses (connections are
+    #'   hijacked, so HTTP keep-alive is disabled for the whole application).
     #' @param ... Not used.
-    add_route = function(path, method, FUN, match = c("exact", "partial", "regex"), async = NULL, ...) {
+    add_route = function(path, method, FUN, match = c("exact", "partial", "regex"),
+                         async = NULL, stream = FALSE, ...) {
       checkmate::assert_string(path, min.chars = 1L, pattern = "^/")
       checkmate::assert_choice(method, private$supported_methods)
       checkmate::assert_function(FUN, nargs = 2L)
       checkmate::assert_flag(async, null.ok = TRUE)
+      checkmate::assert_flag(stream)
+      if (isTRUE(stream) && isTRUE(async)) {
+        stop("streaming handlers cannot run asynchronously: use stream = TRUE with async = FALSE or omit async")
+      }
 
       # Add router if no exists
       if (is.null(private$routes[[method]])) {
@@ -220,7 +239,10 @@ Application = R6::R6Class(
       private$routes[[method]]$add_path(path, match, id)
       # Add handler
       private$handlers[[id]] = compiler::cmpfun(FUN)
-      if (!is.null(async)) {
+      if (isTRUE(stream)) {
+        self$stream_enabled = TRUE
+        private$handler_async[[id]] = FALSE
+      } else if (!is.null(async)) {
         private$handler_async[[id]] = async
         if (isTRUE(async)) {
           self$async_enabled = TRUE
@@ -241,7 +263,8 @@ Application = R6::R6Class(
     #'   * `exact` - match route as is. Returns 404 if route is not matched.
     #'   * `partial` - match route as prefix. Returns 404 if prefix are not matched.
     #'   * `regex` - match route as template. Returns 404 if template pattern not matched.
-    #' @param ... Not used.
+    #' @param ... Passed to `Application$add_route()` (for example
+    #'   `async = TRUE` or `stream = TRUE`).
     #' @param add_head Adds HEAD method.
     add_get = function(path, FUN, match = c("exact", "partial", "regex"), ..., add_head = TRUE) {
       if (isTRUE(add_head)) {
@@ -263,7 +286,8 @@ Application = R6::R6Class(
     #'   * `exact` - match route as is. Returns 404 if route is not matched.
     #'   * `partial` - match route as prefix. Returns 404 if prefix are not matched.
     #'   * `regex` - match route as template. Returns 404 if template pattern not matched.
-    #' @param ... Not used.
+    #' @param ... Passed to `Application$add_route()` (for example
+    #'   `async = TRUE` or `stream = TRUE`).
     add_post = function(path, FUN, match = c("exact", "partial", "regex"), ...) {
       self$add_route(path, "POST", FUN, match, ...)
       return(invisible(self))

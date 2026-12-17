@@ -47,10 +47,10 @@ serve_worker = function(spec_file) {
 #' to the `serve()` process: keep it alive while the workers run.
 #'
 #' The generated nginx configuration is adapted to the application: when it
-#' uses asynchronous handlers (chunked streaming responses, which hijack the
-#' connection and cannot keep it alive) nginx opens a new upstream
-#' connection per request; pure synchronous applications keep HTTP/1.1
-#' connections alive and nginx pools them.
+#' uses asynchronous handlers or streaming routes (chunked streaming
+#' responses, which hijack the connection and cannot keep it alive) nginx
+#' opens a new upstream connection per request; pure synchronous
+#' applications keep HTTP/1.1 connections alive and nginx pools them.
 #'
 #' @param app [Application] object.
 #' @param port Public port. With nginx, the proxy listens here and workers
@@ -173,12 +173,13 @@ serve = function(app, port = 8080L, workers = 2L, n_workers = 1L,
     stop("Workers failed to start. Check the logs in ", config_dir, call. = FALSE)
   }
 
-  # async applications use chunked streaming responses (nanonext hijacks
-  # the connection: no HTTP keep-alive is possible), so nginx must open a
-  # new upstream connection per request. Synchronous applications keep the
-  # connection alive, which nginx can pool.
-  async_app = isTRUE(app$async_enabled)
-  if (async_app) {
+  # asynchronous applications and applications with streaming routes use
+  # chunked streaming responses (nanonext hijacks the connection: no HTTP
+  # keep-alive is possible), so nginx must open a new upstream connection
+  # per request. Pure synchronous applications keep the connection alive,
+  # which nginx can pool.
+  streaming_app = isTRUE(app$async_enabled) || isTRUE(app$stream_enabled)
+  if (streaming_app) {
     upstream = paste(
       c("upstream ciro_backend {", "  least_conn;",
         sprintf("  server 127.0.0.1:%d max_fails=0;", worker_ports),

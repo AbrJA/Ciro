@@ -96,7 +96,17 @@
     res
   } else {
     final = if (inherits(res, "Response")) res else response
-    Ciro:::.response_to_data(final)
+    if (!is.null(final$stream)) {
+      structure(
+        list(
+          message = "streaming responses are not supported in asynchronous handlers - register the route with stream = TRUE (streaming handlers always run synchronously)",
+          call = NULL
+        ),
+        class = "CiroDaemonError"
+      )
+    } else {
+      Ciro:::.response_to_data(final)
+    }
   }
 }
 '

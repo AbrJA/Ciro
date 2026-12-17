@@ -44,6 +44,10 @@ EncodeDecodeMiddleware = R6::R6Class(
       }
 
       self$process_response = function(request, response) {
+        # streaming responses are sent chunk by chunk by the backend as-is
+        if (!is.null(response$stream)) {
+          return(invisible(TRUE))
+        }
         # this means that response wants Ciro to select how to encode
         # automatically
         encode = response$encode

@@ -5,7 +5,7 @@
 #'
 #' @export
 #'
-#' @seealso [Request] [Application]
+#' @seealso [Request] [Application] [Stream]
 #'
 #' @examples
 #' # init response
@@ -57,6 +57,10 @@ Response = R6::R6Class(
     context = NULL,
     #' @field encode Function to encode body for specific content.
     encode = NULL,
+    #' @field stream Streaming producer function set with `Response$set_stream()`.
+    #'   When not `NULL` the response is sent as a chunked stream (see [Stream])
+    #'   and `body` is ignored.
+    stream = NULL,
     #' @description
     #' Creates Response object
     #' @param body Response body.
@@ -96,6 +100,7 @@ Response = R6::R6Class(
       self$cookies = list()
       self$context = new.env(parent = emptyenv())
       self$encode = NULL
+      self$stream = NULL
     },
     #' @description
     #' Set content type for response body.
@@ -272,6 +277,32 @@ Response = R6::R6Class(
     #' @param body Response body.
     set_body = function(body) {
       self$body = body
+      return(invisible(self))
+    },
+    #' @description
+    #' Marks the response as a chunked stream (Server-Sent Events, NDJSON,
+    #' etc.) and registers a producer function. The producer is called by the
+    #' server (on the main event loop) with a [Stream] object once the
+    #' response pipeline finishes; it must call `stream$close()` when done.
+    #' Use `content_type` and response headers for the streaming format
+    #' (e.g. `"text/event-stream"` for SSE, `"application/x-ndjson"` for
+    #' NDJSON).
+    #'
+    #' Streaming handlers always run synchronously in the server process; the
+    #' route must be registered with `stream = TRUE` (see
+    #' [Application]`$add_route()`). Background workers (`mirai`/`mizu`)
+    #' cannot stream partial results, so a `set_stream()` call inside an
+    #' asynchronous handler results in a 500 error.
+    #'
+    #' Do not reference pooled `request` and `response` objects inside the
+    #' producer or callbacks scheduled for later - copy the values you need
+    #' into local variables first.
+    #' @param producer Function of one argument (`stream`), called when the
+    #'   response should be streamed.
+    #' @return `self` invisibly.
+    set_stream = function(producer) {
+      checkmate::assert_function(producer, nargs = 1L)
+      self$stream = producer
       return(invisible(self))
     },
     #' @description

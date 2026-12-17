@@ -15,6 +15,11 @@ loop. Handlers marked as asynchronous (see \link{Application} \code{async} /
 daemons or a \code{mizu} pool) and the event loop keeps serving other
 requests while the worker computes - the main thread never blocks on
 a handler.
+
+Applications with routes registered with \code{stream = TRUE} (chunked
+responses such as Server-Sent Events or NDJSON, see \link{Stream} and
+\link{Response}\verb{$set_stream()}) are served through nanonext's streaming
+handler as well.
 }
 \section{Super class}{
 \code{\link[Ciro:Backend]{Backend}} -> \code{BackendNanonext}

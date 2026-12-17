@@ -39,6 +39,11 @@ Backend = R6::R6Class(
 #' daemons or a `mizu` pool) and the event loop keeps serving other
 #' requests while the worker computes - the main thread never blocks on
 #' a handler.
+#'
+#' Applications with routes registered with `stream = TRUE` (chunked
+#' responses such as Server-Sent Events or NDJSON, see [Stream] and
+#' [Response]`$set_stream()`) are served through nanonext's streaming
+#' handler as well.
 #' @export
 #'
 BackendNanonext = R6::R6Class(
@@ -50,6 +55,7 @@ BackendNanonext = R6::R6Class(
     #' @param ... Not used at the moment.
     initialize = function(...) {
       private$headers_to_split = checkmate::assert_character(getOption("Ciro.headers.split", character()))
+      private$streams = new.env(parent = emptyenv())
       invisible(self)
     },
     #' @description
@@ -89,13 +95,16 @@ BackendNanonext = R6::R6Class(
 
       url = sprintf("http://%s:%d", host, http_port)
 
-      if (isTRUE(app$async_enabled)) {
+      use_stream_handler = isTRUE(app$async_enabled) || isTRUE(app$stream_enabled)
+
+      if (use_stream_handler) {
       # streaming handler: the callback returns immediately; async handlers
-      # register a promise that sends the response later from the event loop.
-      # This is what allows true concurrency (the synchronous handler
-      # contract of nanonext would force the callback to block until the
-      # worker finishes). Note: nanonext hijacks streaming connections, so
-      # these responses use chunked encoding and no keep-alive.
+      # register a promise that sends the response later from the event loop
+      # (true concurrency - the synchronous handler contract of nanonext
+      # would force the callback to block until the worker finishes), and
+      # streaming handlers push chunks from a producer function. Note:
+      # nanonext hijacks streaming connections, so these responses use
+      # chunked encoding and no HTTP keep-alive.
       handler_fn = function(conn, req) {
         request = self$set_request(req)
         if (length(app$shared) > 0L) {
@@ -106,7 +115,7 @@ BackendNanonext = R6::R6Class(
           app$logger$error("",
             context = list(request_id = request$id, message = as.character(result))
           )
-          return(private$send_response(conn, app$HTTPError$internal_server_error()))
+          return(private$dispatch_response(conn, app$HTTPError$internal_server_error(), app, request))
         }
         if (inherits(result, "CiroTask")) {
           promises::then(
@@ -116,25 +125,26 @@ BackendNanonext = R6::R6Class(
               if (inherits(response, "try-error")) {
                 response = app$HTTPError$internal_server_error()
               }
-              private$send_response(conn, response)
+              private$dispatch_response(conn, response, app, result$request)
             },
             onRejected = function(error) {
               response = try(app$finalize_task(result, error), silent = TRUE)
               if (inherits(response, "try-error")) {
                 response = app$HTTPError$internal_server_error()
               }
-              private$send_response(conn, response)
+              private$dispatch_response(conn, response, app, result$request)
             }
           )
           return(invisible())
         }
-        private$send_response(conn, result)
+        private$dispatch_response(conn, result, app, request)
         invisible()
       }
+      on_close_fn = function(conn) private$close_stream(conn$id)
       } else {
-      # sync-only application: use the regular handler. Responses keep the
-      # HTTP/1.1 connection alive (no hijack), which is faster for light
-      # endpoints.
+      # synchronous application without streaming routes: use the regular
+      # handler. Responses keep the HTTP/1.1 connection alive (no hijack),
+      # which is faster for light endpoints.
       handler_fn = function(req) {
         request = self$set_request(req)
         if (length(app$shared) > 0L) {
@@ -151,6 +161,19 @@ BackendNanonext = R6::R6Class(
             body = "500 Internal Server Error"
           ))
         }
+        if (!is.null(result$stream)) {
+          app$logger$error("",
+            context = list(
+              request_id = request$id,
+              message = "handler called response$set_stream() but the route was not registered with stream = TRUE"
+            )
+          )
+          return(list(
+            status = 500L,
+            headers = c("Content-Type" = "text/plain; charset=utf-8"),
+            body = "500 Internal Server Error (streaming route not declared: use stream = TRUE)"
+          ))
+        }
         self$convert_response(result)
       }
       }
@@ -159,8 +182,9 @@ BackendNanonext = R6::R6Class(
         tls = nanonext::tls_config(server = tls)
       }
 
-      if (isTRUE(app$async_enabled)) {
-        srv_handler = nanonext::handler_stream("/", handler_fn, method = "*", prefix = TRUE)
+      if (use_stream_handler) {
+        srv_handler = nanonext::handler_stream("/", handler_fn, on_close = on_close_fn,
+                                               method = "*", prefix = TRUE)
       } else {
         srv_handler = nanonext::handler("/", handler_fn, method = "*", prefix = TRUE)
       }
@@ -302,6 +326,7 @@ BackendNanonext = R6::R6Class(
   private = list(
     headers_to_split = NULL,
     request_pool = NULL,
+    streams = NULL,
     send_response = function(conn, response) {
       wire = self$convert_response(response)
       headers = wire$headers
@@ -321,6 +346,82 @@ BackendNanonext = R6::R6Class(
       }
       conn$send(body)
       conn$close()
+      invisible()
+    },
+    dispatch_response = function(conn, response, app, request = NULL) {
+      if (is.null(response$stream)) {
+        private$send_response(conn, response)
+      } else {
+        private$start_stream(conn, response, app, request)
+      }
+      invisible()
+    },
+    stream_wire = function(response) {
+      headers = character(0)
+      if (length(response$headers) > 0L) {
+        headers = vapply(response$headers, as.character, FUN.VALUE = character(1))
+        names(headers) = names(response$headers)
+      }
+      if (length(response$cookies) > 0L) {
+        cookies = cpp_format_cookies(as.list(response$cookies))
+        cookies = strsplit(cookies, "\r\n", fixed = TRUE)[[1L]]
+        cookies = sub("^Set-Cookie: ", "", cookies)
+        headers = c(headers, c("Set-Cookie" = paste(cookies, collapse = ", ")))
+      }
+      if (!"content-type" %in% tolower(names(headers)) &&
+          is_string(response$content_type)) {
+        headers = c(c("Content-Type" = response$content_type), headers)
+      }
+      headers = headers[!tolower(names(headers)) %in% c("content-length", "transfer-encoding")]
+      status = response$status_code
+      if (is.null(status) || is.na(status)) {
+        status = 200L
+      }
+      list(status = as.integer(status), headers = headers)
+    },
+    start_stream = function(conn, response, app, request = NULL) {
+      wire = private$stream_wire(response)
+      stream = Stream$new(conn = conn, status = wire$status, headers = wire$headers)
+      key = as.character(stream$id)
+      private$streams[[key]] = stream
+      stream$on_close(function() {
+        if (exists(key, envir = private$streams, inherits = FALSE)) {
+          rm(list = key, envir = private$streams)
+        }
+        invisible(NULL)
+      })
+      tryCatch(
+        response$stream(stream),
+        error = function(e) {
+          app$logger$error(
+            "",
+            context = list(
+              request_id = if (is.null(request)) NULL else request$id,
+              message = conditionMessage(e)
+            )
+          )
+          if (!isTRUE(stream$closed)) {
+            if (isTRUE(stream$sent)) {
+              # headers already transmitted: just terminate the stream
+              try(stream$close(), silent = TRUE)
+            } else {
+              # nothing was transmitted yet - replace the stream with a
+              # regular 500 response
+              try(stream$abort(), silent = TRUE)
+              private$send_response(conn, app$HTTPError$internal_server_error())
+            }
+          }
+          invisible(NULL)
+        }
+      )
+      invisible()
+    },
+    close_stream = function(conn_id) {
+      key = as.character(conn_id)
+      if (exists(key, envir = private$streams, inherits = FALSE)) {
+        stream = get(key, envir = private$streams, inherits = FALSE)
+        try(stream$close(), silent = TRUE)
+      }
       invisible()
     }
   )

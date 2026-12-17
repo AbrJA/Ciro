@@ -78,8 +78,20 @@ conservando la API pública actual: `Application$new()`, `add_get/add_post/...`,
       servidor real + concurrencia (4 workers en paralelo verificados).
 
 ### Fase 2 — Diferenciadores
-- [ ] Streaming nativo SSE/NDJSON (chunked responses, streaming de inferencia
+- [x] Streaming nativo SSE/NDJSON (chunked responses, streaming de inferencia
       LLM) apoyándose en la infraestructura stream de nanonext/mizu.
+      Implementado sobre `handler_stream` de nanonext: rutas `stream = TRUE`,
+      `Response$set_stream(producer)`, clase `Stream` (`$send`, `$close`,
+      `$on_close`, `$closed`, `$sent`, `$abort` para errores). Cabeceras
+      diferidas al primer chunk (error antes del primer chunk = 500 normal),
+      desconexión detectada en el siguiente `send` (errorValue -> cierre +
+      callbacks, `send("")` en nanonext termina el stream y se ignora en
+      `Stream$send`). Las rutas streaming corren siempre sync en el event
+      loop (mirai/mizu no emiten chunks parciales; canales de mizu quedan
+      como trabajo futuro para workers de inferencia). EncodeDecode y ETag
+      saltan respuestas streaming; `serve()` adapta nginx (HTTP/1.0 +
+      Connection close). 126 tests nuevos (unitarios con mock conn +
+      integración real SSE/NDJSON/500/keep de rutas normales).
 - [ ] `mizu` con workers de Python (`mizu_py_launcher`) documentado end-to-end.
 - [ ] Escalado distribuido de mirai (`daemons(n, url = ...)` remoto) con
       ejemplo Kubernetes.

@@ -128,6 +128,9 @@ in the majority of the cases using \link{HTTPError} will be enough.}
     \item{\code{async_enabled}}{\code{TRUE} when the application may dispatch handlers
 to background workers (async executor or at least one route with
 \code{async = TRUE}). Read only.}
+
+    \item{\code{stream_enabled}}{\code{TRUE} when at least one route was registered
+with \code{stream = TRUE} (chunked streaming responses). Read only.}
   }
   \if{html}{\out{</div>}}
 }
@@ -219,6 +222,7 @@ is \code{"mirai"} or \code{"mizu"}. Can be adjusted later with
   FUN,
   match = c("exact", "partial", "regex"),
   async = NULL,
+  stream = FALSE,
   ...
 )}
     \if{html}{\out{</div>}}
@@ -250,6 +254,15 @@ execution on the server thread. Asynchronous handlers must not rely
 on the response object they receive - instead they can either
 mutate the \code{response} passed to them (it is sent to the worker and
 returned once done) or return a new \link{Response} object.}
+      \item{\code{stream}}{Whether the route can send chunked streaming responses
+(Server-Sent Events, NDJSON, etc.). The handler marks a streaming
+response with \code{response$set_stream(producer)} (see
+\link{Response}\verb{$set_stream()} and \link{Stream}). Streaming routes always run
+synchronously in the server process (they are never dispatched to
+background workers and cannot be combined with \code{async = TRUE}). When
+any route is registered with \code{stream = TRUE} the server uses the
+chunked streaming transport for all responses (connections are
+hijacked, so HTTP keep-alive is disabled for the whole application).}
       \item{\code{...}}{Not used.}
     }
     \if{html}{\out{</div>}}
@@ -288,7 +301,8 @@ passed further to Ciro execution pipeline.}
 \item \code{partial} - match route as prefix. Returns 404 if prefix are not matched.
 \item \code{regex} - match route as template. Returns 404 if template pattern not matched.
 }}
-      \item{\code{...}}{Not used.}
+      \item{\code{...}}{Passed to \code{Application$add_route()} (for example
+\code{async = TRUE} or \code{stream = TRUE}).}
       \item{\code{add_head}}{Adds HEAD method.}
     }
     \if{html}{\out{</div>}}
@@ -321,7 +335,8 @@ passed further to Ciro execution pipeline.}
 \item \code{partial} - match route as prefix. Returns 404 if prefix are not matched.
 \item \code{regex} - match route as template. Returns 404 if template pattern not matched.
 }}
-      \item{\code{...}}{Not used.}
+      \item{\code{...}}{Passed to \code{Application$add_route()} (for example
+\code{async = TRUE} or \code{stream = TRUE}).}
     }
     \if{html}{\out{</div>}}
   }

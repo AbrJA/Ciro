@@ -231,6 +231,11 @@ ETagMiddleware = R6::R6Class(
 
       self$process_response = function(request, response) {
 
+        # streaming responses have no body to hash and cannot be cached
+        if (!is.null(response$stream)) {
+          return(invisible(TRUE))
+        }
+
         # Check the path of the request
         prefixes_mask = match == "partial"
         if (!((request$path %in% routes[!prefixes_mask]) ||

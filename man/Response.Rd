@@ -37,7 +37,7 @@ rs
 
 }
 \seealso{
-\link{Request} \link{Application}
+\link{Request} \link{Application} \link{Stream}
 }
 \section{Public fields}{
   \if{html}{\out{<div class="r6-fields">}}
@@ -59,6 +59,10 @@ to \code{Content-type} header.}
     \item{\code{context}}{Environment to store any data. Can be used in middlewares.}
 
     \item{\code{encode}}{Function to encode body for specific content.}
+
+    \item{\code{stream}}{Streaming producer function set with \code{Response$set_stream()}.
+When not \code{NULL} the response is sent as a chunked stream (see \link{Stream})
+and \code{body} is ignored.}
   }
   \if{html}{\out{</div>}}
 }
@@ -86,6 +90,7 @@ to \code{Content-type} header.}
     \item \href{#method-Response-set_cookie}{\code{Response$set_cookie()}}
     \item \href{#method-Response-unset_cookie}{\code{Response$unset_cookie()}}
     \item \href{#method-Response-set_body}{\code{Response$set_body()}}
+    \item \href{#method-Response-set_stream}{\code{Response$set_stream()}}
     \item \href{#method-Response-set_response}{\code{Response$set_response()}}
     \item \href{#method-Response-print}{\code{Response$print()}}
     \item \href{#method-Response-clone}{\code{Response$clone()}}
@@ -389,6 +394,45 @@ Don't use this method to set cookie (use \code{set_cookie} method instead).
       \item{\code{body}}{Response body.}
     }
     \if{html}{\out{</div>}}
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-Response-set_stream"></a>}}
+\if{latex}{\out{\hypertarget{method-Response-set_stream}{}}}
+\subsection{\code{Response$set_stream()}}{
+  Marks the response as a chunked stream (Server-Sent Events, NDJSON,
+etc.) and registers a producer function. The producer is called by the
+server (on the main event loop) with a \link{Stream} object once the
+response pipeline finishes; it must call \code{stream$close()} when done.
+Use \code{content_type} and response headers for the streaming format
+(e.g. \code{"text/event-stream"} for SSE, \code{"application/x-ndjson"} for
+NDJSON).
+
+Streaming handlers always run synchronously in the server process; the
+route must be registered with \code{stream = TRUE} (see
+\link{Application}\verb{$add_route()}). Background workers (\code{mirai}/\code{mizu})
+cannot stream partial results, so a \code{set_stream()} call inside an
+asynchronous handler results in a 500 error.
+
+Do not reference pooled \code{request} and \code{response} objects inside the
+producer or callbacks scheduled for later - copy the values you need
+into local variables first.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{Response$set_stream(producer)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{producer}}{Function of one argument (\code{stream}), called when the
+response should be streamed.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    \code{self} invisibly.
   }
 }
 

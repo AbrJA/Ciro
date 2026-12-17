@@ -81,8 +81,8 @@ registered with \code{Application$share()} (mori shared memory) stay attached
 to the \code{serve()} process: keep it alive while the workers run.
 
 The generated nginx configuration is adapted to the application: when it
-uses asynchronous handlers (chunked streaming responses, which hijack the
-connection and cannot keep it alive) nginx opens a new upstream
-connection per request; pure synchronous applications keep HTTP/1.1
-connections alive and nginx pools them.
+uses asynchronous handlers or streaming routes (chunked streaming
+responses, which hijack the connection and cannot keep it alive) nginx
+opens a new upstream connection per request; pure synchronous
+applications keep HTTP/1.1 connections alive and nginx pools them.
 }

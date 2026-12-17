@@ -84,6 +84,46 @@ Shared objects registered with `app$share()` are available through
 `request$context$shared` in synchronous handlers, asynchronous workers and
 `serve()` worker processes.
 
+### Streaming responses (SSE / NDJSON)
+
+Register a route with `stream = TRUE` and mark the response with
+`response$set_stream(producer)`. The producer receives a `Stream` object,
+pushes chunks with `stream$send()` (character or raw) and finishes with
+`stream$close()` - HTTP headers are sent with the first chunk:
+
+```r
+app$add_get("/events", function(request, response) {
+  response$set_content_type("text/event-stream")
+  response$set_header("Cache-Control", "no-cache")
+  response$set_stream(function(stream) {
+    stream$send(nanonext::format_sse(data = "hello", id = "1"))
+    later::later(function() {
+      if (!stream$closed) {
+        stream$send(nanonext::format_sse(data = "world", id = "2"))
+      }
+      stream$close()
+    }, 1)
+  })
+}, stream = TRUE)
+```
+
+Chunks are delivered as they are sent (chunked transfer-encoding). Producers
+can emit data immediately and/or schedule later sends (`later::later()`,
+timers); there is no implicit close when the producer returns, so it must
+call `stream$close()`. If the client disconnects, the next `stream$send()`
+returns `FALSE`, marks the stream as closed and runs `on_close()` handlers -
+periodic producers should check `stream$closed`. If the producer throws
+before the first chunk the client gets a regular 500 response; afterwards
+the stream is terminated. For NDJSON use
+`content_type = "application/x-ndjson"` and send `paste0(to_json(x), "\n")`
+per event.
+
+Streaming routes always execute synchronously on the server's event loop
+(they are never dispatched to background workers; combining `stream = TRUE`
+with `async = TRUE` is an error) and when any route streams, the server uses
+nanonext's streaming handler for all responses (chunked encoding, no HTTP
+keep-alive; `serve()` generates a matching nginx configuration).
+
 ### Serving with multiple workers
 
 `serve()` starts several worker processes - each with its own HTTP server -
@@ -117,6 +157,8 @@ autocompletion in RStudio/Positron.
 - Compiled hot path: C++ router (exact hash + template matching), request
   parsing (URI/query/headers/forms/cookies/multipart) and response assembly
 - Keep-alive HTTP/1.1 server in C with TLS, WebSockets and chunked streaming
+- Native chunked streaming responses for Server-Sent Events and NDJSON
+  (`stream = TRUE`, `Response$set_stream()`, `Stream`)
 - Asynchronous handlers on `mirai` daemons or a `mizu` pool, with a simple
   per-route `async` flag and a strategy-style `executor` choice
 - Zero-copy shared state with `mori` (`app$share()`)
@@ -190,8 +232,14 @@ Guidelines for filing issues / pull requests:
   Use `Application$share()` (shared memory via mori) for large or shared state.
 - The synchronous executor runs handlers on the server thread: use the
   asynchronous executors for CPU-heavy work.
-- Responses are sent with chunked transfer-encoding (HTTP/1.1); there is no
-  `Content-Length` for streamed responses.
+- Asynchronous applications and applications with streaming routes are
+  served through nanonext's streaming handler: those responses use chunked
+  transfer-encoding (no `Content-Length`) and cannot keep the HTTP/1.1
+  connection alive. Pure synchronous applications use regular responses with
+  keep-alive.
+- Streaming handlers execute on the server's event loop: background workers
+  (`mirai`/`mizu`) return a single response, so they cannot stream partial
+  chunks (e.g. token-by-token model output computed inside a worker).
 - A single public port for `serve()` requires nginx; transparent multi-process
   binding (SO_REUSEPORT) is not exposed by nanonext yet.
 

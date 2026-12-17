@@ -48,6 +48,21 @@
   it when provided. `Application$async_enabled` reports whether the app may
   dispatch to background workers; synchronous-only applications use regular
   keep-alive HTTP responses instead of chunked streaming.
+* Streaming responses: register a route with `stream = TRUE` and mark the
+  response with `Response$set_stream(producer)`. Ciro passes a `Stream`
+  object to the producer (`$send()` character/raw chunks, `$close()`,
+  `$on_close()`, read-only `$closed`/`$sent`) and serves it through
+  nanonext's chunked streaming handler - Server-Sent Events (with
+  `nanonext::format_sse()`), NDJSON and custom formats. Headers are applied
+  with the first chunk; producer errors before the first chunk produce a
+  regular 500 response, later errors terminate the stream; client
+  disconnects are detected on the next send (`$send()` returns `FALSE` and
+  `on_close()` handlers run). Streaming routes always run synchronously on
+  the event loop (never dispatched to workers; `async = TRUE` with
+  `stream = TRUE` is an error and `set_stream()` inside an asynchronous
+  worker returns 500); the encode and ETag middlewares skip streaming
+  responses, and `serve()` adapts the nginx configuration for streaming
+  applications.
 * Performance: runtime asserts and expanded tracebacks are opt-in
   (`options(Ciro.runtime.asserts = TRUE)` /
   `options(Ciro.runtime.traceback = TRUE)`); the request object is pooled in
