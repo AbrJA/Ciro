@@ -77,3 +77,144 @@ list_named = function(length = 0, names = paste0("V", character(length))) {
 #   vapply(x, utils::URLdecode, "", USE.NAMES = FALSE)
 # }
 
+
+# Handlers dispatched to background workers are serialized with every task.
+# When an app is built inside a factory function, handler closures capture
+# the factory's environment, which usually includes the Application object
+# itself - sending the whole app graph to the worker on every request.
+# For asynchronous handlers we rebuild a minimal environment containing only
+# bindings actually referenced by the handler (and helper functions defined
+# in the same local environment), flattening local parent frames into it.
+.is_local_env = function(env) {
+  !nzchar(environmentName(env))
+}
+
+.find_local_binding = function(name, env) {
+  e = env
+  while (.is_local_env(e)) {
+    if (exists(name, envir = e, inherits = FALSE)) {
+      return(list(
+        env = e,
+        value = get(name, envir = e, inherits = FALSE)
+      ))
+    }
+    e = parent.env(e)
+  }
+  NULL
+}
+
+# Parsed user code (source(), test files) carries srcref attributes on every
+# node of the function body; serializing them sends the source file with the
+# handler. Strip them from the copies sent to workers.
+.strip_srcref = function(x) {
+  if (!is.null(attr(x, "srcref", exact = TRUE)) ||
+      !is.null(attr(x, "srcfile", exact = TRUE)) ||
+      !is.null(attr(x, "wholeSrcref", exact = TRUE))) {
+    for (nm in c("srcref", "srcfile", "wholeSrcref")) {
+      if (!is.null(attr(x, nm, exact = TRUE))) {
+        attr(x, nm) = NULL
+      }
+    }
+  }
+  if (is.call(x) || is.expression(x) || is.pairlist(x)) {
+    for (i in seq_along(x)) {
+      if (identical(x[[i]], quote(expr = ))) {
+        next
+      }
+      el = x[[i]]
+      if (is.language(el) || is.expression(el) || is.pairlist(el)) {
+        x[[i]] = .strip_srcref(el)
+      }
+    }
+  }
+  x
+}
+
+.strip_function_srcref = function(fun) {
+  if (!is.null(attr(fun, "srcref", exact = TRUE))) {
+    attr(fun, "srcref") = NULL
+  }
+  body(fun) = .strip_srcref(body(fun))
+  fm = formals(fun)
+  if (!is.null(fm)) {
+    formals(fun) = .strip_srcref(fm)
+  }
+  fun
+}
+
+.prune_local_value = function(value, state) {
+  if (is.function(value) && .is_local_env(environment(value))) {
+    origin = environment(value)
+    copy = .strip_function_srcref(value)
+    environment(copy) = state$new_env
+    state$queue[[length(state$queue) + 1L]] = list(fun = copy, origin = origin)
+    return(copy)
+  }
+  if (is.list(value) && !is.object(value)) {
+    for (i in seq_along(value)) {
+      el = value[[i]]
+      if ((is.function(el) && .is_local_env(environment(el))) ||
+          (is.list(el) && !is.object(el))) {
+        value[[i]] = .prune_local_value(el, state)
+      }
+    }
+  }
+  value
+}
+
+.prune_scan = function(fun, origin, state) {
+  new_env = state$new_env
+  fg = codetools::findGlobals(fun, merge = FALSE)
+  needed = unique(c(fg$variables, fg$functions))
+  for (nm in needed) {
+    if (exists(nm, envir = new_env, inherits = FALSE)) {
+      next
+    }
+    binding = .find_local_binding(nm, origin)
+    if (is.null(binding)) {
+      next
+    }
+    value = binding$value
+    if (isTRUE(state$busy[[nm]])) {
+      assign(nm, value, envir = new_env)
+      next
+    }
+    state$busy[[nm]] = TRUE
+    if (is.function(value) && .is_local_env(environment(value))) {
+      fun_origin = environment(value)
+      copy = .strip_function_srcref(value)
+      environment(copy) = new_env
+      state$queue[[length(state$queue) + 1L]] = list(fun = copy, origin = fun_origin)
+      value = copy
+    } else {
+      value = .prune_local_value(value, state)
+    }
+    assign(nm, value, envir = new_env)
+    state$busy[[nm]] = NULL
+  }
+  invisible(NULL)
+}
+
+.prune_handler_env = function(fun) {
+  env = environment(fun)
+  if (!.is_local_env(env)) {
+    return(.strip_function_srcref(fun))
+  }
+  root = env
+  while (.is_local_env(root)) {
+    root = parent.env(root)
+  }
+  state = new.env(parent = emptyenv())
+  state$new_env = new.env(parent = root)
+  state$queue = list()
+  state$busy = new.env(parent = emptyenv())
+  fun2 = .strip_function_srcref(fun)
+  environment(fun2) = state$new_env
+  .prune_scan(fun2, env, state)
+  while (length(state$queue) > 0L) {
+    item = state$queue[[1L]]
+    state$queue[[1L]] = NULL
+    .prune_scan(item$fun, item$origin, state)
+  }
+  fun2
+}

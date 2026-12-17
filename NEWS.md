@@ -63,6 +63,21 @@
   worker returns 500); the encode and ETag middlewares skip streaming
   responses, and `serve()` adapts the nginx configuration for streaming
   applications.
+* Performance: `KeepSource: true` was removed from the package metadata and
+  asynchronous handler closures are stored with a pruned environment (only
+  the bindings referenced by the handler, computed with
+  `codetools::findGlobals()`, with parse-tree source references stripped).
+  Handlers of apps built inside factory functions no longer carry the whole
+  `Application` object in every worker dispatch payload (~3 MB -> a few
+  hundred bytes for a simple handler) and serialized R6 objects are ~40x
+  smaller (`Request`/`Response` ~26 KB instead of ~1 MB).
+* Chunked streaming responses (async handlers and streaming routes) now
+  include `Connection: close`: nanonext closes streaming connections after
+  each response and telling HTTP/1.1 clients avoids races caused by reusing
+  closed sockets.
+* New `inst/bench.R` benchmark script: in-process request pipeline latency
+  plus HTTP throughput for the sync, `mirai` and `mizu` executors via `oha`,
+  reporting the success rate of each run.
 * Performance: runtime asserts and expanded tracebacks are opt-in
   (`options(Ciro.runtime.asserts = TRUE)` /
   `options(Ciro.runtime.traceback = TRUE)`); the request object is pooled in

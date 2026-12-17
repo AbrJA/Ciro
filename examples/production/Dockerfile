@@ -16,7 +16,7 @@ RUN installr -d \
     -t "zlib-dev linux-headers" \
     -a "libstdc++ libgcc zlib" \
     nanonext later mirai mizu mori yyjsonr promises Rcpp R6 uuid \
-    checkmate mime base64enc jsonlite digest
+    checkmate codetools mime base64enc jsonlite digest
 
 # Ciro itself, from the local package source
 COPY . /tmp/ciro-src

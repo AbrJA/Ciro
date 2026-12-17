@@ -171,20 +171,30 @@ autocompletion in RStudio/Positron.
 
 ## Performance
 
-Measured on a 16-core Linux machine with `oha` (keep-alive, 15 s runs). These
-numbers are indicative - always benchmark your own endpoints and machine:
+Measured with `inst/bench.R` on a 16-core Linux machine (`oha -z 5s -c 64`,
+100% successful requests). These numbers are indicative - always benchmark
+your own endpoints and machine:
 
 | Scenario | Requests/second |
 |---|---|
-| Synchronous lightweight route (per process) | ~3,900 |
-| Async handler, 4 mirai workers (light route) | ~815 |
-| Async handler, 4 mizu workers (light route) | ~865 |
-| Async handler, 4 workers, 10 ms handler | ~700-730 |
-| Raw nanonext stream handler (engine ceiling) | ~15,000 |
+| Synchronous lightweight route (one process) | ~3,900 |
+| Async handler, 4 `mirai` workers (light route, one process) | ~430 |
+| Async handler, 4 `mizu` workers (light route, one process) | ~500 |
+| Async handler, 4 workers, 10 ms handler (4 workers = 400 ceiling) | ~350-375 |
+| Raw nanonext regular handler (engine ceiling) | ~24-36K |
+| Raw nanonext stream handler (engine ceiling) | ~9,000 |
 
-For reference, `plumber` measures ~765 req/s and `plumber2` with `mirai`
-async ~150 req/s under the same harness. Memory: ~145 MB per Ciro worker
-(the full R + nanonext + mirai/mizu stack preloaded).
+The in-process pipeline (sync, single request at a time) takes ~125 us for a
+plain text route and ~240 us for a JSON route. For reference, `plumber`
+measured ~765 req/s on the same machine. Memory: ~100-150 MB per worker (the
+full R + nanonext + mirai/mizu stack preloaded).
+
+Run the benchmark yourself (the HTTP part needs
+[`oha`](https://github.com/hatoo/oha) on the PATH):
+
+```sh
+Rscript inst/bench.R --duration 5 --concurrency 64 --workers 4
+```
 
 ## Installation
 

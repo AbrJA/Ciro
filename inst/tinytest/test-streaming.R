@@ -232,6 +232,7 @@ priv$dispatch_response(conn, rs, quiet_app, rq)
 expect_equal(conn$status, 200L)
 expect_equal(conn$headers[["Content-Type"]], "text/event-stream")
 expect_equal(conn$headers[["Cache-Control"]], "no-cache")
+expect_equal(conn$headers[["Connection"]], "close")
 expect_equal(length(conn$chunks), 2L)
 expect_equal(conn$chunks[[1L]], "data: 1\n\n")
 expect_equal(conn$chunks[[2L]], charToRaw("data: 2\n\n"))
@@ -244,6 +245,7 @@ rs_r = Response$new(body = "ok", content_type = "text/plain")
 priv$dispatch_response(conn_r, rs_r, quiet_app, rq)
 expect_equal(conn_r$status, 200L)
 expect_equal(conn_r$headers[["Content-Type"]], "text/plain")
+expect_equal(conn_r$headers[["Connection"]], "close")
 expect_equal(conn_r$chunks[[1L]], "ok")
 expect_true(conn_r$closed)
 
@@ -311,6 +313,7 @@ wire = priv$stream_wire(rs)
 expect_equal(wire$status, 201L)
 expect_equal(unname(wire$headers[["Content-Type"]]), "application/x-ndjson")
 expect_equal(wire$headers[["X-Test"]], "yes")
+expect_equal(unname(wire$headers[["Connection"]]), "close")
 expect_true("Set-Cookie" %in% names(wire$headers))
 wire_default = priv$stream_wire(list(
   status_code = NULL, headers = list(), cookies = list(),
@@ -318,6 +321,7 @@ wire_default = priv$stream_wire(list(
 ))
 expect_equal(wire_default$status, 200L)
 expect_equal(unname(wire_default$headers[["Content-Type"]]), "text/plain")
+expect_equal(unname(wire_default$headers[["Connection"]]), "close")
 
 # --- Integration: real nanonext server (same gate as test-cl-application.R) ---
 run_stream_integration = function() {
@@ -394,6 +398,7 @@ run_stream_integration = function() {
   headers_txt = rawToChar(res$headers)
   expect_true(grepl("text/event-stream", headers_txt, fixed = TRUE))
   expect_true(grepl("chunked", headers_txt, ignore.case = TRUE))
+  expect_true(grepl("Connection: close", headers_txt, ignore.case = TRUE))
 
   res = curl::curl_fetch_memory(paste0(base_url, "/ndjson"))
   expect_equal(res$status_code, 200L)

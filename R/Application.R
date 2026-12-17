@@ -238,14 +238,24 @@ Application = R6::R6Class(
       # Add path
       private$routes[[method]]$add_path(path, match, id)
       # Add handler
-      private$handlers[[id]] = compiler::cmpfun(FUN)
       if (isTRUE(stream)) {
         self$stream_enabled = TRUE
         private$handler_async[[id]] = FALSE
-      } else if (!is.null(async)) {
-        private$handler_async[[id]] = async
-        if (isTRUE(async)) {
-          self$async_enabled = TRUE
+        private$handlers[[id]] = compiler::cmpfun(FUN)
+      } else {
+        is_async = if (is.null(async)) !identical(self$executor, "sync") else isTRUE(async)
+        FUN = compiler::cmpfun(FUN)
+        if (is_async) {
+          # keep the serialized handler payload small when the closure
+          # captures its factory environment (which may contain the app)
+          FUN = .prune_handler_env(FUN)
+        }
+        private$handlers[[id]] = FUN
+        if (!is.null(async)) {
+          private$handler_async[[id]] = async
+          if (isTRUE(async)) {
+            self$async_enabled = TRUE
+          }
         }
       }
       return(invisible(self))

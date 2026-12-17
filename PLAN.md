@@ -95,7 +95,11 @@ conservando la API pública actual: `Application$new()`, `add_get/add_post/...`,
 - [ ] `mizu` con workers de Python (`mizu_py_launcher`) documentado end-to-end.
 - [ ] Escalado distribuido de mirai (`daemons(n, url = ...)` remoto) con
       ejemplo Kubernetes.
-- [ ] Benchmark propio (`inst/bench.R`) comparando sync vs mirai vs mizu.
+- [x] Benchmark propio (`inst/bench.R`) comparando sync vs mirai vs mizu.
+      Mide pipeline in-process (sync) y HTTP con `oha` (rps + success rate).
+      Resultados (16 cores, -z 5s -c 64, 100% ok): pipeline hello 124us,
+      json 238us; sync 3.9K/s; mirai 4 workers 433/s hello y 352/s work
+      10ms; mizu 4 workers 498/s hello y 373/s work 10ms. Tabla en README.
 
 ### Fase 3 — Ergonomía / DX
 - [ ] Validación ligera de payloads + OpenAPI básico (/docs con Scalar/RapiDoc).
@@ -252,3 +256,31 @@ ejecucion paralela, no en el orquestador. Decisiones:
   async (streaming).
 - Ejemplo Docker r-minimal + nginx en `examples/production/` (medido: sync
   4.3K via nginx, async 2.8K health / 556 predict 5ms, imagen 224MB).
+
+
+## Correcciones de medicion y rendimiento
+
+1. **KeepSource: true inflaba la serializacion**: cada metodo R6 serializaba
+   ~1 MB por atributos `srcref` en cada nodo del cuerpo (`Request` 1.08 MB,
+   `Application` 3.2 MB). Eliminado de DESCRIPTION: Request/Response ~26 KB,
+   app ~246 KB.
+2. **Handlers async creados en fabricas capturaban `app`**: el entorno del
+   closure (frame de la funcion fabrica) incluia el Application completo;
+   cada dispatch a mirai/mizu serializaba ~3.2 MB (~2.5 s de latencia por
+   request bajo concurrencia). Ahora `add_route` poda el entorno de los
+   handlers async con `codetools::findGlobals` (solo bindings referenciados,
+   aplanando frames locales) y quita srcrefs: handler simple ~324 bytes. Los
+   handlers sync no se tocan (conservan la semantica de estado mutable
+   compartido).
+3. **oha sobre chunked sin Connection: close**: nanonext cierra la conexion
+   al terminar un stream; sin la cabecera, oha con keep-alive reportaba ~50%
+   de requests fallidos ("connection closed before message completed") y su
+   Requests/sec contaba intentos (~2x inflado). Ciro ahora envia
+   `Connection: close` en respuestas streaming: success rate 100%. Numeros
+   corregidos: async 4 workers ~430-500 hello (antes reportado ~800-900),
+   10ms ~350-375 (techo 400 con 4 workers), handler_stream crudo ~8.8K
+   (antes ~15-16K reportado). `inst/bench.R` reporta success rate.
+4. **Produccion r-minimal (musl)**: sync 1.37K/proceso en contenedor vs 3.9K
+   en host glibc (~2.8x); via nginx 4 workers 4.45K (100% ok, 0 errores),
+   mizu /predict 5ms 544/s via nginx (161/s por proceso); imagen 225 MB,
+   memoria ~0.9 GiB (sync) / ~1.4 GiB (mizu) con 4 workers + nginx.

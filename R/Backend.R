@@ -333,6 +333,11 @@ BackendNanonext = R6::R6Class(
       # chunked transfer encoding is managed by the server - these headers
       # must not be forwarded
       headers = headers[!tolower(names(headers)) %in% c("content-length", "transfer-encoding")]
+      # streaming handler connections are closed after each response: tell
+      # HTTP/1.1 clients not to reuse them (avoids races on closed sockets)
+      if (!"connection" %in% tolower(names(headers))) {
+        headers = c(headers, c("Connection" = "close"))
+      }
       body = wire$body
       if (is.null(body)) {
         body = character()
@@ -373,6 +378,9 @@ BackendNanonext = R6::R6Class(
         headers = c(c("Content-Type" = response$content_type), headers)
       }
       headers = headers[!tolower(names(headers)) %in% c("content-length", "transfer-encoding")]
+      if (!"connection" %in% tolower(names(headers))) {
+        headers = c(headers, c("Connection" = "close"))
+      }
       status = response$status_code
       if (is.null(status) || is.na(status)) {
         status = 200L
