@@ -14,6 +14,7 @@ serve(
   background = TRUE,
   nginx = NULL,
   startup_timeout = 30,
+  shutdown_timeout = 30,
   log_level = "info",
   backend = BackendNanonext$new(),
   supervise = TRUE,
@@ -49,6 +50,11 @@ disabled (or unavailable) each worker listens on its own port and the
 proxy configuration is only generated for manual use.}
 
 \item{startup_timeout}{Seconds to wait for the workers to become ready.}
+
+\item{shutdown_timeout}{Seconds workers wait for in-flight asynchronous or
+deferred requests to finish when the server receives \code{SIGTERM}/\code{SIGINT}
+(graceful drain). New requests during the drain receive \verb{503 Service Unavailable}; nginx is asked to quit gracefully first when used. Default
+\code{30}.}
 
 \item{log_level}{Log level passed to each worker application.}
 

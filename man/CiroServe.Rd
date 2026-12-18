@@ -131,16 +131,21 @@ alive by the handle for the lifetime of the server.
 \if{html}{\out{<a id="method-CiroServe-stop"></a>}}
 \if{latex}{\out{\hypertarget{method-CiroServe-stop}{}}}
 \subsection{\code{CiroServe$stop()}}{
-  Stops nginx and all worker processes.
+  Stops nginx and all worker processes. By default sends \code{signal} (15 =
+SIGTERM) and waits up to \code{timeout} seconds for the workers to exit so
+their graceful drain can finish (\code{signal = 15L} asks workers to drain
+in-flight requests before exiting).
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
-    \preformatted{CiroServe$stop(signal = 15L)}
+    \preformatted{CiroServe$stop(signal = 15L, wait = TRUE, timeout = 10)}
     \if{html}{\out{</div>}}
   }
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
       \item{\code{signal}}{Signal code.}
+      \item{\code{wait}}{Whether to wait for the worker processes to exit.}
+      \item{\code{timeout}}{Seconds to wait for workers when \code{wait = TRUE}.}
     }
     \if{html}{\out{</div>}}
   }

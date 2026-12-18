@@ -93,6 +93,18 @@ cpp_route_request <- function(route_ptrs, request) {
     .Call(`_Ciro_cpp_route_request`, route_ptrs, request)
 }
 
+cpp_install_shutdown_handler <- function() {
+    invisible(.Call(`_Ciro_cpp_install_shutdown_handler`))
+}
+
+cpp_uninstall_shutdown_handler <- function() {
+    invisible(.Call(`_Ciro_cpp_uninstall_shutdown_handler`))
+}
+
+cpp_shutdown_requested <- function() {
+    .Call(`_Ciro_cpp_shutdown_requested`)
+}
+
 cpp_url_decode <- function(x) {
     .Call(`_Ciro_cpp_url_decode`, x)
 }

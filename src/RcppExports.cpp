@@ -262,6 +262,31 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// cpp_install_shutdown_handler
+void cpp_install_shutdown_handler();
+RcppExport SEXP _Ciro_cpp_install_shutdown_handler() {
+BEGIN_RCPP
+    cpp_install_shutdown_handler();
+    return R_NilValue;
+END_RCPP
+}
+// cpp_uninstall_shutdown_handler
+void cpp_uninstall_shutdown_handler();
+RcppExport SEXP _Ciro_cpp_uninstall_shutdown_handler() {
+BEGIN_RCPP
+    cpp_uninstall_shutdown_handler();
+    return R_NilValue;
+END_RCPP
+}
+// cpp_shutdown_requested
+bool cpp_shutdown_requested();
+RcppExport SEXP _Ciro_cpp_shutdown_requested() {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    rcpp_result_gen = Rcpp::wrap(cpp_shutdown_requested());
+    return rcpp_result_gen;
+END_RCPP
+}
 // cpp_url_decode
 Rcpp::CharacterVector cpp_url_decode(Rcpp::CharacterVector x);
 RcppExport SEXP _Ciro_cpp_url_decode(SEXP xSEXP) {
@@ -309,6 +334,9 @@ static const R_CallMethodDef CallEntries[] = {
     {"_Ciro_cpp_router_match", (DL_FUNC) &_Ciro_cpp_router_match, 2},
     {"_Ciro_cpp_router_is_valid", (DL_FUNC) &_Ciro_cpp_router_is_valid, 1},
     {"_Ciro_cpp_route_request", (DL_FUNC) &_Ciro_cpp_route_request, 2},
+    {"_Ciro_cpp_install_shutdown_handler", (DL_FUNC) &_Ciro_cpp_install_shutdown_handler, 0},
+    {"_Ciro_cpp_uninstall_shutdown_handler", (DL_FUNC) &_Ciro_cpp_uninstall_shutdown_handler, 0},
+    {"_Ciro_cpp_shutdown_requested", (DL_FUNC) &_Ciro_cpp_shutdown_requested, 0},
     {"_Ciro_cpp_url_decode", (DL_FUNC) &_Ciro_cpp_url_decode, 1},
     {"_Ciro_cpp_url_encode", (DL_FUNC) &_Ciro_cpp_url_encode, 1},
     {NULL, NULL, 0}

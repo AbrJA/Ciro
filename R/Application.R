@@ -830,14 +830,18 @@ Application = R6::R6Class(
     #' @description
     #' Stops background workers and releases resources (shared memory pool /
     #' mirai daemons).
-    stop_workers = function() {
+    #' @param timeout Seconds to wait for `mizu` workers to exit. In-flight
+    #'   tasks are not interrupted; after `timeout` the pool handle is released
+    #'   and workers finish on their own. Default `5`.
+    stop_workers = function(timeout = 5) {
+      checkmate::assert_number(timeout, lower = 0)
       if (self$executor == "mirai") {
         try(mirai::daemons(0), silent = TRUE)
         private$daemons_prepared = FALSE
         private$mirai_ready = FALSE
       } else if (self$executor == "mizu") {
         if (!is.null(private$mizu_pool)) {
-          mizu::mizu_pool_stop(private$mizu_pool)
+          mizu::mizu_pool_stop(private$mizu_pool, timeout = timeout)
           private$mizu_pool = NULL
         }
       }

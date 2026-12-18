@@ -105,6 +105,15 @@ conservando la API pública actual: `Application$new()`, `add_get/add_post/...`,
 - [ ] Validación ligera de payloads + OpenAPI básico (/docs con Scalar/RapiDoc).
 - [ ] Portar parsers C++ a R puro (eliminar Rcpp) si el benchmark lo justifica.
 - [ ] Middlewares extra: rate-limit, logging de latencia con nanonext.
+- [x] Apagado ordenado (graceful drain) con `SIGTERM`/`SIGINT`:
+      `shutdown_timeout` (default 30s) en `serve()` y `BackendNanonext$start()`;
+      los workers responden `503` a nuevas peticiones mientras drenan tareas
+      async/deferred en vuelo, cierran streams activos y salen acotados por el
+      timeout (parada forzada de `mizu` acotada). `CiroServe$stop()` espera el
+      drenado; `build_nginx_config()` agrega `worker_shutdown_timeout`; el
+      entrypoint de produccion atrapa `SIGTERM` y drena nginx + workers en
+      paralelo. Tests: `inst/tinytest/test-drain.R` (unitarios + integracion
+      mizu/worker/serve/handle/runner).
 
 ## Cambios por archivo
 

@@ -25,6 +25,14 @@
 * `serve()` starts several worker processes (one HTTP server each) behind a
   generated nginx configuration - the R equivalent of `gunicorn -w N` /
   `uvicorn --workers N`, for horizontal scaling across CPU cores.
+* Graceful shutdown/drain: `serve()` and `BackendNanonext$start()` accept
+  `shutdown_timeout` (default `30` seconds). On `SIGTERM`/`SIGINT` the server
+  stops accepting new work, workers answer new requests with
+  `503 Service Unavailable`, in-flight asynchronous/deferred requests are
+  allowed to finish (bounded by `shutdown_timeout`), and active streams are
+  closed. `CiroServe$stop()` waits for workers to drain, the generated nginx
+  configuration sets `worker_shutdown_timeout`, and the production Docker
+  entrypoint drains nginx and workers on `SIGTERM`.
 * The router matching, request parsing (URI/query/headers/forms/cookies,
   filling the pooled Request object) and response assembly run in C++
   (Rcpp); the request pipeline is guarded by a single `tryCatch` unless the

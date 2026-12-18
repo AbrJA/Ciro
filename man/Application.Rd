@@ -659,7 +659,16 @@ stored as regular R objects and still serialized per request.}
 mirai daemons).
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
-    \preformatted{Application$stop_workers()}
+    \preformatted{Application$stop_workers(timeout = 5)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{timeout}}{Seconds to wait for \code{mizu} workers to exit. In-flight
+tasks are not interrupted; after \code{timeout} the pool handle is released
+and workers finish on their own. Default \code{5}.}
+    }
     \if{html}{\out{</div>}}
   }
 }

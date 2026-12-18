@@ -74,6 +74,7 @@ routed correctly but use the streaming transport for that prefix.
   tls = NULL,
   n_workers = NULL,
   background = FALSE,
+  shutdown_timeout = 30,
   ...
 )}
     \if{html}{\out{</div>}}
@@ -96,6 +97,11 @@ the application setting (calling \code{app$start_workers()}). Ignored
 when the application executor is \code{"sync"}.}
       \item{\code{background}}{Whether to launch the server in a background process
 on UNIX.}
+      \item{\code{shutdown_timeout}}{Seconds to wait for in-flight asynchronous or
+deferred requests to finish when the server receives \code{SIGTERM} or
+\code{SIGINT} (graceful drain). New requests during the drain receive
+\verb{503 Service Unavailable}; active streaming responses are closed when
+draining ends. Default \code{30}.}
       \item{\code{...}}{Not used at the moment.}
     }
     \if{html}{\out{</div>}}

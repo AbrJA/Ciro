@@ -82,14 +82,21 @@ BackendNanonext = R6::R6Class(
     #'   when the application executor is `"sync"`.
     #' @param background Whether to launch the server in a background process
     #'   on UNIX.
+    #' @param shutdown_timeout Seconds to wait for in-flight asynchronous or
+    #'   deferred requests to finish when the server receives `SIGTERM` or
+    #'   `SIGINT` (graceful drain). New requests during the drain receive
+    #'   `503 Service Unavailable`; active streaming responses are closed when
+    #'   draining ends. Default `30`.
     #' @param ... Not used at the moment.
     #' @return [ApplicationProcess] object when `background = TRUE`.
     start = function(app, http_port = 8080, host = "127.0.0.1", tls = NULL,
-                     n_workers = NULL, background = FALSE, ...) { # nocov start
+                     n_workers = NULL, background = FALSE,
+                     shutdown_timeout = 30, ...) { # nocov start
       checkmate::assert_int(http_port)
       checkmate::assert_string(host, min.chars = 1L)
       checkmate::assert_int(n_workers, lower = 1L, null.ok = TRUE)
       checkmate::assert_flag(background)
+      checkmate::assert_number(shutdown_timeout, lower = 0)
 
       if (length(app$endpoints) == 0L) {
         app$logger$warn("", context = "'Application' doesn't have any endpoints")
@@ -136,6 +143,33 @@ BackendNanonext = R6::R6Class(
         )
       }
 
+      # Shared drain state: in-flight async/deferred requests and new-request
+      # rejection once a shutdown signal has been observed.
+      state = new.env(parent = emptyenv())
+      state$inflight = 0L
+      state$draining = FALSE
+      draining_response = Response$new(
+        body = "503 Service Unavailable",
+        content_type = "text/plain; charset=utf-8",
+        status_code = 503L
+      )
+      draining_response$headers[["Connection"]] = "close"
+      enter_inflight = function() {
+        state$inflight = state$inflight + 1L
+      }
+      exit_inflight = function() {
+        if (state$inflight > 0L) {
+          state$inflight = state$inflight - 1L
+        }
+      }
+      draining_error = function() {
+        list(
+          status = 503L,
+          headers = c("Content-Type" = "text/plain; charset=utf-8", "Connection" = "close"),
+          body = "503 Service Unavailable"
+        )
+      }
+
       # Hybrid transport: routes that need nanonext's streaming handler
       # (async handlers and streaming routes) are registered as per-route
       # handler_stream()s; everything else uses the regular keep-alive
@@ -162,6 +196,9 @@ BackendNanonext = R6::R6Class(
       # nanonext hijacks streaming connections, so these responses use
       # chunked encoding and no HTTP keep-alive.
       stream_handler_fn = function(conn, req) {
+        if (isTRUE(state$draining)) {
+          return(private$send_response(conn, draining_response))
+        }
         request = set_request_fn(req)
         if (length(shared_env) > 0L) {
           request$context$shared = as.list(shared_env)
@@ -174,48 +211,78 @@ BackendNanonext = R6::R6Class(
           return(private$dispatch_response(conn, app$HTTPError$internal_server_error(), app, request))
         }
         if (inherits(result, "CiroTask")) {
-          .when_task_done(
-            result$task,
-            result$executor,
-            on_fulfilled = function(value) {
-              response = try(app$finalize_task(result, value), silent = TRUE)
-              if (inherits(response, "try-error")) {
-                response = app$HTTPError$internal_server_error()
+          enter_inflight()
+          ok = tryCatch({
+            .when_task_done(
+              result$task,
+              result$executor,
+              on_fulfilled = function(value) {
+                on.exit(exit_inflight(), add = TRUE)
+                response = try(app$finalize_task(result, value), silent = TRUE)
+                if (inherits(response, "try-error")) {
+                  response = app$HTTPError$internal_server_error()
+                }
+                on.exit(release_response_fn(response), add = TRUE)
+                private$dispatch_response(conn, response, app, result$request)
+              },
+              on_rejected = function(error) {
+                on.exit(exit_inflight(), add = TRUE)
+                response = try(app$finalize_task(result, error), silent = TRUE)
+                if (inherits(response, "try-error")) {
+                  response = app$HTTPError$internal_server_error()
+                }
+                on.exit(release_response_fn(response), add = TRUE)
+                private$dispatch_response(conn, response, app, result$request)
               }
-              on.exit(release_response_fn(response), add = TRUE)
-              private$dispatch_response(conn, response, app, result$request)
-            },
-            on_rejected = function(error) {
-              response = try(app$finalize_task(result, error), silent = TRUE)
-              if (inherits(response, "try-error")) {
-                response = app$HTTPError$internal_server_error()
-              }
-              on.exit(release_response_fn(response), add = TRUE)
-              private$dispatch_response(conn, response, app, result$request)
-            }
-          )
+            )
+            TRUE
+          }, error = function(e) {
+            app$logger$error("",
+              context = list(request_id = request$id, message = conditionMessage(e))
+            )
+            FALSE
+          })
+          if (!ok) {
+            exit_inflight()
+            private$dispatch_response(conn, app$HTTPError$internal_server_error(), app, request)
+          }
           return(invisible())
         }
         if (inherits(result, "CiroDeferred")) {
-          promises::then(
-            result$promise,
-            onFulfilled = function(value) {
-              response = try(app$finalize_deferred(result, value), silent = TRUE)
-              if (inherits(response, "try-error")) {
-                response = app$HTTPError$internal_server_error()
+          enter_inflight()
+          ok = tryCatch({
+            promises::then(
+              result$promise,
+              onFulfilled = function(value) {
+                on.exit(exit_inflight(), add = TRUE)
+                response = try(app$finalize_deferred(result, value), silent = TRUE)
+                if (inherits(response, "try-error")) {
+                  response = app$HTTPError$internal_server_error()
+                }
+                on.exit(release_response_fn(response), add = TRUE)
+                private$dispatch_response(conn, response, app, result$request)
+              },
+              onRejected = function(error) {
+                on.exit(exit_inflight(), add = TRUE)
+                response = try(app$finalize_deferred(result, error), silent = TRUE)
+                if (inherits(response, "try-error")) {
+                  response = app$HTTPError$internal_server_error()
+                }
+                on.exit(release_response_fn(response), add = TRUE)
+                private$dispatch_response(conn, response, app, result$request)
               }
-              on.exit(release_response_fn(response), add = TRUE)
-              private$dispatch_response(conn, response, app, result$request)
-            },
-            onRejected = function(error) {
-              response = try(app$finalize_deferred(result, error), silent = TRUE)
-              if (inherits(response, "try-error")) {
-                response = app$HTTPError$internal_server_error()
-              }
-              on.exit(release_response_fn(response), add = TRUE)
-              private$dispatch_response(conn, response, app, result$request)
-            }
-          )
+            )
+            TRUE
+          }, error = function(e) {
+            app$logger$error("",
+              context = list(request_id = request$id, message = conditionMessage(e))
+            )
+            FALSE
+          })
+          if (!ok) {
+            exit_inflight()
+            private$dispatch_response(conn, app$HTTPError$internal_server_error(), app, request)
+          }
           return(invisible())
         }
         on.exit(release_response_fn(result), add = TRUE)
@@ -233,6 +300,9 @@ BackendNanonext = R6::R6Class(
       headers_to_split = private$headers_to_split
       apply_error_fn = app_priv$apply_error
       sync_handler_fn = function(req) {
+        if (isTRUE(state$draining)) {
+          return(draining_error())
+        }
         if (is.null(request_pool)) {
           request_pool <<- Request$new()
         }
@@ -352,6 +422,7 @@ BackendNanonext = R6::R6Class(
           log_level = NULL,
           backend = self,
           extra = c(list(tls = tls), list(...)),
+          shutdown_timeout = shutdown_timeout,
           pid_file = file.path(bg_dir, "worker.pid")
         )
         spec_file = file.path(bg_dir, "spec.rds")
@@ -374,7 +445,38 @@ BackendNanonext = R6::R6Class(
         pid = as.integer(readLines(spec$pid_file, warn = FALSE)[1L])
         return(ApplicationProcess$new(pid))
       }
-      server$serve()
+      server$start()
+      cat(sprintf("Serving at %s - press Ctrl+C to stop\n", url))
+      cpp_install_shutdown_handler()
+      on.exit(try(cpp_uninstall_shutdown_handler(), silent = TRUE), add = TRUE)
+      on.exit(try(server$close(), silent = TRUE), add = TRUE)
+      drain_deadline = NA_real_
+      repeat {
+        later::run_now(0.05)
+        if (!isTRUE(state$draining) && cpp_shutdown_requested()) {
+          state$draining = TRUE
+          drain_deadline = as.numeric(Sys.time()) + shutdown_timeout
+          app$logger$info(
+            "",
+            context = sprintf("shutdown requested - draining %d in-flight request(s)", state$inflight)
+          )
+        }
+        if (isTRUE(state$draining)) {
+          if (state$inflight == 0L) {
+            later::run_now(0.02)
+            break
+          }
+          if (as.numeric(Sys.time()) >= drain_deadline) {
+            app$logger$warn(
+              "",
+              context = sprintf("shutdown timeout reached with %d in-flight request(s)", state$inflight)
+            )
+            try(app$stop_workers(timeout = 0.1), silent = TRUE)
+            break
+          }
+        }
+      }
+      private$close_all_streams()
       return(invisible(server))
     }, # nocov end
     #' @description
@@ -559,6 +661,23 @@ BackendNanonext = R6::R6Class(
         }
       )
       invisible()
+    },
+    close_all_streams = function() {
+      streams = private$streams
+      if (is.null(streams)) {
+        return(invisible(NULL))
+      }
+      keys = ls(streams, all.names = TRUE)
+      if (length(keys) == 0L) {
+        return(invisible(NULL))
+      }
+      for (key in keys) {
+        stream = tryCatch(get(key, envir = streams, inherits = FALSE), error = function(e) NULL)
+        if (!is.null(stream)) {
+          try(stream$close(), silent = TRUE)
+        }
+      }
+      invisible(NULL)
     },
     close_stream = function(conn_id) {
       key = as.character(conn_id)

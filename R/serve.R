@@ -13,6 +13,7 @@ serve_worker = function(spec_file) {
     writeLines(as.character(Sys.getpid()), spec$pid_file)
   }
   app = if (!is.null(spec$app_file)) readRDS(spec$app_file) else spec$app
+  on.exit(try(app$stop_workers(), silent = TRUE), add = TRUE)
   if (!is.null(spec$log_level)) {
     try(app$logger$set_log_level(spec$log_level), silent = TRUE)
   }
@@ -30,6 +31,9 @@ serve_worker = function(spec_file) {
   args$host = spec$host
   if (!is.null(spec$n_workers)) {
     args$n_workers = spec$n_workers
+  }
+  if (!is.null(spec$shutdown_timeout)) {
+    args$shutdown_timeout = spec$shutdown_timeout
   }
   do.call(backend$start, args)
 }
@@ -74,7 +78,8 @@ serve_worker = function(spec_file) {
 # streaming handler (globally or listed in stream_locations) get dedicated
 # HTTP/1.0 + Connection: close locations without proxy buffering.
 build_nginx_config = function(config_dir, host, port, worker_ports,
-                              global_stream = FALSE, stream_locations = list()) {
+                              global_stream = FALSE, stream_locations = list(),
+                              shutdown_timeout = 30) {
   if (isTRUE(global_stream)) {
     upstream = paste(
       c("upstream ciro_backend {", "  least_conn;",
@@ -134,6 +139,7 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
   }
   c(
     "worker_processes auto;",
+    sprintf("worker_shutdown_timeout %dms;", as.integer(round(shutdown_timeout * 1000))),
     sprintf("error_log %s;", file.path(config_dir, "nginx-error.log")),
     sprintf("pid %s;", file.path(config_dir, "nginx.pid")),
     "events { worker_connections 8192; multi_accept on; }",
@@ -198,6 +204,11 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
 #'   disabled (or unavailable) each worker listens on its own port and the
 #'   proxy configuration is only generated for manual use.
 #' @param startup_timeout Seconds to wait for the workers to become ready.
+#' @param shutdown_timeout Seconds workers wait for in-flight asynchronous or
+#'   deferred requests to finish when the server receives `SIGTERM`/`SIGINT`
+#'   (graceful drain). New requests during the drain receive `503 Service
+#'   Unavailable`; nginx is asked to quit gracefully first when used. Default
+#'   `30`.
 #' @param log_level Log level passed to each worker application.
 #' @param backend [Backend] object used to run each worker (its class and
 #'   configuration are serialized to the workers). Defaults to
@@ -213,8 +224,8 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
 serve = function(app, port = 8080L, workers = 2L, n_workers = 1L,
                  host = "0.0.0.0", config_dir = file.path(tempdir(), "ciro-serve"),
                  background = TRUE, nginx = NULL, startup_timeout = 30,
-                 log_level = "info", backend = BackendNanonext$new(),
-                 supervise = TRUE, ...) {
+                 shutdown_timeout = 30, log_level = "info",
+                 backend = BackendNanonext$new(), supervise = TRUE, ...) {
   checkmate::assert_r6(app, classes = "Application")
   port = checkmate::assert_int(port, lower = 1L, upper = 65535L)
   workers = checkmate::assert_int(workers, lower = 1L)
@@ -224,6 +235,7 @@ serve = function(app, port = 8080L, workers = 2L, n_workers = 1L,
   checkmate::assert_flag(background)
   checkmate::assert_flag(nginx, null.ok = TRUE)
   checkmate::assert_number(startup_timeout, lower = 1)
+  checkmate::assert_number(shutdown_timeout, lower = 0)
   checkmate::assert_string(log_level)
   checkmate::assert_r6(backend, classes = "Backend")
   checkmate::assert_flag(supervise)
@@ -277,6 +289,7 @@ serve = function(app, port = 8080L, workers = 2L, n_workers = 1L,
       backend = backend,
       extra = extra,
       bus_url = bus_url,
+      shutdown_timeout = shutdown_timeout,
       pid_file = pid_files[i]
     )
     saveRDS(spec, spec_files[i])
@@ -342,7 +355,8 @@ serve = function(app, port = 8080L, workers = 2L, n_workers = 1L,
       port = port,
       worker_ports = worker_ports,
       global_stream = global_stream,
-      stream_locations = stream_locations
+      stream_locations = stream_locations,
+      shutdown_timeout = shutdown_timeout
     ),
     nginx_conf
   )
@@ -371,9 +385,42 @@ serve = function(app, port = 8080L, workers = 2L, n_workers = 1L,
   }
 
   on.exit(handle$stop(), add = TRUE)
+  cpp_install_shutdown_handler()
+  on.exit(try(cpp_uninstall_shutdown_handler(), silent = TRUE), add = TRUE)
+  next_supervise = Sys.time()
   repeat {
-    Sys.sleep(2)
-    if (isTRUE(supervise)) {
+    Sys.sleep(0.2)
+    if (cpp_shutdown_requested()) {
+      # graceful shutdown: nginx stops accepting new clients first (SIGQUIT),
+      # workers drain in-flight async/deferred requests on SIGTERM.
+      if (!is.null(handle$nginx_pid)) {
+        try(tools::pskill(handle$nginx_pid, 3L), silent = TRUE)
+      }
+      for (pid in handle$pids) {
+        if (!is.na(pid)) {
+          try(tools::pskill(pid, 15L), silent = TRUE)
+        }
+      }
+      deadline = Sys.time() + shutdown_timeout + 2
+      repeat {
+        alive = vapply(handle$pids, function(pid) {
+          !is.na(pid) && isTRUE(suppressWarnings(tools::pskill(pid, 0L)))
+        }, logical(1))
+        if (!any(alive) || Sys.time() >= deadline) break
+        Sys.sleep(0.1)
+      }
+      if (!is.null(handle$nginx_pid)) {
+        nginx_deadline = Sys.time() + min(shutdown_timeout, 30) + 2
+        repeat {
+          alive = isTRUE(suppressWarnings(tools::pskill(handle$nginx_pid, 0L)))
+          if (!alive || Sys.time() >= nginx_deadline) break
+          Sys.sleep(0.1)
+        }
+      }
+      return(invisible(handle))
+    }
+    if (isTRUE(supervise) && Sys.time() >= next_supervise) {
+      next_supervise = Sys.time() + 2
       for (i in seq_len(workers)) {
         pid = read_pid(i)
         alive = !is.na(pid) && isTRUE(tools::pskill(pid, 0L))
@@ -482,15 +529,32 @@ CiroServe = R6::R6Class(
       return(invisible(self))
     },
     #' @description
-    #' Stops nginx and all worker processes.
+    #' Stops nginx and all worker processes. By default sends `signal` (15 =
+    #' SIGTERM) and waits up to `timeout` seconds for the workers to exit so
+    #' their graceful drain can finish (`signal = 15L` asks workers to drain
+    #' in-flight requests before exiting).
     #' @param signal Signal code.
-    stop = function(signal = 15L) {
+    #' @param wait Whether to wait for the worker processes to exit.
+    #' @param timeout Seconds to wait for workers when `wait = TRUE`.
+    stop = function(signal = 15L, wait = TRUE, timeout = 10) {
+      checkmate::assert_flag(wait)
+      checkmate::assert_number(timeout, lower = 0)
       if (!is.null(self$nginx_pid)) {
         tools::pskill(self$nginx_pid, signal)
       }
       for (pid in self$pids) {
         if (!is.na(pid)) {
           tools::pskill(pid, signal)
+        }
+      }
+      if (isTRUE(wait)) {
+        deadline = Sys.time() + timeout
+        repeat {
+          alive = vapply(self$pids, function(pid) {
+            !is.na(pid) && isTRUE(suppressWarnings(tools::pskill(pid, 0L)))
+          }, logical(1))
+          if (!any(alive) || Sys.time() >= deadline) break
+          Sys.sleep(0.05)
         }
       }
       if (!is.null(self$bus)) {

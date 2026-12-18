@@ -205,7 +205,12 @@ http {
 ```
 
 `entrypoint.sh` waits for the generated file and runs `nginx -c
-$CONFIG_DIR/nginx.conf -g 'daemon off;'`.
+$CONFIG_DIR/nginx.conf -g 'daemon off;'`. On `SIGTERM`/`SIGINT` it quits nginx
+gracefully (`SIGQUIT`) and sends `SIGTERM` to the Ciro workers in parallel, so
+workers finish in-flight async/deferred requests and reject new ones with
+`503` while nginx stops accepting clients. It waits up to `DRAIN_TIMEOUT`
+seconds (default `35`, above the default `shutdown_timeout = 30`) before
+forcing termination.
 
 ## Notes
 

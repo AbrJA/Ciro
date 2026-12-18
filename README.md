@@ -199,6 +199,17 @@ process ids are exposed through the returned `CiroServe` handle
 (`$pids`, `$stop()`). In blocking mode (`background = FALSE`) the workers
 are supervised and restarted if they crash.
 
+`SIGTERM`/`SIGINT` triggers a graceful drain: the server stops accepting new
+clients, workers answer new requests with `503 Service Unavailable`, and
+in-flight asynchronous/deferred requests are allowed to finish for up to
+`shutdown_timeout` seconds (default `30`) before active streams are closed and
+the process exits. The generated nginx configuration sets
+`worker_shutdown_timeout` from the same value, and `handle$stop()` sends
+`SIGTERM` to the workers and waits for them to exit (use
+`handle$stop(signal = 9L)` to terminate immediately). The production
+entrypoint traps `SIGTERM` and drains nginx and the workers in parallel within
+`DRAIN_TIMEOUT` seconds.
+
 A production-ready Docker recipe (`r-minimal` + nginx + several workers,
 including the generated nginx configuration and measured numbers) lives in
 [`examples/production`](examples/production/README.md).
@@ -259,6 +270,7 @@ autocompletion in RStudio/Positron.
 - Meaningful HTTP errors (`raise(HTTPError$...)`)
 - OpenAPI exposure plus Swagger/Redoc/RapiDoc UI helpers
 - Multi-process serving (`serve()`) with an nginx configuration generator
+  and graceful shutdown/drain on `SIGTERM`/`SIGINT`
 - Natively supported on Linux, macOS and Windows (no `fork()` required)
 
 ## Performance
