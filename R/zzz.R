@@ -56,15 +56,11 @@ Ciro.headers.split = c(
 # instances with megabytes of srcref data (they are sent to workers/app.rds).
 .scrub_r6_srcref = function(ns) {
   scrub_fun = function(f) {
-    if (is.function(f)) removeSource(f) else f
+    if (is.function(f)) utils::removeSource(f) else f
   }
   scrub_list = function(x) lapply(x, scrub_fun)
   assign_field = function(obj, field, value) {
     tryCatch({
-      if (bindingIsLocked(field, obj)) {
-        unlockBinding(field, obj)
-        on.exit(lockBinding(field, obj), add = TRUE)
-      }
       assign(field, value, envir = obj)
       TRUE
     }, error = function(e) FALSE)
@@ -86,7 +82,7 @@ Ciro.headers.split = c(
     cm = tryCatch(get("clone_method", envir = obj, inherits = FALSE),
                   error = function(e) NULL)
     if (is.function(cm)) {
-      assign_field(obj, "clone_method", removeSource(cm))
+      assign_field(obj, "clone_method", utils::removeSource(cm))
     }
   }
   invisible(NULL)
