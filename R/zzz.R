@@ -51,6 +51,47 @@ Ciro.headers.split = c(
   "www-authenticate",
   "x-forwarded-for"
 )
+# Strip source references from R6 methods at load time. Installed packages built
+# with keep.source would otherwise serialize Request/Response/Application
+# instances with megabytes of srcref data (they are sent to workers/app.rds).
+.scrub_r6_srcref = function(ns) {
+  scrub_fun = function(f) {
+    if (is.function(f)) removeSource(f) else f
+  }
+  scrub_list = function(x) lapply(x, scrub_fun)
+  assign_field = function(obj, field, value) {
+    tryCatch({
+      if (bindingIsLocked(field, obj)) {
+        unlockBinding(field, obj)
+        on.exit(lockBinding(field, obj), add = TRUE)
+      }
+      assign(field, value, envir = obj)
+      TRUE
+    }, error = function(e) FALSE)
+  }
+  nms = ls(ns, all.names = TRUE)
+  for (nm in nms) {
+    obj = tryCatch(get(nm, envir = ns, inherits = FALSE), error = function(e) NULL)
+    if (!inherits(obj, "R6ClassGenerator")) {
+      next
+    }
+    for (field in c("public_methods", "private_methods", "active",
+                    "public_fields", "private_fields")) {
+      vals = tryCatch(get(field, envir = obj, inherits = FALSE),
+                      error = function(e) NULL)
+      if (!is.null(vals)) {
+        assign_field(obj, field, scrub_list(vals))
+      }
+    }
+    cm = tryCatch(get("clone_method", envir = obj, inherits = FALSE),
+                  error = function(e) NULL)
+    if (is.function(cm)) {
+      assign_field(obj, "clone_method", removeSource(cm))
+    }
+  }
+  invisible(NULL)
+}
+
 .onLoad = function(...) { # nocov start
   # make it TRUE because only this way comments inside functions can be printed during
   # non-interactive execution (Rscript for example). Whithout comments won't be possible to parse
@@ -80,6 +121,7 @@ Ciro.headers.split = c(
   assign('HTTPError', HTTPErrorFactory$new(), envir = parent.env(environment()))
   assign('.req', Request$new(), envir = parent.env(environment()))
   assign('.res', Response$new(), envir = parent.env(environment()))
+  .scrub_r6_srcref(environment(.onLoad))
 } # nocov end
 
 #' @name IDE-hints

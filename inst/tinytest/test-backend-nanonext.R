@@ -84,14 +84,14 @@ expect_true(grepl("session=123", res$headers[["Set-Cookie"]], fixed = TRUE))
 
 # --- convert_response: file body ---
 tmp = tempfile(fileext = ".txt")
-writeLines("file-content", tmp)
+writeBin(charToRaw("file-content\n"), tmp)
 rs = Response$new(body = c(file = tmp), content_type = "text/plain")
 res = backend$convert_response(rs)
 expect_equal(res$body, charToRaw(paste0("file-content", "\n")))
 
 # --- convert_response: tmpfile body is deleted after serving ---
 tmp = tempfile(fileext = ".txt")
-writeLines("tmp-content", tmp)
+writeBin(charToRaw("tmp-content\n"), tmp)
 rs = Response$new(body = c(tmpfile = tmp), content_type = "text/plain")
 res = backend$convert_response(rs)
 expect_equal(res$body, charToRaw(paste0("tmp-content", "\n")))

@@ -83,7 +83,7 @@ AuthBackendBasic = R6::R6Class(
       }
       #-------------------------------------------------------
       result = try({
-        result = strsplit(token, ":", TRUE)[[1]]
+        result = strsplit(token, ":", fixed = TRUE, useBytes = TRUE)[[1]]
         if (length(result) != 2) {
           raise(self$HTTPError$unauthorized(
             body = "401 Invalid Authorization Header: user-password should be vector of 2",
