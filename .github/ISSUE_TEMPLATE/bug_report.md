@@ -12,8 +12,8 @@ Make use of the *Preview* tab just above!
 
 ### Before filing an issue
 Please ensure that you:
-- searched existing [GitHub issues](https://github.com/AbrJA/ciro/issues) which can be searched among open and closed ones;
-- read the [Contributing](https://github.com/AbrJA/ciro/blob/main/CONTRIBUTING.md) page for details on preferred reporting and style;
+- searched existing [GitHub issues](https://github.com/AbrJA/Ciro/issues) which can be searched among open and closed ones;
+- read the [Contributing](https://github.com/AbrJA/Ciro/blob/main/CONTRIBUTING.md) page for details on preferred reporting and style;
 
 ### Describe the bug
 A clear and concise description of what the bug is. 

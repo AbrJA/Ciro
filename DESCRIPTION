@@ -8,7 +8,7 @@ Description:
   application development. Serves requests with the 'nanonext' HTTP server
   (C level, cross-platform, TLS and WebSockets). Handlers can run
   asynchronously in background workers using 'mirai' or 'mizu', with shared
-  state in shared memory via 'mori' and fast JSON (de)serialization via
+  state in shared memory via 'mori' and fast JSON encoding/decoding via
   'yyjsonr'. Named in honor of Ciro Jaimes.
 Version: 0.1.0
 Authors@R: c(
@@ -33,8 +33,8 @@ Authors@R: c(
          email = "david_j_zimmermann@hotmail.com"),
   person(given = "rexy.ai",
          role = "cph"))
-URL: https://github.com/AbrJA/ciro
-BugReports: https://github.com/AbrJA/ciro/issues
+URL: https://github.com/AbrJA/Ciro
+BugReports: https://github.com/AbrJA/Ciro/issues
 License: GPL (>= 2)
 Depends:
   R (>= 4.3.0)

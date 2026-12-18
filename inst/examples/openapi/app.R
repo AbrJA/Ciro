@@ -44,7 +44,7 @@ app$add_openapi(
   file_path = "openapi.yaml"
 )
 
-# see details on https://swagger.io/tools/swagger-ui/
+# see details on https://swagger.io/open-source/swagger-ui/
 app$add_swagger_ui(
   path = "/swagger",
   path_openapi = "/openapi.yaml",

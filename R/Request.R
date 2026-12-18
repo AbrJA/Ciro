@@ -209,7 +209,7 @@ Request = R6::R6Class(
       if (is.null(self$files[[name]]) || !is.raw(self$body)) {
         return(NULL)
       }
-      # see https://github.com/AbrJA/ciro/issues/151
+      # see https://github.com/AbrJA/Ciro/issues/151
       # https://stackoverflow.com/questions/56614592/faster-way-to-slice-a-raw-vector
       res = raw_slice(self$body, self$files[[name]]$offset, self$files[[name]]$length)
       attr(res, "filename") = self$files[[name]]$filename

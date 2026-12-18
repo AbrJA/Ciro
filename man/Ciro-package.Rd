@@ -6,7 +6,7 @@
 \alias{Ciro-package}
 \title{Ciro: A Fast Framework for Building HTTP APIs}
 \description{
-Allows to easily create high-performance full featured HTTP APIs from R functions. Provides high-level classes such as 'Request', 'Response', 'Application', 'Middleware' in order to streamline server side application development. Serves requests with the 'nanonext' HTTP server (C level, cross-platform, TLS and WebSockets). Handlers can run asynchronously in background workers using 'mirai' or 'mizu', with shared state in shared memory via 'mori' and fast JSON (de)serialization via 'yyjsonr'. Named in honor of Ciro Jaimes.
+Allows to easily create high-performance full featured HTTP APIs from R functions. Provides high-level classes such as 'Request', 'Response', 'Application', 'Middleware' in order to streamline server side application development. Serves requests with the 'nanonext' HTTP server (C level, cross-platform, TLS and WebSockets). Handlers can run asynchronously in background workers using 'mirai' or 'mizu', with shared state in shared memory via 'mori' and fast JSON encoding/decoding via 'yyjsonr'. Named in honor of Ciro Jaimes.
 }
 \details{
 \subsection{Introduction}{
@@ -173,8 +173,8 @@ Check out a swagger UI in the browser: \verb{http://localhost:8080/doc}
 \seealso{
 Useful links:
 \itemize{
-  \item \url{https://github.com/AbrJA/ciro}
-  \item Report bugs at \url{https://github.com/AbrJA/ciro/issues}
+  \item \url{https://github.com/AbrJA/Ciro}
+  \item Report bugs at \url{https://github.com/AbrJA/Ciro/issues}
 }
 
 }

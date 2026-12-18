@@ -5,7 +5,7 @@ pull requests that improve the functionality of `Ciro`.
 
 ### Questions and bug reports
 
-- Open a [GitHub issue](https://github.com/AbrJA/ciro/issues) for questions
+- Open a [GitHub issue](https://github.com/AbrJA/Ciro/issues) for questions
   and bug reports.
 - One issue per purpose: do not mix several unrelated bugs or feature
   requests in the same issue.
@@ -37,7 +37,7 @@ feature merged.
 
 ## Programming style
 
-The project uses [lintr](https://github.com/AbrJA/ciro/blob/main/.lintr) for
+The project uses [lintr](https://github.com/AbrJA/Ciro/blob/main/.lintr) for
 consistent code style.
 
 In a nutshell:

@@ -467,7 +467,7 @@ be set to \code{application/octet-stream}.}
 \if{html}{\out{<a id="method-Application-add_openapi"></a>}}
 \if{latex}{\out{\hypertarget{method-Application-add_openapi}{}}}
 \subsection{\code{Application$add_openapi()}}{
-  Adds endpoint to serve \href{https://www.openapis.org/}{OpenAPI} description of
+  Adds endpoint to serve \href{https://openapis.org/}{OpenAPI} description of
 available methods.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
@@ -488,7 +488,7 @@ available methods.
 \if{html}{\out{<a id="method-Application-add_swagger_ui"></a>}}
 \if{latex}{\out{\hypertarget{method-Application-add_swagger_ui}{}}}
 \subsection{\code{Application$add_swagger_ui()}}{
-  Adds endpoint to show \href{https://swagger.io/tools/swagger-ui/}{Swagger UI}.
+  Adds endpoint to show \href{https://swagger.io/open-source/swagger-ui/}{Swagger UI}.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{Application$add_swagger_ui(

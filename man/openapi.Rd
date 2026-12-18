@@ -74,7 +74,7 @@ The value is used for substitution in the server's URL template.}
 \item{email}{contact email}
 }
 \description{
-Facilitates in building \href{https://www.openapis.org/}{OpenAPI} description document by
+Facilitates in building \href{https://openapis.org/}{OpenAPI} description document by
 creating objects described in
 \url{https://github.com/OAI/OpenAPI-Specification/blob/master/versions/3.0.1.md}
 }

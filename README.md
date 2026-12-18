@@ -3,22 +3,22 @@
 Named in honor of **Ciro Jaimes**.
 
 <!-- badges: start -->
-[![R build status](https://github.com/AbrJA/ciro/workflows/R-CMD-check/badge.svg)](https://github.com/AbrJA/ciro/actions)
+[![R build status](https://github.com/AbrJA/Ciro/workflows/R-CMD-check/badge.svg)](https://github.com/AbrJA/Ciro/actions)
 [![License](https://eddelbuettel.github.io/badges/GPL2+.svg)](http://www.gnu.org/licenses/gpl-2.0.html)
 <!-- badges: end -->
 
-[Ciro](https://github.com/AbrJA/ciro) is an R web API framework for building
+[Ciro](https://github.com/AbrJA/Ciro) is an R web API framework for building
 **high-performance** and **robust** microservices and backends:
 
-- Requests are served by the [nanonext](https://github.com/shikokuchuo/nanonext)
+- Requests are served by the [nanonext](https://github.com/r-lib/nanonext)
   HTTP/1.1 server (C/NNG, keep-alive, TLS, cross-platform).
 - Routing, request parsing and response assembly run in compiled C++ (Rcpp);
   handlers receive familiar `Request` / `Response` R6 objects.
-- Heavy handlers run on [mirai](https://github.com/shikokuchuo/mirai) daemons or
+- Heavy handlers run on [mirai](https://github.com/r-lib/mirai) daemons or
   a local [mizu](https://github.com/shikokuchuo/mizu) shared-memory pool, with
   optional **micro-batching** for vectorized workloads.
 - Non-blocking outbound HTTP (`defer = TRUE`), native chunked streaming
-  (SSE/NDJSON), shared state via [mori](https://github.com/shikokuchuo/mori) and
+  (SSE/NDJSON), shared state via [mori](https://github.com/r-lib/mori) and
   fast JSON via [yyjsonr](https://github.com/coolbutuseless/yyjsonr).
 - Production serving with nginx, graceful drain, health/readiness, metrics,
   worker lifecycle hooks, route guards, plugins and prefixed route groups.
@@ -45,10 +45,10 @@ Ciro is not on CRAN yet; install it from GitHub:
 
 ```r
 # with pak
-pak::pak("AbrJA/ciro")
+pak::pak("AbrJA/Ciro")
 
 # or with remotes
-remotes::install_github("AbrJA/ciro")
+remotes::install_github("AbrJA/Ciro")
 ```
 
 Requires R >= 4.3.
@@ -258,7 +258,7 @@ handle$stop()
   deferred and streaming routes get dedicated `HTTP/1.0 + Connection: close`
   locations; `client_max_body_size 1m;` returns a clean edge `413` matching
   NNG's limit.
-- **Docker/TLS/smoke test**: [`examples/production`](examples/production/README.md)
+- **Docker/TLS/smoke test**: [`examples/production`](https://github.com/AbrJA/Ciro/tree/main/examples/production)
   provides `r-minimal` + nginx + workers, a Caddy TLS/ACME compose file, and a
   container smoke test covering health/ready, sync/async requests, the 1 MiB
   limit and SIGTERM drain.
@@ -314,12 +314,12 @@ per-task overhead across requests).
 - `vignette("Authentication")`, `vignette("ContentHandlers")`,
   `vignette("Logging")`, `vignette("Middleware")`
 - Runnable examples:
-  [inst/examples](https://github.com/AbrJA/ciro/tree/main/inst/examples)
+  [inst/examples](https://github.com/AbrJA/Ciro/tree/main/inst/examples)
 
 ## Contributing
 
 Guidelines for filing issues / pull requests:
-[CONTRIBUTING.md](https://github.com/AbrJA/ciro/blob/main/CONTRIBUTING.md).
+[CONTRIBUTING.md](https://github.com/AbrJA/Ciro/blob/main/CONTRIBUTING.md).
 
 ## Acknowledgements
 

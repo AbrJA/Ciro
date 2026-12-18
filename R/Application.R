@@ -503,7 +503,7 @@ Application = R6::R6Class(
       return(invisible(self))
     },
     #' @description
-    #' Adds endpoint to serve [OpenAPI](https://www.openapis.org/) description of
+    #' Adds endpoint to serve [OpenAPI](https://openapis.org/) description of
     #'   available methods.
     #' @param path path Endpoint path.
     #' @param file_path Path to the OpenAPI specification file.
@@ -522,7 +522,7 @@ Application = R6::R6Class(
       return(invisible(self))
     },
     #' @description
-    #' Adds endpoint to show [Swagger UI](https://swagger.io/tools/swagger-ui/).
+    #' Adds endpoint to show [Swagger UI](https://swagger.io/open-source/swagger-ui/).
     #' @param path path Endpoint path.
     #' @param path_openapi Path to the OpenAPI specification file.
     #' @param use_cdn Use CDN to load Swagger UI libraries.
