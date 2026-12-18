@@ -1,0 +1,16 @@
+pandoc: 3.8.3
+pkgdown: 2.2.1
+pkgdown_sha: ~
+articles:
+  Async: Async.html
+  Authentication: Authentication.html
+  Ciro: Ciro.html
+  ContentHandlers: ContentHandlers.html
+  Logging: Logging.html
+  Middleware: Middleware.html
+  Production: Production.html
+  Routing: Routing.html
+last_built: 2026-12-18T21:15Z
+urls:
+  reference: https://github.com/AbrJA/ciro/reference
+  article: https://github.com/AbrJA/ciro/articles
