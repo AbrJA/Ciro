@@ -201,6 +201,19 @@ BackendNanonext = R6::R6Class(
           )
           return(private$dispatch_response(conn, app$HTTPError$internal_server_error(), app, request))
         }
+        if (inherits(result, "CiroBatchItem")) {
+          batch_state = result$state
+          batch_state$on_complete = function(response) {
+            if (is.null(response)) {
+              response = app$HTTPError$internal_server_error()
+            }
+            on.exit(release_response_fn(response), add = TRUE)
+            private$dispatch_response(conn, response, app, result$request)
+            invisible(NULL)
+          }
+          app_priv$deliver_batch_item(result)
+          return(invisible())
+        }
         if (inherits(result, "CiroTask")) {
           task_state = result$state
           finish_task = function(value) {
@@ -380,7 +393,7 @@ BackendNanonext = R6::R6Class(
           cpp_set_request(request, req, headers_to_split)
           request$context$shared = as.list(shared_env)
           response = process_request_fn(request)
-          if (inherits(response, c("CiroTask", "CiroDeferred"))) {
+          if (inherits(response, c("CiroTask", "CiroDeferred", "CiroBatchItem"))) {
             return(record_wire(async_misrouted(request)))
           }
           wire = cpp_wire_response(response)
@@ -412,7 +425,7 @@ BackendNanonext = R6::R6Class(
         if (is.null(res) || (is.integer(res) && res == 4L)) {
           cpp_set_request(request, req, headers_to_split)
           result = process_request_fn(request)
-          if (inherits(result, c("CiroTask", "CiroDeferred"))) {
+          if (inherits(result, c("CiroTask", "CiroDeferred", "CiroBatchItem"))) {
             return(record_wire(async_misrouted(request)))
           }
           wire = cpp_wire_response(result)
@@ -536,6 +549,7 @@ BackendNanonext = R6::R6Class(
             "",
             context = sprintf("shutdown requested - draining %d in-flight request(s)", metrics$in_flight)
           )
+          try(app_priv$flush_batches(), silent = TRUE)
         }
         if (isTRUE(state$draining)) {
           if (metrics$in_flight == 0L) {

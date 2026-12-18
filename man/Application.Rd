@@ -257,6 +257,7 @@ disables the limit.}
   defer = FALSE,
   timeout = NULL,
   parse_body = TRUE,
+  batch = NULL,
   ...
 )}
     \if{html}{\out{</div>}}
@@ -325,6 +326,21 @@ to the worker and decode it there with the default content handlers,
 keeping JSON parsing off the coordinator event loop. Only supported
 for asynchronous routes; request middlewares see the raw body for
 such routes.}
+      \item{\code{batch}}{Optional micro-batching configuration for asynchronous
+routes: \code{list(max_size = 32L, max_wait_ms = 5L, content_type = NULL)}.
+Requests for the route are collected in the coordinator until
+\code{max_size} requests are queued or \code{max_wait_ms} elapses since the
+first queued request, then sent as one background task. The handler
+then receives \verb{function(.reqs, .ctx)}: \code{.reqs} is the ordered list of
+request bodies and \code{.ctx} is \code{list(shared, worker, content_type)}.
+It must return a list/vector of the same length; each element is
+answered separately (plain value with the route/app content type, a
+\link{Response}/\link{HTTPError} for a custom status, or an error condition for
+a per-element 500). All \code{max_size}, \code{max_wait_ms} are validated at
+registration; batching cannot be combined with \code{stream}, \code{defer} or
+synchronous routes. Each HTTP request counts toward \code{max_in_flight}
+and its timeout; \code{parse_body = FALSE} is recommended for JSON batches
+so bodies are decoded in the worker. Default \code{NULL}.}
       \item{\code{...}}{Not used.}
     }
     \if{html}{\out{</div>}}

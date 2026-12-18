@@ -48,6 +48,18 @@
   * `mirai` adapter now uses native `.timeout` (resolved errorValue 5 mapped to
     `504`) and official `mirai::stop_mirai()` cancellation; capability
     `cancel` is now `TRUE` for both executors.
+* Micro-batching for asynchronous routes:
+  `add_route(..., batch = list(max_size = 32L, max_wait_ms = 5L,
+  content_type = NULL))`: requests are queued per route in the coordinator
+  (one timer per open batch), sent as a single worker task via the executor
+  adapter, and fanned out per request. Batch handlers receive
+  `function(.reqs, .ctx)` (ordered bodies + `list(shared, worker,
+  content_type)`), return a list/vector of the same length, and each element
+  can be a plain value, a [Response]/[HTTPError] or an error condition.
+  Includes per-item response middleware/fan-out, length mismatch/global errors,
+  timeout/cancellation with `504` per request, queued-item expiry, worker-side
+  decoding with `parse_body = FALSE`, `max_in_flight` accounting per HTTP
+  request and immediate flush of partial batches on graceful drain.
 * Worker lifecycle and local state: `Application$worker_setup()` returns a
   worker-local state object (for example a DBI pool) exposed by reference as
   `request$context$worker`; `on_worker_start()` and `on_shutdown()` hooks run

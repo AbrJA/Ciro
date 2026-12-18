@@ -183,6 +183,8 @@ Application = R6::R6Class(
       private$handler_defer = new.env(parent = emptyenv())
       private$handler_timeout = new.env(parent = emptyenv())
       private$handler_parse_body = new.env(parent = emptyenv())
+      private$handler_batch = new.env(parent = emptyenv())
+      private$batch_states = new.env(parent = emptyenv())
       private$has_lazy_body = FALSE
       private$max_in_flight = checkmate::assert_int(max_in_flight, lower = 1L, null.ok = TRUE)
       checkmate::assert_number(timeout, lower = 0, finite = TRUE, null.ok = TRUE)
@@ -300,10 +302,25 @@ Application = R6::R6Class(
     #'   keeping JSON parsing off the coordinator event loop. Only supported
     #'   for asynchronous routes; request middlewares see the raw body for
     #'   such routes.
+    #' @param batch Optional micro-batching configuration for asynchronous
+    #'   routes: `list(max_size = 32L, max_wait_ms = 5L, content_type = NULL)`.
+    #'   Requests for the route are collected in the coordinator until
+    #'   `max_size` requests are queued or `max_wait_ms` elapses since the
+    #'   first queued request, then sent as one background task. The handler
+    #'   then receives `function(.reqs, .ctx)`: `.reqs` is the ordered list of
+    #'   request bodies and `.ctx` is `list(shared, worker, content_type)`.
+    #'   It must return a list/vector of the same length; each element is
+    #'   answered separately (plain value with the route/app content type, a
+    #'   [Response]/[HTTPError] for a custom status, or an error condition for
+    #'   a per-element 500). All `max_size`, `max_wait_ms` are validated at
+    #'   registration; batching cannot be combined with `stream`, `defer` or
+    #'   synchronous routes. Each HTTP request counts toward `max_in_flight`
+    #'   and its timeout; `parse_body = FALSE` is recommended for JSON batches
+    #'   so bodies are decoded in the worker. Default `NULL`.
     #' @param ... Not used.
     add_route = function(path, method, handler, match = c("exact", "partial", "regex"),
                          async = NULL, stream = FALSE, defer = FALSE,
-                         timeout = NULL, parse_body = TRUE, ...) {
+                         timeout = NULL, parse_body = TRUE, batch = NULL, ...) {
       checkmate::assert_string(path, min.chars = 1L, pattern = "^/")
       checkmate::assert_choice(method, private$supported_methods)
       checkmate::assert_function(handler, nargs = 2L)
@@ -312,6 +329,9 @@ Application = R6::R6Class(
       checkmate::assert_flag(defer)
       checkmate::assert_number(timeout, lower = 0, finite = TRUE, null.ok = TRUE)
       checkmate::assert_flag(parse_body)
+      if (!is.null(batch) && (isTRUE(stream) || isTRUE(defer))) {
+        stop("batch is only supported for asynchronous routes (async = TRUE)")
+      }
       if (isTRUE(stream) && isTRUE(async)) {
         stop("streaming handlers cannot run asynchronously: use stream = TRUE with async = FALSE or omit async")
       }
@@ -319,6 +339,14 @@ Application = R6::R6Class(
         stop("deferred handlers cannot be combined with stream = TRUE or async = TRUE")
       }
       match = match.arg(match)
+      is_async = if (is.null(async)) !identical(self$executor, "sync") else isTRUE(async)
+      batch_spec = NULL
+      if (!is.null(batch)) {
+        if (!is_async || isTRUE(stream) || isTRUE(defer)) {
+          stop("batch is only supported for asynchronous routes (async = TRUE)")
+        }
+        batch_spec = .batch_parse_config(batch, self$content_type)
+      }
 
       # Add router if no exists
       router = private$routes[[method]]
@@ -330,6 +358,9 @@ Application = R6::R6Class(
       id = as.character(length(private$handlers) + 1L)
       private$handler_timeout[[id]] = if (is.null(timeout)) NA_real_ else as.numeric(timeout)
       private$handler_parse_body[[id]] = isTRUE(parse_body)
+      if (!is.null(batch_spec)) {
+        private$handler_batch[[id]] = batch_spec
+      }
 
       # Add path
       router$add_path(path, match, id)
@@ -357,7 +388,6 @@ Application = R6::R6Class(
           path = path, method = method, match = match, kind = "defer"
         )
       } else {
-        is_async = if (is.null(async)) !identical(self$executor, "sync") else isTRUE(async)
         if (!isTRUE(parse_body)) {
           if (!is_async) {
             stop("parse_body = FALSE is only supported for asynchronous routes (async = TRUE)")
@@ -1140,6 +1170,8 @@ Application = R6::R6Class(
     handler_defer = NULL,
     handler_timeout = NULL,
     handler_parse_body = NULL,
+    handler_batch = NULL,
+    batch_states = NULL,
     has_lazy_body = FALSE,
     metrics_env = NULL,
     max_in_flight = NULL,
@@ -1377,6 +1409,21 @@ Application = R6::R6Class(
       invisible(NULL)
     },
     #------------------------------------------------------------------------
+    deliver_batch_item = function(item) {
+      state = item$state
+      if (isTRUE(state$completed) && !isTRUE(state$delivered) &&
+          is.function(state$on_complete)) {
+        state$delivered = TRUE
+        state$on_complete(state$final_response)
+      }
+      invisible(NULL)
+    },
+    #------------------------------------------------------------------------
+    flush_batches = function() {
+      .batch_flush_all(self, private)
+      invisible(NULL)
+    },
+    #------------------------------------------------------------------------
     timeout_task = function(task) {
       state = task$state
       if (!is.null(state) && isTRUE(state$completed)) {
@@ -1429,6 +1476,9 @@ Application = R6::R6Class(
     },
     #------------------------------------------------------------------------
     dispatch_async = function(request, response, handler_id, mw_called) {
+      if (!is.null(private$handler_batch[[handler_id]])) {
+        return(.batch_dispatch(self, private, handler_id, request, response, mw_called))
+      }
       FUN = private$handlers[[handler_id]]
       if (!is.null(private$max_in_flight) &&
           private$metrics_env$in_flight >= private$max_in_flight) {
@@ -1478,7 +1528,7 @@ Application = R6::R6Class(
         worker_ctx = worker_ctx
       )
       task = tryCatch(
-        adapter$submit(private$exec_state, Ciro:::.worker_expr, args, timeout = timeout),
+        adapter$submit(private$exec_state, .worker_expr, args, timeout = timeout),
         error = function(e) e
       )
       if (inherits(task, "error")) {

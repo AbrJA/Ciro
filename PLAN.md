@@ -155,7 +155,13 @@ conservando la API pública actual: `Application$new()`, `add_get/add_post/...`,
       `parse_body = FALSE` en rutas async para decodificar JSON en el worker;
       adaptador mirai con `.timeout` nativo y `mirai::stop_mirai()`; README
       con ejemplos `.req/.res`, aclaraciones de serializacion JSON, streaming
-      hibrido, WebSockets y Rserve. Limpieza pre-release: `handler` en lugar
+      hibrido, WebSockets y Rserve. Micro-batching implementado en
+      `R/batch.R` + `.worker_batch_expr`: `batch = list(max_size, max_wait_ms,
+      content_type)` en rutas async, handler `function(.reqs, .ctx)`,
+      fan-out por elemento (valor plano/Response/HTTPError/error),
+      timeouts/expiración en cola 504, cancelación nativa, parse_body=FALSE
+      en worker, flush en drain y contabilidad de max_in_flight por request.
+      Tests: `inst/tinytest/test-batch.R`. Limpieza pre-release: `handler` en lugar
       de `FUN` en `add_route/add_get/add_post`; `BackendNanonext$start(port)`
       sin alias `http_port`; eliminada la interfaz abstracta `Backend`.
 

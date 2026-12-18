@@ -106,25 +106,29 @@
   response
 }
 
-# Decodes the request body inside the worker for routes registered with
-# parse_body = FALSE (using request$decode when supplied, otherwise the
-# default content handlers cached per worker process).
-.worker_decode_request = function(request) {
-  body = request$body
-  if (is.null(request$content_type) &&
+# Decodes a raw body inside the worker using the default content handlers
+# cached per worker process (or an explicit decoder function).
+.worker_decode_body = function(body, content_type, decode = NULL) {
+  if (is.null(content_type) &&
       (is.null(body) || (is.raw(body) && length(body) == 0L))) {
-    return(invisible(NULL))
+    return(body)
   }
-  decode = request$decode
   if (!is.function(decode)) {
     factory = .worker_state$content_handlers
     if (is.null(factory)) {
       factory = ContentHandlersFactory$new()
       assign("content_handlers", factory, envir = .worker_state)
     }
-    decode = factory$get_decode(request$content_type)
+    decode = factory$get_decode(content_type)
   }
-  request$body = decode(body)
+  decode(body)
+}
+
+# Decodes the request body inside the worker for routes registered with
+# parse_body = FALSE (using request$decode when supplied, otherwise the
+# default content handlers cached per worker process).
+.worker_decode_request = function(request) {
+  request$body = .worker_decode_body(request$body, request$content_type, request$decode)
   request$decode = NULL
   invisible(NULL)
 }
@@ -183,6 +187,95 @@
       Ciro:::cpp_response_to_data(final)
     }
   }
+}
+'
+  expr = parse(text = src, keep.source = FALSE)[[1L]]
+  environment(expr) = new.env(parent = globalenv())
+  expr
+})
+
+# Batch worker expression: receives a list of k request bodies, decodes them
+# in the worker when parse_body = FALSE, calls the vectorized batch handler
+# with (.reqs, .ctx) and normalizes each returned element for the coordinator
+# fan-out.
+.worker_batch_expr = local({
+  src = '
+{
+  if (!"package:Ciro" %in% search()) {
+    library(Ciro)
+  }
+  res = tryCatch(
+    {
+      wctx_state = NULL
+      if (!is.null(worker_ctx)) {
+        wctx = Ciro:::.worker_context_ensure(worker_ctx[[1L]], worker_ctx[[2L]])
+        if (!is.null(wctx)) {
+          wctx_state = wctx$state
+        }
+      }
+      reqs = if (isTRUE(batch_lazy_decode)) {
+        lapply(batch_items, function(it) {
+          body = it$body
+          if (is.null(it$content_type) &&
+              (is.null(body) || (is.raw(body) && length(body) == 0L))) {
+            body
+          } else {
+            Ciro:::.worker_decode_body(body, it$content_type)
+          }
+        })
+      } else {
+        lapply(batch_items, function(it) it$body)
+      }
+      ctx = list(
+        shared = if (is.null(batch_shared)) list() else batch_shared,
+        worker = wctx_state,
+        content_type = batch_content_type
+      )
+      k = length(reqs)
+      out = handler(reqs, ctx)
+      valid = (is.list(out) || (is.atomic(out) && is.null(dim(out)))) &&
+        length(out) == k
+      if (!valid) {
+        structure(
+          list(message = sprintf(
+            "batch handler must return a list or vector of length %d (got %d)",
+            k, length(out)
+          )),
+          class = "CiroBatchSizeError"
+        )
+      } else {
+        if (!is.list(out)) {
+          out = as.list(out)
+        }
+        lapply(out, function(el) {
+          if (inherits(el, "Response")) {
+            if (!is.null(el$stream)) {
+              list(kind = "error", message = "streaming responses are not supported in batch handlers")
+            } else {
+              list(kind = "response", data = Ciro:::cpp_response_to_data(el))
+            }
+          } else if (inherits(el, "error")) {
+            list(kind = "error", message = conditionMessage(el), call = conditionCall(el))
+          } else {
+            list(kind = "value", value = el)
+          }
+        })
+      }
+    },
+    HTTPErrorRaise = function(e) {
+      structure(
+        list(global_response = Ciro:::cpp_response_to_data(e$response)),
+        class = "CiroBatchGlobalResponse"
+      )
+    },
+    error = function(e) {
+      structure(
+        list(message = conditionMessage(e), call = conditionCall(e)),
+        class = "CiroDaemonError"
+      )
+    }
+  )
+  res
 }
 '
   expr = parse(text = src, keep.source = FALSE)[[1L]]

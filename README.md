@@ -132,6 +132,55 @@ pool. Regex-template streaming routes are covered by their static prefix;
 a catch-all pattern (for example a template whose first segment is a
 parameter) falls back to streaming mode for the whole server.
 
+### Micro-batching for async routes
+
+For vectorized work (ML inference, batch SQL, DataFrame transforms) a single
+`predict()` call on a small batch can be far cheaper than one call per request.
+Add `batch = list(max_size, max_wait_ms)` to an asynchronous route; requests
+are collected in the coordinator and sent to one worker task when `max_size`
+requests are queued or `max_wait_ms` elapses since the first queued request:
+
+```r
+app = Application$new(
+  content_type = "application/json",
+  executor = "mizu", n_workers = 4
+)
+app$share("model", trained_model)
+
+app$add_post("/predict_batch", function(.reqs, .ctx) {
+  # .reqs: ordered list of request bodies (decoded; with parse_body = FALSE
+  # JSON is decoded in the worker before the handler runs)
+  # .ctx: list(shared = ..., worker = ..., content_type = ...)
+  X <- do.call(rbind, .reqs)
+  preds <- predict(.ctx$shared[["model"]], X)
+  as.list(preds)   # one response element per request, same order
+}, async = TRUE, timeout = 5, parse_body = FALSE,
+   batch = list(max_size = 32L, max_wait_ms = 5L))
+```
+
+- **Handler contract**: `function(.reqs, .ctx)`. Return a list or atomic vector
+  of length `length(.reqs)`. Each element answers one HTTP request:
+  a plain value uses `200` and the app/route content type (`batch$content_type`
+  overrides it), a [Response]/[HTTPError] gives a per-element status/headers,
+  and an error condition gives that element a `500` without failing the rest.
+  A length mismatch or an uncaught handler exception returns `500` for the
+  whole batch. Streaming responses are not supported in batch handlers.
+- **Timeout/cap/backpressure**: each HTTP request counts toward
+  `max_in_flight` (keep `max_in_flight >= max_size` so batches can fill by
+  size), `status_*`, `in_flight` and `timeouts_504` metrics. The batch task
+  timeout is the earliest remaining request deadline; queued items that expire
+  before the batch flushes receive `504` directly. Timeout cancels the batch
+  task once (`mirai`/`mizu` native cancellation) and late results are ignored.
+- **Transport**: batch routes are asynchronous streaming-handler routes (kept
+  in hybrid nginx locations alongside other async routes), while `/ping` and
+  other synchronous routes keep the C++ keep-alive fast path. On graceful
+  drain any partial pending batch is flushed immediately before waiting for
+  in-flight batches.
+- `batch` is only allowed on asynchronous routes (resolved `async = TRUE`, or
+  `async = NULL` with a `mirai`/`mizu` executor); it cannot be combined with
+  `stream = TRUE` or `defer = TRUE`. `parse_body = FALSE` is recommended for
+  JSON batches so decoding happens in the worker.
+
 ### Non-blocking outbound HTTP (deferred handlers)
 
 For endpoints that mostly wait on an external API, webhook or microservice,
@@ -407,6 +456,8 @@ autocompletion in RStudio/Positron.
   `$broadcast()`, `Application$on_message()`)
 - Asynchronous handlers on `mirai` daemons or a `mizu` pool, with a simple
   per-route `async` flag and a strategy-style `executor` choice
+- Micro-batching for async routes (`batch = list(max_size, max_wait_ms)`),
+  with worker-side body decoding (`parse_body = FALSE`) and per-element fan-out
 - Zero-copy shared state with `mori` (`app$share()`)
 - Fast JSON with `yyjsonr` (raw-to-raw for responses)
 - Middlewares, CORS, ETag caching, basic/token authentication
