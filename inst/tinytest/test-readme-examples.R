@@ -52,7 +52,7 @@ expect_equal(app_guard$process_request(Request$new(
 
 api = Router$new(prefix = "/api/v1", guards = "auth", async = TRUE, timeout = 2)
 api$add_get("/users", function(.req, .res) .res$json(list(users = list())))
-api$add_post("/predict", function(reqs, ctx) lapply(reqs, function(b) list(ok = TRUE)),
+api$add_post("/predict", function(.reqs, .ctx) lapply(.reqs, function(b) list(ok = TRUE)),
              batch = list(max_size = 32L, max_wait_ms = 5L))
 admin = Router$new(prefix = "/admin", guards = "require_admin")
 admin$add_get("/stats", function(.req, .res) .res$json(list(ok = TRUE)), async = FALSE)

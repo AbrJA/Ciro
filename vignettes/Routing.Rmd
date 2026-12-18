@@ -163,8 +163,8 @@ api = Router$new(
 api$add_get("/users", function(.req, .res) {
   .res$json(list(users = list(), user = .req$context$user))
 })
-api$add_post("/predict", function(reqs, ctx) {
-  lapply(reqs, function(b) list(ok = TRUE))
+api$add_post("/predict", function(.reqs, .ctx) {
+  lapply(.reqs, function(b) list(ok = TRUE))
 }, batch = list(max_size = 32L, max_wait_ms = 5L))
 
 admin = Router$new(prefix = "/admin", guards = "require_admin")

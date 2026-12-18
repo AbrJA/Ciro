@@ -89,6 +89,10 @@ curl -H "Content-Type: application/json" -d '{"x":10}' localhost:8080/addone
 lifecycle control. Use `.req` and `.res` as handler argument names for IDE
 autocompletion in RStudio/Positron.
 
+`serve()` adds built-in `/health` and `/ready` endpoints only when the
+application does not define them; the custom `/health` route above is kept
+as-is.
+
 ## Core API
 
 Routes are registered with `add_get()`, `add_post()` or
@@ -203,7 +207,7 @@ app$attach(list(
 # Prefixed/nested route group, flattened at mount time
 api = Router$new(prefix = "/api/v1", guards = "auth", async = TRUE, timeout = 2)
 api$add_get("/users", function(.req, .res) .res$json(list(users = list())))
-api$add_post("/predict", function(reqs, ctx) lapply(reqs, function(b) list(ok = TRUE)),
+api$add_post("/predict", function(.reqs, .ctx) lapply(.reqs, function(b) list(ok = TRUE)),
              batch = list(max_size = 32L, max_wait_ms = 5L))
 admin = Router$new(prefix = "/admin", guards = "require_admin")
 admin$add_get("/stats", function(.req, .res) .res$json(list(ok = TRUE)), async = FALSE)
