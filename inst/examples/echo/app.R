@@ -34,15 +34,15 @@ app = Application$new(
 
 app$add_get(
   path = "/echo",
-  FUN = echo_handler
+  handler = echo_handler
 )
 
 app$add_post(
   path = "/echo",
-  FUN = echo_handler
+  handler = echo_handler
 )
 
 
 ## ---- start application ----
 backend = BackendNanonext$new()
-# backend$start(app, http_port = 8080)
+# backend$start(app, port = 8080)

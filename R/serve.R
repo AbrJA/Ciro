@@ -263,7 +263,7 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
 #'   Unavailable`; nginx is asked to quit gracefully first when used. Default
 #'   `30`.
 #' @param log_level Log level passed to each worker application.
-#' @param backend [Backend] object used to run each worker (its class and
+#' @param backend [BackendNanonext] object used to run each worker (its class and
 #'   configuration are serialized to the workers). Defaults to
 #'   [BackendNanonext].
 #' @param supervise When blocking (`background = FALSE`), periodically check
@@ -290,7 +290,7 @@ serve = function(app, port = 8080L, workers = 2L, n_workers = 1L,
   checkmate::assert_number(startup_timeout, lower = 1)
   checkmate::assert_number(shutdown_timeout, lower = 0)
   checkmate::assert_string(log_level)
-  checkmate::assert_r6(backend, classes = "Backend")
+  checkmate::assert_r6(backend, classes = "BackendNanonext")
   checkmate::assert_flag(supervise)
 
   if (is.null(nginx)) {

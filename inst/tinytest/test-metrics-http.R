@@ -66,7 +66,7 @@ run_metrics_http = function() {
   }, stream = TRUE)
 
   proc = BackendNanonext$new()$start(
-    app, http_port = port, host = "127.0.0.1",
+    app, port = port, host = "127.0.0.1",
     background = TRUE, shutdown_timeout = 5
   )
   on.exit(try(proc$kill(9L), silent = TRUE), add = TRUE)

@@ -58,7 +58,7 @@ app = Application$new(
 
 app$add_post(
   path = "/faces",
-  FUN = face_handler
+  handler = face_handler
 )
 
 
@@ -73,4 +73,4 @@ app$append_middleware(enc_dec_mw)
 
 ## ---- start application ----
 backend = BackendNanonext$new()
-# backend$start(app, http_port = 8080)
+# backend$start(app, port = 8080)

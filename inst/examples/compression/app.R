@@ -48,4 +48,4 @@ app$add_get("/text", function(request, response) {
 
 ## ---- start application ----
 backend = BackendNanonext$new()
-# backend$start(app, http_port = 8080)
+# backend$start(app, port = 8080)

@@ -30,10 +30,10 @@ app = Application$new(
 
 app$add_get(
   path = "/plot",
-  FUN = ggplot_handler
+  handler = ggplot_handler
 )
 
 
 ## ---- start application ----
 backend = BackendNanonext$new()
-# backend$start(app, http_port = 8080)
+# backend$start(app, port = 8080)

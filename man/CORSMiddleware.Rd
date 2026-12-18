@@ -17,10 +17,10 @@ just by providing \code{CORSMiddleware} as middleware to the \link{Application}.
 }
 \examples{
 app = Application$new(middleware = list(CORSMiddleware$new()))
-app$add_post(path = "/hello", FUN = function(req, res) {
+app$add_post(path = "/hello", function(req, res) {
   res$set_body("Hello from Ciro!")
 })
-app$add_route("/hello", method = "OPTIONS", FUN = function(req, res) {
+app$add_route("/hello", method = "OPTIONS", function(req, res) {
  res$set_header("Allow", "POST, OPTIONS")
 })
 req = Request$new(

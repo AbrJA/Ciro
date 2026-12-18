@@ -28,9 +28,6 @@ the streaming handler). When a \code{regex}/prefix streaming route shares a
 prefix with synchronous routes, those synchronous routes are still
 routed correctly but use the streaming transport for that prefix.
 }
-\section{Super class}{
-\code{\link[Ciro:Backend]{Backend}} -> \code{BackendNanonext}
-}
 \section{Methods}{
 \subsection{Public methods}{
   \itemize{
@@ -75,8 +72,7 @@ routed correctly but use the streaming transport for that prefix.
   n_workers = NULL,
   background = FALSE,
   shutdown_timeout = 30,
-  ...,
-  http_port = NULL
+  ...
 )}
     \if{html}{\out{</div>}}
   }
@@ -85,7 +81,7 @@ routed correctly but use the streaming transport for that prefix.
     \describe{
       \item{\code{app}}{\link{Application} object.}
       \item{\code{port}}{HTTP port for application. Negative values (such as -1)
-mean not to expose plain http.}
+means not to expose plain http.}
       \item{\code{host}}{Host (interface) to bind to. \code{"127.0.0.1"} by default.}
       \item{\code{tls}}{Path to a PEM-encoded server certificate or a
 \code{nanonext::tls_config()} object. When provided the server serves
@@ -104,7 +100,6 @@ deferred requests to finish when the server receives \code{SIGTERM} or
 \verb{503 Service Unavailable}; active streaming responses are closed when
 draining ends. Default \code{30}.}
       \item{\code{...}}{Not used at the moment.}
-      \item{\code{http_port}}{Deprecated compatibility alias for \code{port}.}
     }
     \if{html}{\out{</div>}}
   }

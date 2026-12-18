@@ -90,7 +90,7 @@ Technically `.req` and `.res` are just empty instances of `?Request` and `?Respo
 ## 2. Register endpoint
 
 ```{r}
-app$add_get(path = "/fib", FUN = fib_handler)
+app$add_get(path = "/fib", handler = fib_handler)
 ```
 
 ## 3. Test endpoints
@@ -150,11 +150,10 @@ app$add_swagger_ui(path = "/doc", path_openapi = "/openapi.yaml", use_cdn = TRUE
 
 ## 5. Start the app
 
-Now all is ready and we can start application with the nanonext backend. It will block the R session and start listening for incoming requests.
+Now all is ready and we can start the application with `app$run()`. It will block the R session and start listening for incoming requests.
 
 ```{r eval = FALSE}
-backend = BackendNanonext$new()
-backend$start(app, http_port = 8080)
+app$run(port = 8080)
 ```
 
 ## 6. Test it 
@@ -191,12 +190,11 @@ pid = run_bg({
   }
 
   app = Ciro::Application$new()
-  app$add_get(path = "/fib", FUN = fib_handler)
+  app$add_get(path = "/fib", handler = fib_handler)
   yaml_file = system.file("examples", "openapi", "openapi.yaml", package = "Ciro")
   app$add_openapi(path = "/openapi.yaml", file_path = yaml_file)
   app$add_swagger_ui(path = "/doc", path_openapi = "/openapi.yaml", use_cdn = TRUE)
-  backend = BackendNanonext$new()
-  backend$start(app, http_port = 8080)
+  app$run(port = 8080)
 })
 tools::pskill(pid)
 ```

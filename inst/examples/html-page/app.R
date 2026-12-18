@@ -36,10 +36,10 @@ app = Application$new(
 
 app$add_get(
   path = "/iris",
-  FUN = html_handler
+  handler = html_handler
 )
 
 
 ## ---- start application ----
 backend = BackendNanonext$new()
-# backend$start(app, http_port = 8080)
+# backend$start(app, port = 8080)

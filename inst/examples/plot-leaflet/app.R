@@ -35,10 +35,10 @@ app = Application$new(
 
 app$add_get(
   path = "/map",
-  FUN = leaflet_handler
+  handler = leaflet_handler
 )
 
 
 ## ---- start application ----
 backend = BackendNanonext$new()
-# backend$start(app, http_port = 8080)
+# backend$start(app, port = 8080)

@@ -91,7 +91,7 @@ Ciro.headers.split = c(
 #'
 #' app = Application$new()
 #'
-#' app$add_get("/foo", FUN = function(.req, .res) {
+#' app$add_get("/foo", function(.req, .res) {
 #'   # since .res is a dummy instance of Response class
 #'   # exported by Ciro
 #'   # IDE facilitates with autocompletion!

@@ -34,5 +34,10 @@ expect_equal(resp_t$body, "hi")
 expect_true(is.function(app_erg$run))
 expect_true(all(c("port", "host", "tls", "n_workers", "shutdown_timeout") %in%
                   names(formals(app_erg$run))))
+app_named = Application$new(content_type = "text/plain")
+app_named$logger$set_log_level("off")
+app_named$add_get(path = "/named", handler = function(.req, .res) .res$text("named"))
+expect_equal(app_named$process_request(Request$new(path = "/named"))$body, "named")
+
 expect_true(is.function(ciro_fetch))
 expect_true(all(c("url", "timeout", "...", ".req") %in% names(formals(ciro_fetch))))

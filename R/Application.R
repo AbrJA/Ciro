@@ -88,10 +88,9 @@
 #' app$process_request(say_rq)
 #'
 #' # run app
-#' backend = BackendNanonext$new()
 #' \donttest{
 #' if (interactive()) {
-#'   backend$start(app, 8080)
+#'   app$run(port = 8080)
 #' }
 #' }
 #'
@@ -245,7 +244,7 @@ Application = R6::R6Class(
     #' @param path Endpoint path.
     #' @param method HTTP method. Allowed methods at the moment:
     #'   `GET`, `HEAD`, `POST`, `PUT`, `DELETE`, `OPTIONS`, `PATCH`.
-    #' @param FUN User function to handle requests. `FUN` **must** take two arguments:
+    #' @param handler User function to handle requests. It **must** take two arguments:
     #'   first is `request` ([Request]) and second is `response` ([Response]).\cr
     #'   The goal of the user function is to **modify** `response` or throw
     #'   exception (call [raise()] or [stop()]).\cr
@@ -302,12 +301,12 @@ Application = R6::R6Class(
     #'   for asynchronous routes; request middlewares see the raw body for
     #'   such routes.
     #' @param ... Not used.
-    add_route = function(path, method, FUN, match = c("exact", "partial", "regex"),
+    add_route = function(path, method, handler, match = c("exact", "partial", "regex"),
                          async = NULL, stream = FALSE, defer = FALSE,
                          timeout = NULL, parse_body = TRUE, ...) {
       checkmate::assert_string(path, min.chars = 1L, pattern = "^/")
       checkmate::assert_choice(method, private$supported_methods)
-      checkmate::assert_function(FUN, nargs = 2L)
+      checkmate::assert_function(handler, nargs = 2L)
       checkmate::assert_flag(async, null.ok = TRUE)
       checkmate::assert_flag(stream)
       checkmate::assert_flag(defer)
@@ -343,7 +342,7 @@ Application = R6::R6Class(
         self$stream_enabled = TRUE
         private$handler_async[[id]] = FALSE
         private$handler_defer[[id]] = FALSE
-        private$handlers[[id]] = compiler::cmpfun(FUN)
+        private$handlers[[id]] = compiler::cmpfun(handler)
         private$stream_routes[[length(private$stream_routes) + 1L]] = list(
           path = path, method = method, match = match, kind = "stream"
         )
@@ -353,7 +352,7 @@ Application = R6::R6Class(
         }
         private$handler_async[[id]] = FALSE
         private$handler_defer[[id]] = TRUE
-        private$handlers[[id]] = compiler::cmpfun(FUN)
+        private$handlers[[id]] = compiler::cmpfun(handler)
         private$stream_routes[[length(private$stream_routes) + 1L]] = list(
           path = path, method = method, match = match, kind = "defer"
         )
@@ -365,13 +364,13 @@ Application = R6::R6Class(
           }
           private$has_lazy_body = TRUE
         }
-        FUN = compiler::cmpfun(FUN)
+        handler = compiler::cmpfun(handler)
         if (is_async) {
           # keep the serialized handler payload small when the closure
           # captures its factory environment (which may contain the app)
-          FUN = .prune_handler_env(FUN)
+          handler = .prune_handler_env(handler)
         }
-        private$handlers[[id]] = FUN
+        private$handlers[[id]] = handler
         private$handler_async[[id]] = is_async
         private$handler_defer[[id]] = FALSE
         if (is_async) {
@@ -388,7 +387,7 @@ Application = R6::R6Class(
     #' @description
     #' Shorthand to `Application$add_route()` with `GET` method.
     #' @param path Endpoint path.
-    #' @param FUN User function to handle requests. `FUN` **must** take two arguments:
+    #' @param handler User function to handle requests. It **must** take two arguments:
     #'   first is `request` ([Request]) and second is `response` ([Response]).\cr
     #'   The goal of the user function is to **modify** `response` or throw
     #'   exception (call [raise()] or [stop()]).\cr
@@ -401,17 +400,17 @@ Application = R6::R6Class(
     #' @param ... Passed to `Application$add_route()` (for example
     #'   `async = TRUE` or `stream = TRUE`).
     #' @param add_head Adds HEAD method.
-    add_get = function(path, FUN, match = c("exact", "partial", "regex"), ..., add_head = TRUE) {
+    add_get = function(path, handler, match = c("exact", "partial", "regex"), ..., add_head = TRUE) {
       if (isTRUE(add_head)) {
-        self$add_route(path, "HEAD", FUN, match, ...)
+        self$add_route(path, "HEAD", handler, match, ...)
       }
-      self$add_route(path, "GET", FUN, match, ...)
+      self$add_route(path, "GET", handler, match, ...)
       return(invisible(self))
     },
     #' @description
     #' Shorthand to `Application$add_route()` with `POST` method.
     #' @param path Endpoint path.
-    #' @param FUN User function to handle requests. `FUN` **must** take two arguments:
+    #' @param handler User function to handle requests. It **must** take two arguments:
     #'   first is `request` ([Request]) and second is `response` ([Response]).\cr
     #'   The goal of the user function is to **modify** `response` or throw
     #'   exception (call [raise()] or [stop()]).\cr
@@ -423,8 +422,8 @@ Application = R6::R6Class(
     #'   * `regex` - match route as template. Returns 404 if template pattern not matched.
     #' @param ... Passed to `Application$add_route()` (for example
     #'   `async = TRUE` or `stream = TRUE`).
-    add_post = function(path, FUN, match = c("exact", "partial", "regex"), ...) {
-      self$add_route(path, "POST", FUN, match, ...)
+    add_post = function(path, handler, match = c("exact", "partial", "regex"), ...) {
+      self$add_route(path, "POST", handler, match, ...)
       return(invisible(self))
     },
     #' @description

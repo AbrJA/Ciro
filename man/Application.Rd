@@ -90,10 +90,9 @@ app$process_request(desc_rq)
 app$process_request(say_rq)
 
 # run app
-backend = BackendNanonext$new()
 \donttest{
 if (interactive()) {
-  backend$start(app, 8080)
+  app$run(port = 8080)
 }
 }
 
@@ -251,7 +250,7 @@ disables the limit.}
     \preformatted{Application$add_route(
   path,
   method,
-  FUN,
+  handler,
   match = c("exact", "partial", "regex"),
   async = NULL,
   stream = FALSE,
@@ -268,7 +267,7 @@ disables the limit.}
       \item{\code{path}}{Endpoint path.}
       \item{\code{method}}{HTTP method. Allowed methods at the moment:
 \code{GET}, \code{HEAD}, \code{POST}, \code{PUT}, \code{DELETE}, \code{OPTIONS}, \code{PATCH}.}
-      \item{\code{FUN}}{User function to handle requests. \code{FUN} \strong{must} take two arguments:
+      \item{\code{handler}}{User function to handle requests. It \strong{must} take two arguments:
 first is \code{request} (\link{Request}) and second is \code{response} (\link{Response}).\cr
 The goal of the user function is to \strong{modify} \code{response} or throw
 exception (call \code{\link[=raise]{raise()}} or \code{\link[=stop]{stop()}}).\cr
@@ -341,7 +340,7 @@ such routes.}
     \if{html}{\out{<div class="r">}}
     \preformatted{Application$add_get(
   path,
-  FUN,
+  handler,
   match = c("exact", "partial", "regex"),
   ...,
   add_head = TRUE
@@ -352,7 +351,7 @@ such routes.}
     \if{html}{\out{<div class="arguments">}}
     \describe{
       \item{\code{path}}{Endpoint path.}
-      \item{\code{FUN}}{User function to handle requests. \code{FUN} \strong{must} take two arguments:
+      \item{\code{handler}}{User function to handle requests. It \strong{must} take two arguments:
 first is \code{request} (\link{Request}) and second is \code{response} (\link{Response}).\cr
 The goal of the user function is to \strong{modify} \code{response} or throw
 exception (call \code{\link[=raise]{raise()}} or \code{\link[=stop]{stop()}}).\cr
@@ -379,14 +378,19 @@ passed further to Ciro execution pipeline.}
   Shorthand to \code{Application$add_route()} with \code{POST} method.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
-    \preformatted{Application$add_post(path, FUN, match = c("exact", "partial", "regex"), ...)}
+    \preformatted{Application$add_post(
+  path,
+  handler,
+  match = c("exact", "partial", "regex"),
+  ...
+)}
     \if{html}{\out{</div>}}
   }
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
       \item{\code{path}}{Endpoint path.}
-      \item{\code{FUN}}{User function to handle requests. \code{FUN} \strong{must} take two arguments:
+      \item{\code{handler}}{User function to handle requests. It \strong{must} take two arguments:
 first is \code{request} (\link{Request}) and second is \code{response} (\link{Response}).\cr
 The goal of the user function is to \strong{modify} \code{response} or throw
 exception (call \code{\link[=raise]{raise()}} or \code{\link[=stop]{stop()}}).\cr

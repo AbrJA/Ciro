@@ -58,7 +58,7 @@ deferred requests to finish when the server receives \code{SIGTERM}/\code{SIGINT
 
 \item{log_level}{Log level passed to each worker application.}
 
-\item{backend}{\link{Backend} object used to run each worker (its class and
+\item{backend}{\link{BackendNanonext} object used to run each worker (its class and
 configuration are serialized to the workers). Defaults to
 \link{BackendNanonext}.}
 

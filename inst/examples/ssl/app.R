@@ -24,7 +24,7 @@ app = Application$new(
 
 app$add_get(
   path = "/hello",
-  FUN = hello_handler
+  handler = hello_handler
 )
 
 
@@ -40,8 +40,8 @@ if (any(!file.exists(ssl_files))) {
 backend = BackendNanonext$new()
 backend$start(
   app,
-  # http_port <= 0 means not allow plain http interface
-  http_port = -1,
+  # port <= 0 means not allow plain http interface
+  port = -1,
   https.port = 8443,
   port = 6313,
   # you may need also put public keys (CA certs) provided by Certificate Authority (CA)

@@ -53,15 +53,15 @@ app = Application$new(
 
 app$add_get(
   path = "/hello",
-  FUN = hello_handler
+  handler = hello_handler
 )
 
 app$add_get(
   path = "/secure",
-  FUN = hello_handler
+  handler = hello_handler
 )
 
 
 ## ---- start application ----
 backend = BackendNanonext$new()
-# backend$start(app, http_port = 8080)
+# backend$start(app, port = 8080)

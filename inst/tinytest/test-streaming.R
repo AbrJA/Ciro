@@ -373,7 +373,7 @@ run_stream_integration = function() {
     response$set_body("plain body")
   })
   backend = BackendNanonext$new()
-  backend$start(app, http_port = %d, host = "127.0.0.1")
+  backend$start(app, port = %d, host = "127.0.0.1")
   ', port)
   writeLines(code, server_script)
   pid = sys::exec_background(

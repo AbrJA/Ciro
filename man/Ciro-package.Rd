@@ -87,7 +87,7 @@ autocomplete work.
 
 \subsection{2. Register endpoint}{
 
-\if{html}{\out{<div class="sourceCode r">}}\preformatted{app$add_get(path = "/fib", FUN = fib_handler)
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{app$add_get(path = "/fib", handler = fib_handler)
 }\if{html}{\out{</div>}}
 }
 
@@ -153,11 +153,10 @@ app$add_swagger_ui(path = "/doc", path_openapi = "/openapi.yaml", use_cdn = TRUE
 
 \subsection{5. Start the app}{
 
-Now all is ready and we can start application with the nanonext backend.
-It will block the R session and start listening for incoming requests.
+Now all is ready and we can start the application with \code{app$run()}. It
+will block the R session and start listening for incoming requests.
 
-\if{html}{\out{<div class="sourceCode r">}}\preformatted{backend = BackendNanonext$new()
-backend$start(app, http_port = 8080)
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{app$run(port = 8080)
 }\if{html}{\out{</div>}}
 }
 

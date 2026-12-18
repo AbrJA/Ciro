@@ -36,7 +36,7 @@ app$share("model", model)
 
 app$add_get(
   path = "/health",
-  FUN = function(request, response) {
+  handler = function(request, response) {
     response$set_body(list(status = "ok"))
     response$set_status_code(200L)
   },
@@ -63,7 +63,7 @@ predict_handler = function(request, response) {
 
 app$add_post(
   path = "/predict",
-  FUN = predict_handler,
+  handler = predict_handler,
   async = TRUE
 )
 
@@ -71,4 +71,4 @@ app$add_post(
 ## ---- start application ----
 
 backend = BackendNanonext$new()
-# backend$start(app, http_port = 8080, n_workers = 4L)
+# backend$start(app, port = 8080, n_workers = 4L)

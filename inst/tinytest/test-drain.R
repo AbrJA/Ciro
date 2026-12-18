@@ -51,7 +51,7 @@ if (identical(Sys.getenv("NOT_CRAN", "FALSE"), "TRUE")) {
     app$add_get("/ping", function(request, response) response$set_body("pong"), async = FALSE)
     port = 12891L
     proc = BackendNanonext$new()$start(
-      app, http_port = port, host = "127.0.0.1",
+      app, port = port, host = "127.0.0.1",
       background = TRUE, shutdown_timeout = 5
     )
     on.exit(try(proc$kill(9L), silent = TRUE), add = TRUE)
@@ -82,7 +82,7 @@ if (identical(Sys.getenv("NOT_CRAN", "FALSE"), "TRUE")) {
     app$add_get("/ping", function(request, response) response$set_body("pong"), async = FALSE)
     port = 12892L
     proc = BackendNanonext$new()$start(
-      app, http_port = port, host = "127.0.0.1",
+      app, port = port, host = "127.0.0.1",
       background = TRUE, shutdown_timeout = 0.4
     )
     on.exit(try(proc$kill(9L), silent = TRUE), add = TRUE)

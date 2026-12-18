@@ -21,7 +21,6 @@ Let's consider an example. We develop an application which calculates `factorial
 
 ```{r}
 library(Ciro)
-backend = BackendNanonext$new()
 application = Application$new()
 application$add_get(path = "/factorial", function(.req, .res) {
   x = .req$get_param_query("x")
@@ -204,7 +203,7 @@ app = Application$new(middleware = list(encode_decode_middleware))
 Now let's test it:
 
 ```{r}
-app$add_get("/iris", FUN = function(.req, .res) {
+app$add_get("/iris", handler = function(.req, .res) {
   .res$set_content_type("text/csv")
   .res$set_body(iris)
 })
@@ -217,7 +216,7 @@ head(iris_out)
 ```
 
 ```{r}
-app$add_post("/in", FUN = function(.req, .res) {
+app$add_post("/in", handler = function(.req, .res) {
   str(.req$body)
 })
 req = Request$new(path = "/in", method = "POST", body = res$body, content_type = "text/csv")

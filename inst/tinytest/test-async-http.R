@@ -24,7 +24,7 @@ run_async_http = function(executor, port) {
     raise(HTTPError$bad_request(body = list(error = "bad")))
   })
   backend = BackendNanonext$new()
-  backend$start(app, http_port = %d, host = "127.0.0.1")
+  backend$start(app, port = %d, host = "127.0.0.1")
   ', executor, port)
   writeLines(code, server_script)
   pid = sys::exec_background(

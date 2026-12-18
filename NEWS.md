@@ -26,6 +26,11 @@
   generated nginx configuration - the R equivalent of `gunicorn -w N` /
   `uvicorn --workers N`, for horizontal scaling across CPU cores.
 * Ergonomics and API polish:
+  * First-release API cleanup: route registration uses `handler` instead of
+    `FUN` (`add_route()`, `add_get()`, `add_post()`); `BackendNanonext$start()`
+    uses `port` only (the `http_port` compatibility alias was removed) and the
+    unused abstract `Backend` R6 interface was removed (single concrete
+    `BackendNanonext`).
   * `Application$run(port = ..., host = ..., tls = ..., ...)` starts the
     built-in single-process server directly (`app$run(port = 8080)`), so the
     Quick start no longer needs `BackendNanonext$new()$start()`.

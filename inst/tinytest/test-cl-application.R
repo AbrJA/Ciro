@@ -211,12 +211,12 @@ code = '
   app = Application$new() \
   app$add_get( \
     path = "/status",
-    FUN = function(request, response) {
+    handler = function(request, response) {
       response$body = "OK!"
     }
   )
   backend = BackendNanonext$new()
-  backend$start(app, http_port = 1234, host = "127.0.0.1")
+  backend$start(app, port = 1234, host = "127.0.0.1")
 '
 writeLines(code, con = tmp)
 

@@ -42,21 +42,21 @@ app = Application$new(
 
 app$add_get(
   path = "/hello",
-  FUN = hello_handler
+  handler = hello_handler
 )
 
 app$add_get(
   path = "/hello/query",
-  FUN = heelo_query_handler
+  handler = heelo_query_handler
 )
 
 app$add_get(
   path = "/hello/path/{name}",
-  FUN = hello_path_handler,
+  handler = hello_path_handler,
   match = "regex"
 )
 
 
 ## ---- start application ----
 backend = BackendNanonext$new()
-# backend$start(app, http_port = 8080)
+# backend$start(app, port = 8080)

@@ -155,7 +155,9 @@ conservando la API pública actual: `Application$new()`, `add_get/add_post/...`,
       `parse_body = FALSE` en rutas async para decodificar JSON en el worker;
       adaptador mirai con `.timeout` nativo y `mirai::stop_mirai()`; README
       con ejemplos `.req/.res`, aclaraciones de serializacion JSON, streaming
-      hibrido, WebSockets y Rserve.
+      hibrido, WebSockets y Rserve. Limpieza pre-release: `handler` en lugar
+      de `FUN` en `add_route/add_get/add_post`; `BackendNanonext$start(port)`
+      sin alias `http_port`; eliminada la interfaz abstracta `Backend`.
 
 ## Cambios por archivo
 

@@ -54,16 +54,16 @@ app = Application$new(
 
 app$add_get(
   path = "/predict",
-  FUN = get_handler
+  handler = get_handler
 )
 
 app$add_post(
   path = "/predict",
-  FUN = post_handler
+  handler = post_handler
 )
 
 
 ## ---- start application ----
 backend = BackendNanonext$new()
 
-# backend$start(app, http_port = 8080)
+# backend$start(app, port = 8080)
