@@ -133,7 +133,7 @@ Request = R6::R6Class(
     #' Resets request object. This is not useful for end user, but useful for
     #'   Ciro internals - resetting R6 class is much faster then initialize it.
     reset = function() {
-      # should reset all the fields which touched during `from_rserve` or `initialize`
+      # reset all fields set during `initialize()` or by the request parser
       self$path = "/"
       self$method = "GET"
       self$headers = list()

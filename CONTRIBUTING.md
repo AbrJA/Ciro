@@ -1,53 +1,54 @@
 ## Contributing to Ciro
 
-Interested in contributing? Great! We really welcome bug reports and pull requests that expand and improve the functionality of `Ciro` from all contributors.
+Contributions are welcome: bug reports, documentation fixes, new tests and
+pull requests that improve the functionality of `Ciro`.
 
-### Asking Questions
+### Questions and bug reports
 
-- open a [GitHub issue](https://github.com/AbrJA/ciro/issues) for questions and bug reports
+- Open a [GitHub issue](https://github.com/AbrJA/ciro/issues) for questions
+  and bug reports.
+- One issue per purpose: do not mix several unrelated bugs or feature
+  requests in the same issue.
+- For bug reports, include a minimal reproducible example and the output of
+  `sessionInfo()`.
 
-### Bug reports
+### Pull requests
 
-- make sure the issue is a bug report and **not** a question or feature request
-- one issue for one purpose. Don't report more than one bug or request several features in the same issue
-- feel free to add reactions to existing issues that are important to you. We monitor this and it helps us prioritize where to devote our efforts
+- For anything beyond a small fix, open an issue first to discuss the idea.
+  This avoids duplicate work and makes sure the change fits the project.
+- Keep each PR focused on one feature or bug fix; small PRs are easier to
+  review.
+- Every new feature or bug fix should include one or more tests in
+  `inst/tinytest/`.
+- Make sure the test suite passes before submitting the PR:
 
-### Feedback
+  ```r
+  tinytest::test_package("Ciro")
+  ```
 
-Please share your feedback in [this github ticket](https://github.com/AbrJA/ciro/issues/109)
+- Please open PRs against the `main` branch.
 
+### Feature requests
 
-### Pull Requests (PRs)
+Feature requests are welcome as issues for discussion, but issues without
+code are not a promise that a feature will be implemented. If you can
+contribute an implementation or tests, that is the fastest path to getting a
+feature merged.
 
-- If you are not fixing an open issue please consider to file a new issue before submitting the PR. So, It may save you time to create an issue first and start a discussion to see if your idea would be accepted in principle. If you are going to spend more than a day on the PR, creating an issue first lets other people know you are working on it to save duplicating effort.
-- The PR's status must be passing tests before we will start to look at it
-- every new feature or bug fix must have one or more new tests in `inst/tests/`
-- please create the PR against the `dev` branch
-- just one feature/bugfix per PR please. Small changes are easier to review and accept than big sweeping changes. Sometimes big sweeping changes are needed and we just have to discuss those case by case
-- github enables us to squash commits together when merging, so you don't have to squash yourself
+## Programming style
 
-## Feature requests
-
-Please don't put "feature request" items into GitHub Issues. If there's a new feature that you want to see added to Ciro, you'll need to write the code yourself - or convince someone else to partner with you to write the code (we love feature submissions!). If you enter a wish list item in GitHub Issues with no code, you can expect it to be marked "invalid" as soon as it's reviewed.
-
-Sometimes, the line between 'bug' and 'feature' is a hard one to draw. Generally, a feature is anything that adds new behavior, while a bug is anything that causes incorrect behavior. 
-
-If you need some feature but don't have capacity/experience to work on it you can ask fot support at https://rexy.ai/ or [hello@rexy.ai](mailto:hello@rexy.ai).
-
-## Programming Style
-
-We use [lint](https://github.com/AbrJA/ciro/blob/master/.lintr) in order to have consistent code style.
+The project uses [lintr](https://github.com/AbrJA/ciro/blob/main/.lintr) for
+consistent code style.
 
 In a nutshell:
 
-- do as other files do and do not invent a new style
-- use `=` for assignment (not `<-`); see [here](https://github.com/Rdatatable/data.table/pull/3582#discussion_r287075480), [here](https://github.com/Rdatatable/data.table/issues/3590#issuecomment-495776200), [here](https://stackoverflow.com/questions/1741820/what-are-the-differences-between-and-in-r#comment14293879_1742591) and [here](https://twitter.com/kdpsinghlab/status/1044568690346393606)
-- for `R6` classes we use CamelCase
-- for the rest we use snake_case
-- we don't use `.` inside names
-- other then that stick to base R style
-- Spacing
-  - 2-space indentation
-  - No trailing white space
-  - Add a whitespace between `if` and opening bracket, also before opening curly bracket: `if (condition) {`
-- Use `L` suffix for integer; i.e. `x[1L]` not `x[1]` (to save coercion)
+- Follow the style of the surrounding files and do not invent a new one.
+- Use `=` for assignment (not `<-`).
+- Use CamelCase for `R6` classes and snake_case for other names.
+- Do not use `.` inside names.
+- Otherwise, stick to base R style.
+- Spacing:
+  - 2-space indentation.
+  - No trailing whitespace.
+  - Put a space before opening brackets: `if (condition) {`.
+- Use the `L` suffix for integers: `x[1L]`, not `x[1]`.

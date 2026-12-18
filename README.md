@@ -118,8 +118,9 @@ body is serialized as JSON only when the response content type is
 
 Built-in extras: middlewares (`Middleware$new()`, `append_middleware()`), CORS
 (`CORSMiddleware`), ETag caching, basic/bearer authentication, static files
-(`add_static()`), multipart/forms/cookies, OpenAPI (`add_openapi()`) and
-Swagger/Redoc/RapiDoc helpers. See the `Routing`, `Authentication`,
+(`add_static()`), multipart/forms/cookies, OpenAPI spec serving
+(`add_openapi()`) and Swagger UI (`add_swagger_ui()`). The `openapi` example
+also shows static Redoc and RapiDoc pages. See the `Routing`, `Authentication`,
 `Middleware` and `ContentHandlers` vignettes for details.
 
 ## Async, streaming and batching
@@ -322,10 +323,12 @@ Guidelines for filing issues / pull requests:
 
 ## Acknowledgements
 
-- [Dmitry Selivanov](https://github.com/dselivanov),
-  [Artem Klevtsov](https://github.com/artemklevtsov) and
-  [David Zimmermann](https://github.com/DavZim) - authors of RestRserve, the
-  framework Ciro takes its design inspiration from.
+- [Dmitry Selivanov](https://github.com/dselivanov) and
+  [Artem Klevtsov](https://github.com/artemklevtsov) - authors of
+  [RestRserve](https://github.com/rexyai/RestRserve), the GPL-2 framework
+  Ciro is derived from;
+  [David Zimmermann](https://github.com/DavZim) contributed to RestRserve and
+  [rexy.ai](https://rexy.ai/) is its original copyright holder.
 - [Charlie Gao](https://github.com/shikokuchuo) (@shikokuchuo) for `nanonext`,
   `mirai`, `mizu` and `mori`.
 - [Jeff Allen](https://github.com/trestletech) (@trestletech) for his work on
@@ -368,6 +371,8 @@ Guidelines for filing issues / pull requests:
 
 ## Related projects
 
+- [RestRserve](https://github.com/rexyai/RestRserve) - framework Ciro is
+  derived from
 - [Rook](https://github.com/jeffreyhorner/Rook)
 - [FastRWeb](https://CRAN.R-project.org/package=FastRWeb)
 - [opencpu](https://www.opencpu.org/)

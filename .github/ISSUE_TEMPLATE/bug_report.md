@@ -13,7 +13,7 @@ Make use of the *Preview* tab just above!
 ### Before filing an issue
 Please ensure that you:
 - searched existing [GitHub issues](https://github.com/AbrJA/ciro/issues) which can be searched among open and closed ones;
-- read the [Contributing](https://github.com/AbrJA/ciro/blob/master/CONTRIBUTING.md) page for details on preferred reporting and style;
+- read the [Contributing](https://github.com/AbrJA/ciro/blob/main/CONTRIBUTING.md) page for details on preferred reporting and style;
 
 ### Describe the bug
 A clear and concise description of what the bug is. 
@@ -25,8 +25,8 @@ For example:
 ```r
 library("Ciro")
 app = Application$new()
-app$add_post(path = "/bug", function(req, res) {
-  res$set_body(req$body)
+app$add_post(path = "/bug", function(.req, .res) {
+  .res$set_body(.req$body)
 })
 app$logger$set_log_level("debug")
 request = Request$new(

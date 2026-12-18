@@ -66,8 +66,9 @@ app = Application$new(middleware = list(EncodeDecodeMiddleware$new(), mw))
 
 Built-in extras include `CORSMiddleware`, ETag caching, basic and bearer token
 authentication (`AuthBackendBasic`, `AuthBackendBearer`), static files
-(`add_static()`), OpenAPI exposure (`add_openapi()`) and Swagger/Redoc/RapiDoc
-helpers. See the `Authentication`, `Middleware` and `ContentHandlers`
+(`add_static()`), OpenAPI spec serving (`add_openapi()`) and Swagger UI
+(`add_swagger_ui()`); the `openapi` example also shows static Redoc and
+RapiDoc pages. See the `Authentication`, `Middleware` and `ContentHandlers`
 vignettes for details.
 
 ## Declarative guards

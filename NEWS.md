@@ -1,7 +1,8 @@
 # Ciro 0.1.0
-* Initial release. Ciro is a new R web API framework inspired by RestRserve
-  1.2.4 (https://github.com/rexyai/RestRserve, GPL-2) and named in honor of
-  Ciro Jaimes.
+* Initial release. Ciro is a new R web API framework derived from RestRserve
+  1.2.4 (https://github.com/rexyai/RestRserve, GPL-2; original RestRserve
+  authors and contributors: Dmitry Selivanov, Artem Klevtsov and David
+  Zimmermann; copyright holder: rexy.ai) and named in honor of Ciro Jaimes.
 * HTTP engine: `BackendNanonext` serves requests with the `nanonext` HTTP
   server (C level, cross-platform Linux/macOS/Windows, TLS and WebSockets).
 * Asynchronous handlers: `Application$new(executor = "mirai" | "mizu" | "sync")`
