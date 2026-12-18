@@ -218,3 +218,65 @@ list_named = function(length = 0, names = paste0("V", character(length))) {
   }
   fun2
 }
+
+# Normalizes a registered route path the same way Router$prepare_path does.
+.prepare_route_path = function(path, match) {
+  if (match %in% c("exact", "regex") && nchar(path) > 1 && endsWith(path, "/")) {
+    path = substr(path, 1, nchar(path) - 1)
+  }
+  if (match == "partial" && !endsWith(path, "/")) {
+    path = paste0(path, "/")
+  }
+  path
+}
+
+# Turns Application route metadata (routes that need nanonext's streaming
+# handler: async handlers and streaming routes) into transport matching specs:
+#   list(global = FALSE, specs = list(list(path, prefix, method), ...))
+# Regex templates are covered by the static path prefix before the first
+# template segment; a template with a variable in the first segment (or a
+# partial route at "/") requires the global streaming handler (global = TRUE).
+# Returns NULL when the app has no route metadata (legacy serialized apps).
+.route_transport_specs = function(stream_routes, ignore_method = FALSE) {
+  if (is.null(stream_routes)) {
+    return(NULL)
+  }
+  global = FALSE
+  specs = list()
+  keys = character(0)
+  for (route in stream_routes) {
+    route_path = .prepare_route_path(route$path, route$match)
+    prefix = identical(route$match, "partial")
+    if (identical(route$match, "regex")) {
+      segs = strsplit(sub("^/", "", route_path), "/", fixed = TRUE)[[1L]]
+      param_idx = which(grepl("^\\{[^}]+\\}$", segs))
+      if (length(param_idx) == 0L) {
+        prefix = FALSE
+      } else if (param_idx[[1L]] == 1L) {
+        global = TRUE
+        break
+      } else {
+        route_path = paste0("/", paste(segs[seq_len(param_idx[[1L]] - 1L)], collapse = "/"), "/")
+        prefix = TRUE
+      }
+    }
+    if (prefix && identical(route_path, "/")) {
+      global = TRUE
+      break
+    }
+    method = if (isTRUE(ignore_method)) "*" else route$method
+    key = paste(route_path, prefix, method, sep = "\x01")
+    if (!key %in% keys) {
+      keys = c(keys, key)
+      specs[[length(specs) + 1L]] = list(
+        path = route_path,
+        prefix = prefix,
+        method = method
+      )
+    }
+  }
+  if (global) {
+    specs = list()
+  }
+  list(global = global, specs = specs)
+}

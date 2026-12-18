@@ -257,201 +257,6 @@ static SEXP req_field(SEXP req_sexp, const char *name) {
   return R_NilValue;
 }
 
-static bool header_names_match(SEXP list_sexp, SEXP raw_headers, SEXP raw_names) {
-  if (TYPEOF(list_sexp) != VECSXP) return false;
-  if (TYPEOF(raw_headers) != STRSXP) return false;
-  R_xlen_t n = XLENGTH(raw_headers);
-  if (XLENGTH(list_sexp) != n) return false;
-  SEXP lnames = Rf_getAttrib(list_sexp, R_NamesSymbol);
-  if (Rf_isNull(lnames) || TYPEOF(lnames) != STRSXP || XLENGTH(lnames) != n) {
-    return false;
-  }
-  if (Rf_isNull(raw_names) || TYPEOF(raw_names) != STRSXP || XLENGTH(raw_names) != n) {
-    return false;
-  }
-  for (R_xlen_t i = 0; i < n; ++i) {
-    SEXP rn = STRING_ELT(raw_names, i);
-    SEXP ln = STRING_ELT(lnames, i);
-    if (ln == NA_STRING) return false;
-    const char *rs = (rn == R_NilValue || rn == NA_STRING) ? "" : CHAR(rn);
-    const char *ls = CHAR(ln);
-    std::size_t pos = 0;
-    for (;; ++pos) {
-      char c = rs[pos];
-      if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
-      if (c != ls[pos]) return false;
-      if (c == '\0') break;
-    }
-  }
-  return true;
-}
-
-static bool is_split_header(const char *name, SEXP split_names_sexp) {
-  if (TYPEOF(split_names_sexp) != STRSXP) return false;
-  R_xlen_t n = XLENGTH(split_names_sexp);
-  for (R_xlen_t j = 0; j < n; ++j) {
-    SEXP sp = STRING_ELT(split_names_sexp, j);
-    if (sp != NA_STRING && strcmp(name, CHAR(sp)) == 0) return true;
-  }
-  return false;
-}
-
-// returns a (possibly reused) CharacterVector; caller must PROTECT the result
-// until stored. If reuse_old is true, old_el may be returned as is.
-static SEXP split_header_value(SEXP old_el, const char *val, bool *reused) {
-  *reused = false;
-  R_xlen_t count = 0;
-  {
-    std::size_t pos = 0;
-    std::size_t len = strlen(val);
-    while (pos <= len) {
-      std::size_t comma = pos;
-      while (comma < len && val[comma] != ',') ++comma;
-      std::size_t b = pos, e = comma;
-      while (b < e && (val[b] == ' ' || val[b] == '\t')) ++b;
-      while (e > b && (val[e - 1] == ' ' || val[e - 1] == '\t')) --e;
-      if (e > b) ++count;
-      if (comma >= len) break;
-      pos = comma + 1;
-    }
-  }
-  if (TYPEOF(old_el) == STRSXP && XLENGTH(old_el) == count) {
-    std::size_t pos = 0;
-    std::size_t len = strlen(val);
-    R_xlen_t idx = 0;
-    bool same = true;
-    while (pos <= len && same) {
-      std::size_t comma = pos;
-      while (comma < len && val[comma] != ',') ++comma;
-      std::size_t b = pos, e = comma;
-      while (b < e && (val[b] == ' ' || val[b] == '\t')) ++b;
-      while (e > b && (val[e - 1] == ' ' || val[e - 1] == '\t')) --e;
-      if (e > b) {
-        SEXP el = STRING_ELT(old_el, idx++);
-        if (el == NA_STRING) {
-          same = false;
-        } else {
-          const char *es = CHAR(el);
-          std::size_t elen = strlen(es);
-          if (elen != e - b || memcmp(es, val + b, elen) != 0) same = false;
-        }
-      }
-      if (comma >= len) break;
-      pos = comma + 1;
-    }
-    if (same) {
-      *reused = true;
-      return old_el;
-    }
-  }
-  SEXP vec = PROTECT(Rf_allocVector(STRSXP, count));
-  std::size_t pos = 0;
-  std::size_t len = strlen(val);
-  R_xlen_t idx = 0;
-  while (pos <= len) {
-    std::size_t comma = pos;
-    while (comma < len && val[comma] != ',') ++comma;
-    std::size_t b = pos, e = comma;
-    while (b < e && (val[b] == ' ' || val[b] == '\t')) ++b;
-    while (e > b && (val[e - 1] == ' ' || val[e - 1] == '\t')) --e;
-    if (e > b) {
-      SET_STRING_ELT(vec, idx++, Rf_mkCharLenCE(val + b, e - b, CE_UTF8));
-    }
-    if (comma >= len) break;
-    pos = comma + 1;
-  }
-  UNPROTECT(1);
-  return vec;
-}
-
-// Updates a pooled Request$headers list in place when the header names match,
-// returning the (possibly new) headers SEXP. Caller must PROTECT the result.
-static SEXP fill_headers(SEXP prev_headers, SEXP raw_headers, SEXP split_names_sexp,
-                         bool *has_ct, std::string *content_type,
-                         SEXP *cookie_el) {
-  *has_ct = false;
-  content_type->clear();
-  *cookie_el = R_NilValue;
-  if (Rf_isNull(raw_headers) || TYPEOF(raw_headers) != STRSXP ||
-      XLENGTH(raw_headers) == 0) {
-    return shared_empty_list();
-  }
-  SEXP raw_names = Rf_getAttrib(raw_headers, R_NamesSymbol);
-  if (!Rf_isNull(raw_names) && header_names_match(prev_headers, raw_headers, raw_names)) {
-    SEXP lnames = Rf_getAttrib(prev_headers, R_NamesSymbol);
-    R_xlen_t n = XLENGTH(raw_headers);
-    for (R_xlen_t i = 0; i < n; ++i) {
-      const char *name_c = CHAR(STRING_ELT(lnames, i));
-      SEXP rv = STRING_ELT(raw_headers, i);
-      bool split = is_split_header(name_c, split_names_sexp);
-      if (split && rv != NA_STRING && strchr(CHAR(rv), ',') != NULL) {
-        bool reused = false;
-        SEXP old_el = VECTOR_ELT(prev_headers, i);
-        SEXP vec = PROTECT(split_header_value(old_el, CHAR(rv), &reused));
-        if (!reused) {
-          SET_VECTOR_ELT(prev_headers, i, vec);
-        }
-        UNPROTECT(1);
-        if (strcmp(name_c, "cookie") == 0) {
-          *cookie_el = VECTOR_ELT(prev_headers, i);
-        }
-      } else {
-        SEXP old_el = VECTOR_ELT(prev_headers, i);
-        SEXP new_el;
-        if (TYPEOF(old_el) == STRSXP && XLENGTH(old_el) == 1 &&
-            STRING_ELT(old_el, 0) == rv && rv != NA_STRING) {
-          new_el = old_el;
-        } else {
-          new_el = PROTECT(Rf_ScalarString(rv));
-          SET_VECTOR_ELT(prev_headers, i, new_el);
-          UNPROTECT(1);
-          new_el = VECTOR_ELT(prev_headers, i);
-        }
-        (void)new_el;
-        if (strcmp(name_c, "cookie") == 0) {
-          *cookie_el = VECTOR_ELT(prev_headers, i);
-        }
-      }
-      if (strcmp(name_c, "content-type") == 0) {
-        // mirrors header_value(): first element of the parsed (possibly
-        // split) header value
-        SEXP el = VECTOR_ELT(prev_headers, i);
-        if (TYPEOF(el) == STRSXP && XLENGTH(el) > 0) {
-          SEXP c0 = STRING_ELT(el, 0);
-          if (c0 != NA_STRING) {
-            *has_ct = true;
-            *content_type = CHAR(c0);
-          }
-        }
-      }
-    }
-    return prev_headers;
-  }
-  // fallback: parse fresh headers list
-  SEXP parsed = PROTECT(parse_headers_fast(raw_headers, split_names_sexp));
-  SEXP hnames = Rf_getAttrib(parsed, R_NamesSymbol);
-  if (!Rf_isNull(hnames)) {
-    R_xlen_t hn = XLENGTH(hnames);
-    for (R_xlen_t i = 0; i < hn; ++i) {
-      const char *nm = CHAR(STRING_ELT(hnames, i));
-      if (strcmp(nm, "content-type") == 0) {
-        SEXP el = VECTOR_ELT(parsed, i);
-        if (TYPEOF(el) == STRSXP && XLENGTH(el) > 0) {
-          SEXP c0 = STRING_ELT(el, 0);
-          if (c0 != NA_STRING) {
-            *has_ct = true;
-            *content_type = CHAR(c0);
-          }
-        }
-      } else if (strcmp(nm, "cookie") == 0) {
-        *cookie_el = VECTOR_ELT(parsed, i);
-      }
-    }
-  }
-  UNPROTECT(1);
-  return parsed;
-}
-
 // [[Rcpp::export(rng = false)]]
 void cpp_set_request(SEXP request, SEXP req_sexp,
                      SEXP headers_to_split_sexp) {
@@ -475,21 +280,36 @@ void cpp_set_request(SEXP request, SEXP req_sexp,
   std::string path = (qpos == std::string::npos) ? uri : uri.substr(0, qpos);
   std::string qs = (qpos == std::string::npos) ? std::string() : uri.substr(qpos + 1);
 
+  SEXP parsed_headers = PROTECT(parse_headers_fast(headers_sexp, headers_to_split_sexp));
   bool has_ct = false;
   std::string content_type;
   SEXP cookie_el = R_NilValue;
-  SEXP prev_headers = ciro_env_get(request, "headers");
-  SEXP parsed_headers = PROTECT(fill_headers(
-    prev_headers, headers_sexp, headers_to_split_sexp,
-    &has_ct, &content_type, &cookie_el
-  ));
+  {
+    SEXP hnames = Rf_getAttrib(parsed_headers, R_NamesSymbol);
+    if (!Rf_isNull(hnames)) {
+      R_xlen_t hn = XLENGTH(hnames);
+      for (R_xlen_t i = 0; i < hn; ++i) {
+        const char *nm = CHAR(STRING_ELT(hnames, i));
+        if (strcmp(nm, "content-type") == 0) {
+          SEXP el = VECTOR_ELT(parsed_headers, i);
+          if (TYPEOF(el) == STRSXP && XLENGTH(el) > 0) {
+            SEXP c0 = STRING_ELT(el, 0);
+            if (c0 != NA_STRING) {
+              has_ct = true;
+              content_type = CHAR(c0);
+            }
+          }
+        } else if (strcmp(nm, "cookie") == 0) {
+          cookie_el = VECTOR_ELT(parsed_headers, i);
+        }
+      }
+    }
+  }
 
   SEXP empty = shared_empty_list();
   assign_string_if_changed(request, "path", path);
   assign_string_if_changed(request, "method", method);
-  if (prev_headers != parsed_headers) {
-    ciro_env_set(request, "headers", parsed_headers);
-  }
+  assign_if_changed(request, "headers", parsed_headers);
   UNPROTECT(1);
   if (has_ct) {
     assign_string_if_changed(request, "content_type", content_type);

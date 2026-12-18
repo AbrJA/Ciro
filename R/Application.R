@@ -165,6 +165,7 @@ Application = R6::R6Class(
       private$mizu_pool = NULL
       private$async_request_pool = list()
       private$async_response_pool = list()
+      private$stream_routes = list()
       private$mirai_ready = FALSE
 
       self$async_enabled = !identical(self$executor, "sync")
@@ -216,15 +217,23 @@ Application = R6::R6Class(
     #'   on the response object they receive - instead they can either
     #'   mutate the `response` passed to them (it is sent to the worker and
     #'   returned once done) or return a new [Response] object.
+    #'
+    #'   Hybrid applications: routes with `async = FALSE` are served through
+    #'   nanonext's regular HTTP/1.1 handler (keep-alive) even when the
+    #'   application has asynchronous routes or an async executor. Only
+    #'   asynchronous routes use the streaming handler (chunked responses,
+    #'   connection closed after the response), so lightweight endpoints keep
+    #'   full synchronous throughput. See [BackendNanonext] for matching
+    #'   details for `partial`/`regex` routes.
     #' @param stream Whether the route can send chunked streaming responses
     #'   (Server-Sent Events, NDJSON, etc.). The handler marks a streaming
     #'   response with `response$set_stream(producer)` (see
     #'   [Response]`$set_stream()` and [Stream]). Streaming routes always run
     #'   synchronously in the server process (they are never dispatched to
-    #'   background workers and cannot be combined with `async = TRUE`). When
-    #'   any route is registered with `stream = TRUE` the server uses the
-    #'   chunked streaming transport for all responses (connections are
-    #'   hijacked, so HTTP keep-alive is disabled for the whole application).
+    #'   background workers and cannot be combined with `async = TRUE`). They
+    #'   are served through nanonext's streaming handler while other
+    #'   synchronous routes keep the regular keep-alive handler (unless a
+    #'   streaming route pattern requires a catch-all streaming handler).
     #' @param ... Not used.
     add_route = function(path, method, FUN, match = c("exact", "partial", "regex"),
                          async = NULL, stream = FALSE, ...) {
@@ -236,6 +245,7 @@ Application = R6::R6Class(
       if (isTRUE(stream) && isTRUE(async)) {
         stop("streaming handlers cannot run asynchronously: use stream = TRUE with async = FALSE or omit async")
       }
+      match = match.arg(match)
 
       # Add router if no exists
       router = private$routes[[method]]
@@ -254,6 +264,9 @@ Application = R6::R6Class(
         self$stream_enabled = TRUE
         private$handler_async[[id]] = FALSE
         private$handlers[[id]] = compiler::cmpfun(FUN)
+        private$stream_routes[[length(private$stream_routes) + 1L]] = list(
+          path = path, method = method, match = match, kind = "stream"
+        )
       } else {
         is_async = if (is.null(async)) !identical(self$executor, "sync") else isTRUE(async)
         FUN = compiler::cmpfun(FUN)
@@ -264,6 +277,11 @@ Application = R6::R6Class(
         }
         private$handlers[[id]] = FUN
         private$handler_async[[id]] = is_async
+        if (is_async) {
+          private$stream_routes[[length(private$stream_routes) + 1L]] = list(
+            path = path, method = method, match = match, kind = "async"
+          )
+        }
         if (isTRUE(async)) {
           self$async_enabled = TRUE
         }
@@ -420,7 +438,7 @@ Application = R6::R6Class(
       # ultra-fast synchronous dispatch: default EncodeDecode middleware,
       # quiet logging, no expanded traceback, sync-only application - all
       # common work happens in a single C++ call
-      if (private$default_mw && !self$async_enabled) {
+      if (private$default_mw) {
         code = tryCatch(
           cpp_sync_dispatch(request, response, self, private),
           error = function(e) {
@@ -438,7 +456,7 @@ Application = R6::R6Class(
             }
           )
         }
-        if (!is.null(code) && code != 4L) {
+        if (!is.null(code) && code != 4L && code != 6L) {
           if (code == 1L) {
             tryCatch(
               private$mw_response_funs[[1L]](request, response),
@@ -803,6 +821,7 @@ Application = R6::R6Class(
     daemons_prepared = FALSE,
     async_request_pool = NULL,
     async_response_pool = NULL,
+    stream_routes = NULL,
     mirai_ready = FALSE,
     #------------------------------------------------------------------------
     supported_methods = c("GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"),

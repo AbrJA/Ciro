@@ -30,6 +30,89 @@ serve_worker = function(spec_file) {
   do.call(backend$start, args)
 }
 
+# Builds the nginx configuration for serve(). Synchronous (and hybrid sync
+# default) traffic uses an upstream keepalive pool; routes that need nanonext's
+# streaming handler (globally or listed in stream_locations) get dedicated
+# HTTP/1.0 + Connection: close locations without proxy buffering.
+build_nginx_config = function(config_dir, host, port, worker_ports,
+                              global_stream = FALSE, stream_locations = list()) {
+  if (isTRUE(global_stream)) {
+    upstream = paste(
+      c("upstream ciro_backend {", "  least_conn;",
+        sprintf("  server 127.0.0.1:%d max_fails=0;", worker_ports),
+        "}"),
+      collapse = "\n"
+    )
+    http_opts = c(
+      "  proxy_set_header Host $host;",
+      "  proxy_buffering off;",
+      "  proxy_request_buffering off;"
+    )
+    location_lines = c(
+      "    location / {",
+      "      proxy_pass http://ciro_backend;",
+      "      proxy_http_version 1.0;",
+      "      proxy_set_header Connection close;",
+      "    }"
+    )
+  } else {
+    upstream = paste(
+      c("upstream ciro_backend {", "  least_conn;",
+        sprintf("  server 127.0.0.1:%d max_fails=0;", worker_ports),
+        "  keepalive 256;", "}"),
+      collapse = "\n"
+    )
+    http_opts = c(
+      "  proxy_http_version 1.1;",
+      "  proxy_set_header Connection \"\";",
+      "  proxy_set_header Host $host;",
+      "  proxy_socket_keepalive on;"
+    )
+    location_lines = character(0)
+    for (spec in stream_locations) {
+      location_lines = c(
+        location_lines,
+        if (isTRUE(spec$prefix)) {
+          paste0("    location ", spec$path, " {")
+        } else {
+          paste0("    location = ", spec$path, " {")
+        },
+        "      proxy_pass http://ciro_backend;",
+        "      proxy_http_version 1.0;",
+        "      proxy_set_header Host $host;",
+        "      proxy_set_header Connection close;",
+        "      proxy_buffering off;",
+        "      proxy_request_buffering off;",
+        "    }"
+      )
+    }
+    location_lines = c(
+      location_lines,
+      "    location / {",
+      "      proxy_pass http://ciro_backend;",
+      "    }"
+    )
+  }
+  c(
+    "worker_processes auto;",
+    sprintf("error_log %s;", file.path(config_dir, "nginx-error.log")),
+    sprintf("pid %s;", file.path(config_dir, "nginx.pid")),
+    "events { worker_connections 8192; multi_accept on; }",
+    "http {",
+    "  access_log off;",
+    "  keepalive_timeout 65;",
+    "  keepalive_requests 100000;",
+    sprintf("  client_body_temp_path %s;", file.path(config_dir, "client_body")),
+    http_opts,
+    paste0("  ", gsub("\n", "\n  ", upstream)),
+    "  server {",
+    sprintf("    listen %s:%d;", host, port),
+    location_lines,
+    "  }",
+    "}"
+  )
+}
+
 #' @title Serve an Application from multiple worker processes
 #'
 #' @description
@@ -46,11 +129,15 @@ serve_worker = function(spec_file) {
 #' registered with `Application$share()` (mori shared memory) stay attached
 #' to the `serve()` process: keep it alive while the workers run.
 #'
-#' The generated nginx configuration is adapted to the application: when it
-#' uses asynchronous handlers or streaming routes (chunked streaming
-#' responses, which hijack the connection and cannot keep it alive) nginx
-#' opens a new upstream connection per request; pure synchronous
-#' applications keep HTTP/1.1 connections alive and nginx pools them.
+#' The generated nginx configuration is adapted to the application: pure
+#' synchronous applications keep HTTP/1.1 connections alive and nginx pools
+#' them; routes that need nanonext's streaming handler (asynchronous handlers
+#' and streaming routes, chunked responses that hijack the connection) get
+#' dedicated locations using HTTP/1.0 with `Connection: close` and without
+#' proxy buffering, while the rest of a hybrid application keeps the
+#' keepalive upstream pool. Only a catch-all streaming route (for example a
+#' template whose static prefix is `/`) switches nginx to streaming mode for
+#' the whole application.
 #'
 #' @param app [Application] object.
 #' @param port Public port. With nginx, the proxy listens here and workers
@@ -173,65 +260,34 @@ serve = function(app, port = 8080L, workers = 2L, n_workers = 1L,
     stop("Workers failed to start. Check the logs in ", config_dir, call. = FALSE)
   }
 
-  # asynchronous applications and applications with streaming routes use
-  # chunked streaming responses (nanonext hijacks the connection: no HTTP
-  # keep-alive is possible), so nginx must open a new upstream connection
-  # per request. Pure synchronous applications keep the connection alive,
-  # which nginx can pool.
-  streaming_app = isTRUE(app$async_enabled) || isTRUE(app$stream_enabled)
-  if (streaming_app) {
-    upstream = paste(
-      c("upstream ciro_backend {", "  least_conn;",
-        sprintf("  server 127.0.0.1:%d max_fails=0;", worker_ports),
-        "}"),
-      collapse = "\n"
-    )
-    http_opts = c(
-      "  proxy_set_header Host $host;",
-      "  proxy_buffering off;",
-      "  proxy_request_buffering off;"
-    )
-    location_opts = c(
-      "      proxy_http_version 1.0;",
-      "      proxy_set_header Connection close;"
-    )
+  # Hybrid transport: routes that need nanonext's streaming handler
+  # (asynchronous handlers / streaming routes) get dedicated nginx locations
+  # using HTTP/1.0 + Connection: close; synchronous traffic keeps the
+  # HTTP/1.1 keepalive upstream pool. Applications with a catch-all streaming
+  # route (or legacy serialized apps) keep the whole-streaming configuration.
+  route_specs = .route_transport_specs(
+    app$.__enclos_env__$private$stream_routes,
+    ignore_method = TRUE
+  )
+  if (is.null(route_specs)) {
+    global_stream = isTRUE(app$async_enabled) || isTRUE(app$stream_enabled)
+    stream_locations = list()
   } else {
-    upstream = paste(
-      c("upstream ciro_backend {", "  least_conn;",
-        sprintf("  server 127.0.0.1:%d max_fails=0;", worker_ports),
-        "  keepalive 256;", "}"),
-      collapse = "\n"
-    )
-    http_opts = c(
-      "  proxy_http_version 1.1;",
-      "  proxy_set_header Connection \"\";",
-      "  proxy_set_header Host $host;",
-      "  proxy_socket_keepalive on;"
-    )
-    location_opts = character(0)
+    global_stream = isTRUE(route_specs$global)
+    stream_locations = route_specs$specs
   }
   nginx_conf = file.path(config_dir, "nginx.conf")
-  writeLines(c(
-    "worker_processes auto;",
-    sprintf("error_log %s;", file.path(config_dir, "nginx-error.log")),
-    sprintf("pid %s;", file.path(config_dir, "nginx.pid")),
-    "events { worker_connections 8192; multi_accept on; }",
-    "http {",
-    "  access_log off;",
-    "  keepalive_timeout 65;",
-    "  keepalive_requests 100000;",
-    sprintf("  client_body_temp_path %s;", file.path(config_dir, "client_body")),
-    http_opts,
-    paste0("  ", gsub("\n", "\n  ", upstream)),
-    "  server {",
-    sprintf("    listen %s:%d;", host, port),
-    "    location / {",
-    "      proxy_pass http://ciro_backend;",
-    location_opts,
-    "    }",
-    "  }",
-    "}"
-  ), nginx_conf)
+  writeLines(
+    build_nginx_config(
+      config_dir = config_dir,
+      host = host,
+      port = port,
+      worker_ports = worker_ports,
+      global_stream = global_stream,
+      stream_locations = stream_locations
+    ),
+    nginx_conf
+  )
 
   nginx_pid = NULL
   if (isTRUE(nginx)) {

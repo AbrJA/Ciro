@@ -111,6 +111,24 @@
   so the image now sets `-O2` Makevars for all packages; added a plain-text
   `/ping` route and refreshed measurements (4 workers + nginx: ~20.1K req/s
   plain text, ~14.2K req/s JSON; mizu `/predict` 5 ms ~650 req/s).
+* Hybrid transport: routes that need nanonext's streaming handler
+  (asynchronous handlers and `stream = TRUE` routes) are registered as
+  per-route streaming handlers, while synchronous routes keep the regular
+  HTTP/1.1 keep-alive handler and the C++ synchronous fast path - even when
+  the application uses an async executor or mixes sync/async routes.
+  Synchronous routes in async applications no longer lose keep-alive or the
+  fast path; `serve()` generates matching per-location nginx configuration
+  (HTTP/1.0 + `Connection: close` and no buffering only for streaming
+  routes, upstream keepalive pool for everything else). In the production
+  container with the mizu executor, sync routes through nginx improved from
+  ~7.2K to ~21.2K req/s (plain text) and from ~5.6K to ~13.8K req/s (JSON).
+  Regex-template streaming routes are covered by their static path prefix;
+  catch-all patterns fall back to whole-application streaming.
+* Internal simplification: the complex in-place pooled request header reuse
+  was removed in favour of the direct header parser (fewer copy-on-write
+  subtleties for ~3% throughput), and C++ temporary objects in the fast
+  dispatch are scoped before R evaluations so R error longjmps cannot leak
+  them.
 * Performance: runtime asserts and expanded tracebacks are opt-in
   (`options(Ciro.runtime.asserts = TRUE)` /
   `options(Ciro.runtime.traceback = TRUE)`); the request object is pooled in

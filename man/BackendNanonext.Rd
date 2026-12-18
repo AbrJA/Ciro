@@ -16,10 +16,17 @@ daemons or a \code{mizu} pool) and the event loop keeps serving other
 requests while the worker computes - the main thread never blocks on
 a handler.
 
-Applications with routes registered with \code{stream = TRUE} (chunked
-responses such as Server-Sent Events or NDJSON, see \link{Stream} and
-\link{Response}\verb{$set_stream()}) are served through nanonext's streaming
-handler as well.
+Routes that need nanonext's streaming handler - asynchronous handlers and
+routes registered with \code{stream = TRUE} (Server-Sent Events, NDJSON, see
+\link{Stream} and \link{Response}\verb{$set_stream()}) - are registered as per-route
+streaming handlers, while synchronous routes keep the regular HTTP/1.1
+keep-alive handler (hybrid transport). Exact and \code{partial} routes have
+exact/prefix handlers; \code{regex} templates are covered by the static path
+prefix before the first template segment (a template whose first segment
+is a parameter, or a \code{partial} route at \code{/}, switches the whole server to
+the streaming handler). When a \code{regex}/prefix streaming route shares a
+prefix with synchronous routes, those synchronous routes are still
+routed correctly but use the streaming transport for that prefix.
 }
 \section{Super class}{
 \code{\link[Ciro:Backend]{Backend}} -> \code{BackendNanonext}

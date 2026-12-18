@@ -361,3 +361,37 @@ sin perder los caminos lentos/correctos de la API.
 - Regla de produccion confirmada: rutas ligeras sync (incluyendo JSON rapido
   con options cacheadas); rutas pesadas async; los workers IPC en R no
   compiten con un event loop in-process en rutas vacias (sin hilos en R).
+
+
+## Transporte hibrido sync/async/streaming
+
+- `Application$add_route` registra metadata de transporte por ruta
+  (`private$stream_routes`): solo las rutas async (`async=TRUE` o executor
+  async por defecto) y las `stream=TRUE` necesitan el handler de streaming.
+- `.route_transport_specs()` deriva specs de matching: exact -> handler
+  exacto, partial -> prefijo (sin slash final para NNG, con slash para
+  nginx), regex -> prefijo estatico antes del primer parametro; un template
+  con variable en el primer segmento o partial en `/` fuerza streaming
+  global.
+- `BackendNanonext` registra `handler_stream` por ruta para las rutas que lo
+  necesitan y un `handler()` regular catch-all para las demas (probado que
+  NNG elige el handler mas especifico independientemente del orden). El
+  handler regular usa `cpp_http_sync`; `dispatch_core` detecta si el handler
+  matcheado es async (`handler_async` env) y devuelve codigo 6 para que
+  `Application$process_request` caiga al pipeline R; las rutas sync dentro de
+  apps async siguen usando el fast path C++ (medido ~18.2K req/s en app
+  hibrida mizu).
+- `serve()` genera nginx hibrido: `location = /ruta` / `location /prefijo/`
+  con HTTP/1.0 + Connection close + sin buffering solo para rutas streaming,
+  y `location /` con upstream keepalive 256 para el resto
+  (`build_nginx_config()` extraido y testeado).
+- Resultado en contenedor (mizu, 4 workers, nginx): `/ping` 21.2K req/s y
+  `/health` JSON 13.8K (antes 7.15K/5.59K con streaming global); `/predict`
+  5ms 642 req/s. Host bench final: sync 19.0K / JSON 10.6K; mirai 1.54K /
+  mizu 1.39K; /work 380/393.
+- Limpieza: se elimino el reuso in-place de headers del Request (se usa
+  `parse_headers_fast` directo; menos riesgo COW por ~3% de throughput) y se
+  acotaron objetos C++ antes de `Rf_eval` para evitar leaks con errores R.
+- Tests: 1177 unitarios + integracion real `test-hybrid-http.R` (serve
+  background con mizu: rutas sync keep-alive, async POST, regex, stream,
+  shared, 404, errores) y specs/nginx config; 1276 con NOT_CRAN.

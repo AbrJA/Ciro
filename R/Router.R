@@ -170,15 +170,7 @@ Router = R6::R6Class(
       checkmate::assert_string(path, min.chars = 1, pattern = "/")
     },
     prepare_path = function(path, match) {
-      # Remove '/' from the end if path is not prefix and not empty
-      if (match %in% c("exact", "regex") && nchar(path) > 1 && endsWith(path, "/")) {
-        path = substr(path, 1, nchar(path) - 1)
-      }
-      # Add '/' to the end if path is prefix
-      if (match == "partial" && !endsWith(path, "/")) {
-        path = paste0(path, "/")
-      }
-      return(path)
+      return(.prepare_route_path(path, match))
     },
     parse_template = function(path, start = "{", end = "}") {
       # Split path

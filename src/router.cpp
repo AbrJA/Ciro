@@ -230,8 +230,11 @@ bool cpp_router_is_valid(SEXP ptr) {
 }
 
 int route_request_handler(SEXP route_ptrs, SEXP request, SEXP handlers,
-                          SEXP *fun_out) {
+                          SEXP *fun_out, std::string *id_out) {
   *fun_out = R_NilValue;
+  if (id_out != NULL) {
+    id_out->clear();
+  }
   SEXP method_sexp = ciro_env_get(request, "method");
   if (TYPEOF(method_sexp) != STRSXP || XLENGTH(method_sexp) < 1) {
     return 3;
@@ -271,6 +274,9 @@ int route_request_handler(SEXP route_ptrs, SEXP request, SEXP handlers,
     return 2;
   }
   *fun_out = fun;
+  if (id_out != NULL) {
+    *id_out = id;
+  }
   return 0;
 }
 

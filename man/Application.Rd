@@ -253,16 +253,24 @@ application executor is \code{"sync"}); \code{FALSE} forces synchronous
 execution on the server thread. Asynchronous handlers must not rely
 on the response object they receive - instead they can either
 mutate the \code{response} passed to them (it is sent to the worker and
-returned once done) or return a new \link{Response} object.}
+returned once done) or return a new \link{Response} object.
+
+Hybrid applications: routes with \code{async = FALSE} are served through
+nanonext's regular HTTP/1.1 handler (keep-alive) even when the
+application has asynchronous routes or an async executor. Only
+asynchronous routes use the streaming handler (chunked responses,
+connection closed after the response), so lightweight endpoints keep
+full synchronous throughput. See \link{BackendNanonext} for matching
+details for \code{partial}/\code{regex} routes.}
       \item{\code{stream}}{Whether the route can send chunked streaming responses
 (Server-Sent Events, NDJSON, etc.). The handler marks a streaming
 response with \code{response$set_stream(producer)} (see
 \link{Response}\verb{$set_stream()} and \link{Stream}). Streaming routes always run
 synchronously in the server process (they are never dispatched to
-background workers and cannot be combined with \code{async = TRUE}). When
-any route is registered with \code{stream = TRUE} the server uses the
-chunked streaming transport for all responses (connections are
-hijacked, so HTTP keep-alive is disabled for the whole application).}
+background workers and cannot be combined with \code{async = TRUE}). They
+are served through nanonext's streaming handler while other
+synchronous routes keep the regular keep-alive handler (unless a
+streaming route pattern requires a catch-all streaming handler).}
       \item{\code{...}}{Not used.}
     }
     \if{html}{\out{</div>}}

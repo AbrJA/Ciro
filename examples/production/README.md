@@ -59,14 +59,14 @@ successful, container with `--network host`):
 
 | Scenario | Requests/second |
 |---|---|
-| sync app, 4 workers + nginx (`/ping`, plain text) | ~20,100 (0 nginx errors) |
-| sync app, one worker direct (`/ping`, plain text) | ~8,190 |
-| sync app, 4 workers + nginx (`/health`, JSON) | ~14,200 |
-| sync app, one worker direct (`/health`, JSON) | ~5,150 |
-| async (mizu) app, 4 workers + nginx (`/health`, sync route, JSON) | ~5,590 |
-| async (mizu) app, 4 workers + nginx (`/ping`, sync route, plain text) | ~7,150 |
-| async (mizu) app, 4 workers + nginx (`/predict`, 5 ms handler) | ~650 |
-| async (mizu) app, one worker direct (`/predict`, 5 ms) | ~184 |
+| sync app, 4 workers + nginx (`/ping`, plain text) | ~20,300 (0 nginx errors) |
+| sync app, one worker direct (`/ping`, plain text) | ~8,120 |
+| sync app, 4 workers + nginx (`/health`, JSON) | ~14,400 |
+| sync app, one worker direct (`/health`, JSON) | ~5,170 |
+| async (mizu) app, 4 workers + nginx (`/ping`, sync route, plain text) | ~21,200 |
+| async (mizu) app, 4 workers + nginx (`/health`, sync route, JSON) | ~13,750 |
+| async (mizu) app, 4 workers + nginx (`/predict`, 5 ms async handler) | ~642 |
+| async (mizu) app, one worker direct (`/predict`, 5 ms) | ~185 |
 | image size | ~225 MB |
 | memory (4 workers + nginx, jemalloc) | ~1.0 GiB sync / ~1.5 GiB mizu |
 
@@ -77,40 +77,50 @@ Observations:
    now writes a `Makevars` with `-O2` *before* `installr`, so nanonext, Rcpp,
    yyjsonr and Ciro's C++ fast path are optimized. Even so, musl is ~2x
    slower than the host glibc R build for equivalent routes (plain text
-   `/ping`: ~8.2K req/s per worker here vs ~19-20K on the host; JSON
-   `/health`: ~5.1K vs ~10.6K on the host).
-2. **Apples-to-apples comparison**: the plain-text route reaches ~20.1K
+   `/ping`: ~8.1K req/s per worker here vs ~19K on the host; JSON `/health`:
+   ~5.2K vs ~10.6K on the host).
+2. **Apples-to-apples comparison**: the plain-text route reaches ~20.3K
    req/s through nginx with 4 workers (exceeding the host single-process
-   figure), while the JSON route reaches ~14.2K req/s. An earlier 8.1K
+   figure), while the JSON route reaches ~14.4K req/s. An earlier 8.1K
    reading was the JSON route before caching `yyjsonr` option objects (which
-   were rebuilt per response at ~50 us each); JSON encoding is now ~61 us in
+   were rebuilt per response at ~50 us each); JSON encoding is now ~53 us in
    the in-process pipeline.
-3. **Keep-alive only works for synchronous applications.** Async handlers use
-   nanonext streaming responses, which hijack the connection: chunked
-   encoding, no HTTP keep-alive. nginx therefore opens a new upstream
-   connection per request in async mode; `serve()` generates the matching
-   configuration automatically (HTTP/1.0 + `Connection: close` upstream, no
-   keepalive pool). Ciro also sends `Connection: close` in streaming
-   responses so HTTP/1.1 clients do not reuse the closed sockets. Native
-   deferred responses in nanonext would remove this limitation.
-4. **nginx is not the bottleneck for the sync mode**: tuning
-   `worker_processes`, `multi_accept`, client keepalive and upstream
-   `keepalive`/`proxy_socket_keepalive` changed throughput by only ~3%
-   (20.5K -> 21.0K in isolation). The generated config now uses the tuned
-   settings; sync mode serves ~20.1K req/s through nginx vs ~8.2K per
+3. **Hybrid transport keeps keep-alive on sync routes even with an async
+   executor**: the mizu app has `/ping` and `/health` with `async = FALSE` and
+   `/predict` async. In the container these sync routes reach ~21.2K (plain)
+   and ~13.75K (JSON) through nginx - the same as the pure sync app - while
+   `/predict` still runs in mizu workers (~642 req/s for a 5 ms handler).
+   `serve()` generates per-route nginx locations: `location = /predict` uses
+   HTTP/1.0 + `Connection: close` without buffering, the default location
+   keeps the upstream keepalive pool (`keepalive 256`).
+4. **Keep-alive only works for the regular (synchronous) transport.** Async
+   and streaming routes use nanonext streaming responses, which hijack the
+   connection: chunked encoding, no HTTP keep-alive. For those routes nginx
+   opens a new upstream connection per request; Ciro also sends
+   `Connection: close` in streaming responses so HTTP/1.1 clients do not
+   reuse the closed sockets. Only a catch-all streaming route pattern forces
+   streaming mode for the whole application.
+5. **nginx is not the bottleneck**: tuning `worker_processes`, `multi_accept`,
+   client keepalive and upstream `keepalive`/`proxy_socket_keepalive` changed
+   throughput by only ~3% in isolation. The generated config uses the tuned
+   settings; sync mode serves ~20.3K req/s through nginx vs ~8.1K per
    standalone worker.
-5. **`/predict` (5 ms)**: ~650 req/s through nginx with 4 processes x 1 mizu
+6. **`/predict` (5 ms)**: ~642 req/s through nginx with 4 processes x 1 mizu
    worker each (theoretical ceiling 4 / 5 ms = 800 req/s). Each worker
-   process reaches ~184 req/s alone; raise `INPROC_WORKERS` to add compute
+   process reaches ~185 req/s alone; raise `INPROC_WORKERS` to add compute
    workers per process.
-6. Servers running with `serve(background = FALSE)` are supervised and
+7. Servers running with `serve(background = FALSE)` are supervised and
    restart crashed workers; `Ctrl+C` (SIGINT) stops nginx and all workers.
 
 ## How the proxy configuration is generated
 
 `runner.R` calls `serve(app, port = PORT, workers = WORKERS, nginx = FALSE,
 config_dir = CONFIG_DIR)`: the workers are started on `127.0.0.1:(PORT+1..N)`
-and `serve()` writes `CONFIG_DIR/nginx.conf` adapted to the application:
+and `serve()` writes `CONFIG_DIR/nginx.conf` adapted to the application. With
+the default `mirai`/`mizu` executor this is a hybrid application (`/ping` and
+`/health` use `async = FALSE`, `/predict` is async), so nginx gets a
+streaming location for `/predict` and a keepalive default location for the
+sync routes:
 
 ```nginx
 # synchronous application: pooled keep-alive upstream connections
@@ -138,7 +148,37 @@ http {
 ```
 
 ```nginx
-# asynchronous application: new upstream connection per request
+# hybrid application: streaming only for async/stream routes
+http {
+  keepalive_timeout 65;
+  keepalive_requests 100000;
+  proxy_http_version 1.1;
+  proxy_set_header Connection "";
+  proxy_set_header Host $host;
+  proxy_socket_keepalive on;
+  upstream ciro_backend {
+    least_conn;
+    server 127.0.0.1:8081 max_fails=0;
+    ...
+    keepalive 256;
+  }
+  server {
+    listen 0.0.0.0:8080;
+    location = /predict {
+      proxy_pass http://ciro_backend;
+      proxy_http_version 1.0;
+      proxy_set_header Host $host;
+      proxy_set_header Connection close;
+      proxy_buffering off;
+      proxy_request_buffering off;
+    }
+    location / { proxy_pass http://ciro_backend; }
+  }
+}
+```
+
+```nginx
+# catch-all streaming route (fallback): new upstream connection per request
 worker_processes auto;
 events { worker_connections 8192; multi_accept on; }
 http {
@@ -170,7 +210,7 @@ $CONFIG_DIR/nginx.conf -g 'daemon off;'`.
 ## Notes
 
 - On a normal host installation (glibc R), a single synchronous worker
-  process reaches ~19.2K req/s for a plain text route (~10.6K for a JSON
+  process reaches ~19K req/s for a plain text route (~10.6K for a JSON
   route); keep `WORKERS` equal to the available CPU cores.
 - Keep light routes synchronous (`async = FALSE`, the default) and reserve
   `async = TRUE` for handlers taking more than a few milliseconds; R worker

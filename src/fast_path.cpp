@@ -10,7 +10,7 @@ void reset_response_impl(SEXP response, SEXP content_type,
 void cpp_set_request(SEXP request, SEXP req_sexp, SEXP headers_to_split_sexp);
 SEXP cpp_wire_response(SEXP response);
 int route_request_handler(SEXP route_ptrs, SEXP request, SEXP handlers,
-                          SEXP *fun_out);
+                          SEXP *fun_out, std::string *id_out);
 SEXP ciro_new_env_public();
 
 // [[Rcpp::export(rng = false)]]
@@ -70,11 +70,11 @@ static SEXP sym_option(const char *name) {
 
 // Fast path is only valid for synchronous apps using the default middleware,
 // with log levels below debug and without expanded tracebacks.
+// Fast path is only valid for apps using the default middleware, with log
+// levels below debug and without expanded tracebacks. Async/streaming routes
+// are detected per handler in dispatch_core (returns 6 so callers fall back).
 static bool fast_conditions_ok(SEXP self, SEXP priv) {
   if (!ciro_is_true(ciro_env_get(priv, "default_mw"))) {
-    return false;
-  }
-  if (ciro_is_true(ciro_env_get(self, "async_enabled"))) {
     return false;
   }
   SEXP logger = ciro_env_get(self, "logger");
@@ -100,18 +100,44 @@ static bool fast_conditions_ok(SEXP self, SEXP priv) {
   return true;
 }
 
+static bool env_string_equals(SEXP env, const char *name, const char *value) {
+  SEXP s = ciro_env_get(env, name);
+  return TYPEOF(s) == STRSXP && XLENGTH(s) > 0 &&
+    STRING_ELT(s, 0) != NA_STRING && strcmp(CHAR(STRING_ELT(s, 0)), value) == 0;
+}
+
 // Shared core for the synchronous fast paths (conditions already checked).
 // Runs routing, response reset, the default request middleware and the
 // handler. Errors in R code propagate to the caller's tryCatch wrapper.
 // Returns 0 (response needs no middleware), 1 (response middleware needed),
-// 2 (not found), 3 (method not allowed) or 4 (fall back to R pipeline).
+// 2 (not found), 3 (method not allowed), 4 (fall back to R pipeline) or
+// 6 (matched route is asynchronous/streaming: use the streaming transport).
 static int dispatch_core(SEXP request, SEXP response, SEXP self, SEXP priv) {
   SEXP route_ptrs = ciro_env_get(priv, "route_ptrs");
   SEXP handlers_env = ciro_env_get(priv, "handlers");
   SEXP handler_fun = R_NilValue;
-  int rstatus = route_request_handler(route_ptrs, request, handlers_env, &handler_fun);
+  int rstatus;
+  bool is_async_handler = false;
+  {
+    // keep C++ objects scoped before any Rf_eval (R errors longjmp)
+    std::string matched_id;
+    rstatus = route_request_handler(route_ptrs, request, handlers_env,
+                                    &handler_fun, &matched_id);
+    if (rstatus == 0) {
+      SEXP async_env = ciro_env_get(priv, "handler_async");
+      SEXP af = ciro_env_get(async_env, matched_id.c_str());
+      if (Rf_isNull(af)) {
+        is_async_handler = !env_string_equals(self, "executor", "sync");
+      } else {
+        is_async_handler = ciro_is_true(af);
+      }
+    }
+  }
   if (rstatus == 4) {
     return 4;
+  }
+  if (is_async_handler) {
+    return 6;
   }
   SEXP mw_fun = R_NilValue;
   if (cpp_request_needs_middleware(request)) {
@@ -124,16 +150,19 @@ static int dispatch_core(SEXP request, SEXP response, SEXP self, SEXP priv) {
       return 4;
     }
   }
-  SEXP server_header_opt = Rf_GetOption1(sym_option("server_header"));
-  std::string server_header;
-  if (TYPEOF(server_header_opt) == STRSXP && XLENGTH(server_header_opt) > 0) {
-    SEXP s0 = STRING_ELT(server_header_opt, 0);
-    if (s0 != NA_STRING) {
-      server_header = CHAR(s0);
+  {
+    // scope RAII objects so R errors (longjmp) cannot leak them
+    SEXP server_header_opt = Rf_GetOption1(sym_option("server_header"));
+    std::string server_header;
+    if (TYPEOF(server_header_opt) == STRSXP && XLENGTH(server_header_opt) > 0) {
+      SEXP s0 = STRING_ELT(server_header_opt, 0);
+      if (s0 != NA_STRING) {
+        server_header = CHAR(s0);
+      }
     }
+    SEXP content_type = ciro_env_get(self, "content_type");
+    reset_response_impl(response, content_type, server_header);
   }
-  SEXP content_type = ciro_env_get(self, "content_type");
-  reset_response_impl(response, content_type, server_header);
 
   if (!Rf_isNull(mw_fun)) {
     SEXP mw_call = PROTECT(Rf_lang3(mw_fun, request, response));
@@ -173,7 +202,8 @@ SEXP cpp_sync_dispatch(SEXP request, SEXP response, SEXP self, SEXP priv) {
 // directly. Returns integer codes on non-wire outcomes:
 //   1 = response middleware still needed (R fallback)
 //   2 = not found, 3 = method not allowed, 4 = rebuild routers,
-//   5 = wire conversion needs the R fallback (cookies/files/stream/etc.)
+//   5 = wire conversion needs the R fallback (cookies/files/stream/etc.),
+//   6 = matched route is asynchronous/streaming
 //   NULL = fast conditions not met (caller runs the regular R pipeline)
 // [[Rcpp::export(rng = false)]]
 SEXP cpp_http_sync(SEXP req, SEXP request, SEXP response, SEXP self,
@@ -183,7 +213,7 @@ SEXP cpp_http_sync(SEXP req, SEXP request, SEXP response, SEXP self,
   }
   cpp_set_request(request, req, headers_to_split);
   int st = dispatch_core(request, response, self, priv);
-  if (st == 2 || st == 3 || st == 4) {
+  if (st == 2 || st == 3 || st == 4 || st == 6) {
     return ciro_int_code(st);
   }
   if (st == 1) {

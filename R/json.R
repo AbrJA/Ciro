@@ -1,19 +1,3 @@
-#' @title Simple JSON encoder
-#'
-#' @description
-#' Encode R objects as JSON using \code{yyjsonr}, a high-performance JSON
-#' serialization library written in C.
-#'
-#' @param x the object to be encoded
-#' @param unbox `TRUE` by default. Whether to unbox (simplify) arrays consists
-#' of a single element
-#' @return JSON string
-#' @export
-#'
-#' @examples
-#' to_json(NULL)
-#' to_json(list(name = "value"))
-#'
 # yyjsonr option objects are immutable lists; building them costs ~50 us while
 # encoding itself takes a few microseconds, so keep one cached per setting.
 .json_opts_cache = new.env(parent = emptyenv())
@@ -49,6 +33,22 @@
   opts
 }
 
+#' @title Simple JSON encoder
+#'
+#' @description
+#' Encode R objects as JSON using \code{yyjsonr}, a high-performance JSON
+#' serialization library written in C.
+#'
+#' @param x the object to be encoded
+#' @param unbox `TRUE` by default. Whether to unbox (simplify) arrays consists
+#' of a single element
+#' @return JSON string
+#' @export
+#'
+#' @examples
+#' to_json(NULL)
+#' to_json(list(name = "value"))
+#'
 to_json = function(x, unbox = TRUE)  {
   yyjsonr::write_json_str(x, .json_write_opts(unbox))
 }

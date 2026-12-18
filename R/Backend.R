@@ -40,10 +40,17 @@ Backend = R6::R6Class(
 #' requests while the worker computes - the main thread never blocks on
 #' a handler.
 #'
-#' Applications with routes registered with `stream = TRUE` (chunked
-#' responses such as Server-Sent Events or NDJSON, see [Stream] and
-#' [Response]`$set_stream()`) are served through nanonext's streaming
-#' handler as well.
+#' Routes that need nanonext's streaming handler - asynchronous handlers and
+#' routes registered with `stream = TRUE` (Server-Sent Events, NDJSON, see
+#' [Stream] and [Response]`$set_stream()`) - are registered as per-route
+#' streaming handlers, while synchronous routes keep the regular HTTP/1.1
+#' keep-alive handler (hybrid transport). Exact and `partial` routes have
+#' exact/prefix handlers; `regex` templates are covered by the static path
+#' prefix before the first template segment (a template whose first segment
+#' is a parameter, or a `partial` route at `/`, switches the whole server to
+#' the streaming handler). When a `regex`/prefix streaming route shares a
+#' prefix with synchronous routes, those synchronous routes are still
+#' routed correctly but use the streaming transport for that prefix.
 #' @export
 #'
 BackendNanonext = R6::R6Class(
@@ -95,7 +102,6 @@ BackendNanonext = R6::R6Class(
 
       url = sprintf("http://%s:%d", host, http_port)
 
-      use_stream_handler = isTRUE(app$async_enabled) || isTRUE(app$stream_enabled)
       set_request_fn = self$set_request
       convert_response_fn = self$convert_response
       process_request_fn = app$process_request
@@ -116,16 +122,46 @@ BackendNanonext = R6::R6Class(
           body = "500 Internal Server Error (streaming route not declared: use stream = TRUE)"
         )
       }
+      async_misrouted = function(request) {
+        app$logger$error("",
+          context = list(
+            request_id = request$id,
+            message = "asynchronous or streaming route reached the synchronous HTTP transport"
+          )
+        )
+        list(
+          status = 500L,
+          headers = c("Content-Type" = "text/plain; charset=utf-8"),
+          body = "500 Internal Server Error (async route on synchronous transport)"
+        )
+      }
 
-      if (use_stream_handler) {
+      # Hybrid transport: routes that need nanonext's streaming handler
+      # (async handlers and streaming routes) are registered as per-route
+      # handler_stream()s; everything else uses the regular keep-alive
+      # handler. Applications without such routes (and legacy serialized apps
+      # without route metadata) keep the regular/global-stream layouts.
+      transport_specs = .route_transport_specs(app_priv$stream_routes)
+      if (is.null(transport_specs)) {
+        use_global_stream = isTRUE(app$async_enabled) || isTRUE(app$stream_enabled)
+        stream_specs = list()
+      } else {
+        use_global_stream = isTRUE(transport_specs$global)
+        stream_specs = transport_specs$specs
+      }
+      use_specific_streams = !use_global_stream && length(stream_specs) > 0L
+      need_stream = use_global_stream || use_specific_streams
+      need_regular = !use_global_stream
+
+      if (need_stream) {
       # streaming handler: the callback returns immediately; async handlers
-      # register a promise that sends the response later from the event loop
-      # (true concurrency - the synchronous handler contract of nanonext
-      # would force the callback to block until the worker finishes), and
-      # streaming handlers push chunks from a producer function. Note:
+      # register completion callbacks that send the response later from the
+      # event loop (true concurrency - the synchronous handler contract of
+      # nanonext would force the callback to block until the worker finishes),
+      # and streaming handlers push chunks from a producer function. Note:
       # nanonext hijacks streaming connections, so these responses use
       # chunked encoding and no HTTP keep-alive.
-      handler_fn = function(conn, req) {
+      stream_handler_fn = function(conn, req) {
         request = set_request_fn(req)
         if (length(shared_env) > 0L) {
           request$context$shared = as.list(shared_env)
@@ -164,14 +200,16 @@ BackendNanonext = R6::R6Class(
         invisible()
       }
       on_close_fn = function(conn) private$close_stream(conn$id)
-      } else {
-      # synchronous application without streaming routes: use the regular
-      # handler. Responses keep the HTTP/1.1 connection alive (no hijack),
-      # which is faster for light endpoints.
+      }
+
+      if (need_regular) {
+      # synchronous routes use the regular handler. Responses keep the
+      # HTTP/1.1 connection alive (no hijack), which is faster for light
+      # endpoints.
       request_pool = NULL
       headers_to_split = private$headers_to_split
       apply_error_fn = app_priv$apply_error
-      handler_fn = function(req) {
+      sync_handler_fn = function(req) {
         if (is.null(request_pool)) {
           request_pool <<- Request$new()
         }
@@ -180,6 +218,9 @@ BackendNanonext = R6::R6Class(
           cpp_set_request(request, req, headers_to_split)
           request$context$shared = as.list(shared_env)
           response = process_request_fn(request)
+          if (inherits(response, "CiroTask")) {
+            return(async_misrouted(request))
+          }
           wire = cpp_wire_response(response)
           if (is.null(wire)) {
             if (!is.null(response$stream)) {
@@ -203,6 +244,9 @@ BackendNanonext = R6::R6Class(
         if (is.null(res) || (is.integer(res) && res == 4L)) {
           cpp_set_request(request, req, headers_to_split)
           result = process_request_fn(request)
+          if (inherits(result, "CiroTask")) {
+            return(async_misrouted(request))
+          }
           wire = cpp_wire_response(result)
           if (is.null(wire)) {
             if (!is.null(result$stream)) {
@@ -211,6 +255,9 @@ BackendNanonext = R6::R6Class(
             wire = convert_response_fn(result)
           }
           return(wire)
+        }
+        if (res == 6L) {
+          return(async_misrouted(request))
         }
         if (res == 2L) {
           apply_error_fn(app$HTTPError$not_found(), request, response)
@@ -237,15 +284,33 @@ BackendNanonext = R6::R6Class(
         tls = nanonext::tls_config(server = tls)
       }
 
-      if (use_stream_handler) {
-        srv_handler = nanonext::handler_stream("/", handler_fn, on_close = on_close_fn,
-                                               method = "*", prefix = TRUE)
+      if (use_global_stream) {
+        srv_handlers = list(
+          nanonext::handler_stream("/", stream_handler_fn, on_close = on_close_fn,
+                                   method = "*", prefix = TRUE)
+        )
       } else {
-        srv_handler = nanonext::handler("/", handler_fn, method = "*", prefix = TRUE)
+        srv_handlers = list(
+          nanonext::handler("/", sync_handler_fn, method = "*", prefix = TRUE)
+        )
+        if (use_specific_streams) {
+          for (spec in stream_specs) {
+            # nanonext's prefix matching is segment based and expects no
+            # trailing slash ("/api" matches "/api" and "/api/x")
+            nng_path = spec$path
+            if (isTRUE(spec$prefix) && nchar(nng_path) > 1L) {
+              nng_path = sub("/+$", "", nng_path)
+            }
+            srv_handlers[[length(srv_handlers) + 1L]] = nanonext::handler_stream(
+              nng_path, stream_handler_fn, on_close = on_close_fn,
+              method = spec$method, prefix = isTRUE(spec$prefix)
+            )
+          }
+        }
       }
       server = nanonext::http_server(
         url = url,
-        handlers = srv_handler,
+        handlers = srv_handlers,
         tls = tls
       )
 

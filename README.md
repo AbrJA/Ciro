@@ -84,6 +84,32 @@ Shared objects registered with `app$share()` are available through
 `request$context$shared` in synchronous handlers, asynchronous workers and
 `serve()` worker processes.
 
+**Hybrid transport**: in an application with an async executor (or any
+`async = TRUE` / `stream = TRUE` route), routes marked `async = FALSE` are
+still served through the regular HTTP/1.1 keep-alive handler and the C++
+synchronous fast path - only asynchronous and streaming routes use
+nanonext's chunked streaming handler. This is the recommended production
+shape:
+
+```r
+app = Application$new(executor = "mizu", n_workers = 2)
+
+app$add_get("/health", function(.req, .res) {
+  .res$set_body(list(ok = TRUE))
+}, async = FALSE)
+
+app$add_post("/predict", function(.req, .res) {
+  .res$set_body(list(score = run_model(.req$body)))
+}, async = TRUE)
+```
+
+`serve()` generates matching per-location nginx configuration: the streaming
+routes get dedicated `HTTP/1.0 + Connection: close` locations without proxy
+buffering while the rest of the application keeps the upstream keepalive
+pool. Regex-template streaming routes are covered by their static prefix;
+a catch-all pattern (for example a template whose first segment is a
+parameter) falls back to streaming mode for the whole server.
+
 ### Streaming responses (SSE / NDJSON)
 
 Register a route with `stream = TRUE` and mark the response with
@@ -178,16 +204,16 @@ your own endpoints and machine:
 
 | Scenario | Requests/second |
 |---|---|
-| Synchronous lightweight route, plain text (one process) | ~19,200 |
-| Synchronous JSON route (one process) | ~10,600 |
+| Synchronous lightweight route, plain text (one process) | ~19,000 |
+| Synchronous JSON route (one process) | ~10,550 |
 | Async handler, 4 `mirai` workers (light route, one process) | ~1,535 |
-| Async handler, 4 `mizu` workers (light route, one process) | ~1,375 |
+| Async handler, 4 `mizu` workers (light route, one process) | ~1,385 |
 | Async handler, 4 workers, 10 ms handler (4 workers = 400 ceiling) | ~380-395 |
 | Raw nanonext regular handler (HTTP engine ceiling) | ~43,000 |
 | Raw nanonext stream handler (engine ceiling) | ~8,800 |
 
-The in-process pipeline (sync, single request at a time) takes ~22 us for a
-plain text route and ~61 us for a JSON route. For reference, `plumber`
+The in-process pipeline (sync, single request at a time) takes ~19 us for a
+plain text route and ~53 us for a JSON route. For reference, `plumber`
 measured ~765 req/s and `httpuv` ~1.4K req/s on the same machine; `Rserve`
 numbers in public tables (~40K) refer to its binary RPC protocol rather than
 HTTP (the raw nanonext HTTP ceiling above is the relevant HTTP comparison).
@@ -206,15 +232,17 @@ JSON lookups) synchronous and send heavy work (ML inference, SQL, handlers
 taking more than a few ms) to `async = TRUE` workers; in R, IPC processes
 cannot match an in-process event loop for trivial async routes, while heavy
 routes scale linearly with workers (4 workers with a 10 ms handler reach
-~394 req/s, close to the 400 req/s ceiling).
+~393 req/s, close to the 400 req/s ceiling). Hybrid transport keeps both
+worlds in one application without paying the streaming penalty on light
+routes.
 
-For synchronous applications with the default middleware the request path is
-a single C++ dispatch (`src/fast_path.cpp`, `src/request_parse.cpp`): pooled
+For synchronous routes with the default middleware the request path is a
+single C++ dispatch (`src/fast_path.cpp`, `src/request_parse.cpp`): pooled
 request parsing, routing, middleware fast paths, handler invocation and wire
-response assembly. Custom middleware, asynchronous applications, debug/trace
-logging, expanded tracebacks, shared state, cookies/files and streaming
-automatically use the regular R pipeline. `yyjsonr` option objects are cached
-instead of rebuilt per response. Asynchronous tasks reuse pooled
+response assembly. Custom middleware, asynchronous handlers, debug/trace
+logging, expanded tracebacks, shared state, cookies/files and streaming fall
+back to the appropriate R/streaming pipeline. `yyjsonr` option objects are
+cached instead of rebuilt per response. Asynchronous tasks reuse pooled
 `Request`/`Response` objects in workers and the coordinator, transfer plain
 data lists converted in C++, and hook worker completion directly (mirai via
 nanonext promise contexts, mizu via its promise waiter) with a
