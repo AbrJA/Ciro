@@ -11,6 +11,7 @@ void cpp_set_request(SEXP request, SEXP req_sexp, SEXP headers_to_split_sexp);
 SEXP cpp_wire_response(SEXP response);
 int route_request_handler(SEXP route_ptrs, SEXP request, SEXP handlers,
                           SEXP *fun_out);
+SEXP ciro_new_env_public();
 
 // [[Rcpp::export(rng = false)]]
 SEXP cpp_request_needs_middleware(SEXP request) {
@@ -204,4 +205,129 @@ SEXP cpp_http_sync(SEXP req, SEXP request, SEXP response, SEXP self,
     return ciro_int_code(5);
   }
   return wire;
+}
+
+static SEXP data_field(SEXP data, const char *name) {
+  if (TYPEOF(data) != VECSXP) return R_NilValue;
+  SEXP names = Rf_getAttrib(data, R_NamesSymbol);
+  if (Rf_isNull(names)) return R_NilValue;
+  R_xlen_t n = XLENGTH(data);
+  for (R_xlen_t i = 0; i < n; ++i) {
+    SEXP nm = STRING_ELT(names, i);
+    if (nm != NA_STRING && strcmp(CHAR(nm), name) == 0) {
+      return VECTOR_ELT(data, i);
+    }
+  }
+  return R_NilValue;
+}
+
+static void fill_context_env(SEXP request_or_response, SEXP data) {
+  SEXP ctx = PROTECT(ciro_new_env_public());
+  SEXP ctx_data = data_field(data, "context");
+  if (TYPEOF(ctx_data) == VECSXP) {
+    SEXP names = Rf_getAttrib(ctx_data, R_NamesSymbol);
+    if (!Rf_isNull(names)) {
+      R_xlen_t n = XLENGTH(ctx_data);
+      for (R_xlen_t i = 0; i < n; ++i) {
+        SEXP nm = STRING_ELT(names, i);
+        if (nm == NA_STRING) continue;
+        ciro_env_set(ctx, CHAR(nm), VECTOR_ELT(ctx_data, i));
+      }
+    }
+  }
+  ciro_env_set(request_or_response, "context", ctx);
+  UNPROTECT(1);
+}
+
+// Fills a pooled Request object from the plain list serialized to workers.
+// [[Rcpp::export(rng = false)]]
+void cpp_fill_request_from_data(SEXP request, SEXP data) {
+  ciro_env_set(request, "path", data_field(data, "path"));
+  ciro_env_set(request, "method", data_field(data, "method"));
+  ciro_env_set(request, "headers", data_field(data, "headers"));
+  ciro_env_set(request, "cookies", data_field(data, "cookies"));
+  ciro_env_set(request, "content_type", data_field(data, "content_type"));
+  ciro_env_set(request, "body", data_field(data, "body"));
+  ciro_env_set(request, "parameters_query", data_field(data, "parameters_query"));
+  ciro_env_set(request, "parameters_body", data_field(data, "parameters_body"));
+  ciro_env_set(request, "parameters_path", data_field(data, "parameters_path"));
+  ciro_env_set(request, "files", data_field(data, "files"));
+  ciro_env_set(request, "decode", data_field(data, "decode"));
+  fill_context_env(request, data);
+  SEXP enclos = ciro_env_get(request, ".__enclos_env__");
+  if (Rf_isEnvironment(enclos)) {
+    SEXP priv = ciro_env_get(enclos, "private");
+    if (Rf_isEnvironment(priv)) {
+      ciro_env_set(priv, "request_id", R_NilValue);
+    }
+  }
+}
+
+// Fills a pooled Response object from worker response data.
+// [[Rcpp::export(rng = false)]]
+void cpp_fill_response_from_data(SEXP response, SEXP data) {
+  ciro_env_set(response, "body", data_field(data, "body"));
+  ciro_env_set(response, "content_type", data_field(data, "content_type"));
+  ciro_env_set(response, "headers", data_field(data, "headers"));
+  ciro_env_set(response, "status_code", data_field(data, "status_code"));
+  ciro_env_set(response, "cookies", data_field(data, "cookies"));
+  ciro_env_set(response, "encode", data_field(data, "encode"));
+  ciro_env_set(response, "stream", R_NilValue);
+  fill_context_env(response, data);
+}
+
+static SEXP env_to_list_data(SEXP env) {
+  if (!Rf_isEnvironment(env)) {
+    return Rf_allocVector(VECSXP, 0);
+  }
+  SEXP names = PROTECT(R_lsInternal3(env, TRUE, FALSE));
+  R_xlen_t n = XLENGTH(names);
+  SEXP out = PROTECT(Rf_allocVector(VECSXP, n));
+  SEXP out_names = PROTECT(Rf_allocVector(STRSXP, n));
+  for (R_xlen_t i = 0; i < n; ++i) {
+    SEXP nm = STRING_ELT(names, i);
+    if (nm == NA_STRING) continue;
+    SET_STRING_ELT(out_names, i, nm);
+    SET_VECTOR_ELT(out, i, ciro_env_get(env, CHAR(nm)));
+  }
+  Rf_setAttrib(out, R_NamesSymbol, out_names);
+  UNPROTECT(3);
+  return out;
+}
+
+// [[Rcpp::export(rng = false)]]
+SEXP cpp_request_to_data(SEXP request) {
+  SEXP ctx = PROTECT(env_to_list_data(ciro_env_get(request, "context")));
+  List out = List::create(
+    _["path"] = ciro_env_get(request, "path"),
+    _["method"] = ciro_env_get(request, "method"),
+    _["headers"] = ciro_env_get(request, "headers"),
+    _["body"] = ciro_env_get(request, "body"),
+    _["cookies"] = ciro_env_get(request, "cookies"),
+    _["content_type"] = ciro_env_get(request, "content_type"),
+    _["parameters_query"] = ciro_env_get(request, "parameters_query"),
+    _["parameters_body"] = ciro_env_get(request, "parameters_body"),
+    _["parameters_path"] = ciro_env_get(request, "parameters_path"),
+    _["files"] = ciro_env_get(request, "files"),
+    _["decode"] = ciro_env_get(request, "decode"),
+    _["context"] = ctx
+  );
+  UNPROTECT(1);
+  return out;
+}
+
+// [[Rcpp::export(rng = false)]]
+SEXP cpp_response_to_data(SEXP response) {
+  SEXP ctx = PROTECT(env_to_list_data(ciro_env_get(response, "context")));
+  List out = List::create(
+    _["body"] = ciro_env_get(response, "body"),
+    _["content_type"] = ciro_env_get(response, "content_type"),
+    _["headers"] = ciro_env_get(response, "headers"),
+    _["status_code"] = ciro_env_get(response, "status_code"),
+    _["cookies"] = ciro_env_get(response, "cookies"),
+    _["encode"] = ciro_env_get(response, "encode"),
+    _["context"] = ctx
+  );
+  UNPROTECT(1);
+  return out;
 }

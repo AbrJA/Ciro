@@ -155,7 +155,8 @@ autocompletion in RStudio/Positron.
 
 - Concise and intuitive syntax inspired by Express / Flask / RestRserve
 - Compiled hot path: C++ router (exact hash + template matching), request
-  parsing (URI/query/headers/forms/cookies/multipart) and response assembly
+  parsing (URI/query/headers/forms/cookies/multipart), response assembly and
+  a single-call synchronous dispatch fast path
 - Keep-alive HTTP/1.1 server in C with TLS, WebSockets and chunked streaming
 - Native chunked streaming responses for Server-Sent Events and NDJSON
   (`stream = TRUE`, `Response$set_stream()`, `Stream`)
@@ -177,17 +178,20 @@ your own endpoints and machine:
 
 | Scenario | Requests/second |
 |---|---|
-| Synchronous lightweight route (one process) | ~3,900 |
-| Async handler, 4 `mirai` workers (light route, one process) | ~430 |
-| Async handler, 4 `mizu` workers (light route, one process) | ~500 |
-| Async handler, 4 workers, 10 ms handler (4 workers = 400 ceiling) | ~350-375 |
-| Raw nanonext regular handler (engine ceiling) | ~24-36K |
-| Raw nanonext stream handler (engine ceiling) | ~9,000 |
+| Synchronous lightweight route, plain text (one process) | ~18,700 |
+| Async handler, 4 `mirai` workers (light route, one process) | ~1,550 |
+| Async handler, 4 `mizu` workers (light route, one process) | ~1,440 |
+| Async handler, 4 workers, 10 ms handler (4 workers = 400 ceiling) | ~380-395 |
+| Raw nanonext regular handler (HTTP engine ceiling) | ~43,000 |
+| Raw nanonext stream handler (engine ceiling) | ~8,800 |
 
-The in-process pipeline (sync, single request at a time) takes ~125 us for a
-plain text route and ~240 us for a JSON route. For reference, `plumber`
-measured ~765 req/s on the same machine. Memory: ~100-150 MB per worker (the
-full R + nanonext + mirai/mizu stack preloaded).
+The in-process pipeline (sync, single request at a time) takes ~21 us for a
+plain text route and ~117 us for a JSON route. For reference, `plumber`
+measured ~765 req/s and `httpuv` ~1.4K req/s on the same machine; `Rserve`
+numbers in public tables (~40K) refer to its binary RPC protocol rather than
+HTTP (the raw nanonext HTTP ceiling above is the relevant HTTP comparison).
+Memory: ~100-150 MB per worker (the full R + nanonext + mirai/mizu stack
+preloaded).
 
 Run the benchmark yourself (the HTTP part needs
 [`oha`](https://github.com/hatoo/oha) on the PATH):
@@ -195,6 +199,17 @@ Run the benchmark yourself (the HTTP part needs
 ```sh
 Rscript inst/bench.R --duration 5 --concurrency 64 --workers 4
 ```
+
+For synchronous applications with the default middleware the request path is
+a single C++ dispatch (`src/fast_path.cpp`, `src/request_parse.cpp`): pooled
+request parsing, routing, middleware fast paths, handler invocation and wire
+response assembly. Custom middleware, asynchronous applications, debug/trace
+logging, expanded tracebacks, shared state, cookies/files and streaming
+automatically use the regular R pipeline. Asynchronous tasks reuse pooled
+`Request`/`Response` objects in workers and the coordinator, transfer plain
+data lists converted in C++, and hook worker completion directly (mirai via
+nanonext promise contexts, mizu via its promise waiter) with a
+`promises::then()` fallback.
 
 ## Installation
 
@@ -250,6 +265,10 @@ Guidelines for filing issues / pull requests:
 - Streaming handlers execute on the server's event loop: background workers
   (`mirai`/`mizu`) return a single response, so they cannot stream partial
   chunks (e.g. token-by-token model output computed inside a worker).
+- `Request` and `Response` objects are pooled per request in the synchronous
+  server path (and reused across tasks in workers): copy the values you need
+  before scheduling `later()` callbacks or keeping references across
+  requests.
 - A single public port for `serve()` requires nginx; transparent multi-process
   binding (SO_REUSEPORT) is not exposed by nanonext yet.
 

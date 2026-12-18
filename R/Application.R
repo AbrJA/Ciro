@@ -163,6 +163,9 @@ Application = R6::R6Class(
       self$executor = match.arg(executor)
       private$default_workers = checkmate::assert_int(n_workers, lower = 1L)
       private$mizu_pool = NULL
+      private$async_request_pool = list()
+      private$async_response_pool = list()
+      private$mirai_ready = FALSE
 
       self$async_enabled = !identical(self$executor, "sync")
       self$stream_enabled = FALSE
@@ -417,7 +420,7 @@ Application = R6::R6Class(
       # ultra-fast synchronous dispatch: default EncodeDecode middleware,
       # quiet logging, no expanded traceback, sync-only application - all
       # common work happens in a single C++ call
-      if (private$default_mw) {
+      if (private$default_mw && !self$async_enabled) {
         code = tryCatch(
           cpp_sync_dispatch(request, response, self, private),
           error = function(e) {
@@ -654,9 +657,11 @@ Application = R6::R6Class(
     #'   `Application$process_request()`.
     #' @return [Response] object.
     process_task = function(task) {
-      checkmate::assert_class(task, "CiroTask")
+      if (isTRUE(getOption("Ciro.runtime.asserts", TRUE))) {
+        checkmate::assert_class(task, "CiroTask")
+      }
       value = private$resolve_task(task)
-      return(private$complete_task(task, value))
+      return(private$complete_task(task, value, pooled_response = FALSE))
     },
     #' @description
     #' Converts a resolved asynchronous task into a [Response] and runs the
@@ -668,8 +673,10 @@ Application = R6::R6Class(
     #'   or an error condition.
     #' @return [Response] object.
     finalize_task = function(task, value) {
-      checkmate::assert_class(task, "CiroTask")
-      return(private$complete_task(task, value))
+      if (isTRUE(getOption("Ciro.runtime.asserts", TRUE))) {
+        checkmate::assert_class(task, "CiroTask")
+      }
+      return(private$complete_task(task, value, pooled_response = TRUE))
     },
     #' @description
     #' Stores an object in shared memory so that handlers running in
@@ -707,6 +714,8 @@ Application = R6::R6Class(
       private$default_workers = n
       if (self$executor == "mirai") {
         mirai::daemons(n)
+        private$daemons_prepared = FALSE
+        private$mirai_ready = FALSE
         self$logger$info("", context = sprintf("started %d mirai daemon(s)", n))
       } else if (self$executor == "mizu") {
         if (!is.null(private$mizu_pool)) {
@@ -724,6 +733,7 @@ Application = R6::R6Class(
       if (self$executor == "mirai") {
         try(mirai::daemons(0), silent = TRUE)
         private$daemons_prepared = FALSE
+        private$mirai_ready = FALSE
       } else if (self$executor == "mizu") {
         if (!is.null(private$mizu_pool)) {
           mizu::mizu_pool_stop(private$mizu_pool)
@@ -791,6 +801,9 @@ Application = R6::R6Class(
     default_workers = NULL,
     mizu_pool = NULL,
     daemons_prepared = FALSE,
+    async_request_pool = NULL,
+    async_response_pool = NULL,
+    mirai_ready = FALSE,
     #------------------------------------------------------------------------
     supported_methods = c("GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"),
     #------------------------------------------------------------------------
@@ -913,20 +926,28 @@ Application = R6::R6Class(
         # handler-level async = TRUE forces mirai when executor is "sync"
         executor = "mirai"
       }
-      worker_response = private$clone_response(response)
       if (length(self$shared) > 0L && is.null(request$context$shared)) {
         request$context$shared = as.list(self$shared)
       }
-      self$logger$trace("",
-        context = list(
-          request_id = request$id,
-          message = sprintf("dispatch handler '%s' to %s worker", handler_id, executor)
+      logger = self$logger
+      level = logger$level_value
+      if (is.null(level)) {
+        do_trace = logger$enabled("trace")
+      } else {
+        do_trace = is.na(level) || level >= 600
+      }
+      if (do_trace) {
+        logger$trace("",
+          context = list(
+            request_id = request$id,
+            message = sprintf("dispatch handler '%s' to %s worker", handler_id, executor)
+          )
         )
-      )
+      }
       private$ensure_workers(executor)
 
-      req_data = .request_to_data(request)
-      res_data = .response_to_data(worker_response)
+      req_data = cpp_request_to_data(request)
+      res_data = cpp_response_to_data(response)
 
       if (executor == "mirai") {
         task = mirai::mirai(
@@ -949,8 +970,8 @@ Application = R6::R6Class(
         list(
           task = task,
           executor = executor,
-          request = .request_from_data(req_data),
-          response = worker_response,
+          request = private$acquire_task_request(req_data),
+          state = new.env(parent = emptyenv()),
           mw_called = mw_called
         ),
         class = "CiroTask"
@@ -959,15 +980,18 @@ Application = R6::R6Class(
     #------------------------------------------------------------------------
     ensure_workers = function(executor = self$executor) {
       if (executor == "mirai") {
-        st = try(mirai::status(), silent = TRUE)
-        if (inherits(st, "try-error") || is.null(st$daemons) || identical(st$daemons, 0L)) {
-          mirai::daemons(private$default_workers)
-          private$daemons_prepared = FALSE
-          self$logger$info("", context = sprintf("started %d mirai daemon(s)", private$default_workers))
-        }
-        if (!isTRUE(private$daemons_prepared)) {
-          mirai::everywhere(library(Ciro))
-          private$daemons_prepared = TRUE
+        if (!isTRUE(private$mirai_ready)) {
+          st = try(mirai::status(), silent = TRUE)
+          if (inherits(st, "try-error") || is.null(st$daemons) || identical(st$daemons, 0L)) {
+            mirai::daemons(private$default_workers)
+            private$daemons_prepared = FALSE
+            self$logger$info("", context = sprintf("started %d mirai daemon(s)", private$default_workers))
+          }
+          if (!isTRUE(private$daemons_prepared)) {
+            mirai::everywhere(library(Ciro))
+            private$daemons_prepared = TRUE
+          }
+          private$mirai_ready = TRUE
         }
       } else if (executor == "mizu") {
         if (is.null(private$mizu_pool)) {
@@ -1004,13 +1028,59 @@ Application = R6::R6Class(
       }
     },
     #------------------------------------------------------------------------
-    complete_task = function(task, value) {
-      response = private$value_to_response(value, task$request)
-      private$run_response_phase(task$request, response, task$mw_called)
+    acquire_task_request = function(req_data) {
+      pool = private$async_request_pool
+      n = length(pool)
+      if (n > 0L) {
+        request = pool[[n]]
+        pool[[n]] = NULL
+        private$async_request_pool = pool
+      } else {
+        request = Request$new()
+      }
+      cpp_fill_request_from_data(request, req_data)
+      return(request)
+    },
+    #------------------------------------------------------------------------
+    complete_task = function(task, value, pooled_response = FALSE) {
+      request = task$request
+      response = private$value_to_response(value, request, pooled_response)
+      private$run_response_phase(request, response, task$mw_called)
+      if (!is.null(task$state) && !isTRUE(task$state$released)) {
+        task$state$released = TRUE
+        pool = private$async_request_pool
+        pool[[length(pool) + 1L]] = request
+        private$async_request_pool = pool
+      }
       return(response)
     },
     #------------------------------------------------------------------------
-    value_to_response = function(value, request) {
+    acquire_pooled_response = function(data) {
+      pool = private$async_response_pool
+      n = length(pool)
+      if (n > 0L) {
+        response = pool[[n]]
+        pool[[n]] = NULL
+        private$async_response_pool = pool
+      } else {
+        response = Response$new()
+      }
+      cpp_fill_response_from_data(response, data)
+      attr(response, ".ciro_pooled") = TRUE
+      return(response)
+    },
+    #------------------------------------------------------------------------
+    release_response = function(response) {
+      if (isTRUE(attr(response, ".ciro_pooled", exact = TRUE))) {
+        attr(response, ".ciro_pooled") = NULL
+        pool = private$async_response_pool
+        pool[[length(pool) + 1L]] = response
+        private$async_response_pool = pool
+      }
+      invisible(NULL)
+    },
+    #------------------------------------------------------------------------
+    value_to_response = function(value, request, pooled_response = FALSE) {
       if (inherits(value, "try-error") || mirai::is_error_value(value)) {
         return(private$task_error_to_response(value, request))
       }
@@ -1031,6 +1101,9 @@ Application = R6::R6Class(
           )
         )
         return(self$HTTPError$internal_server_error())
+      }
+      if (isTRUE(pooled_response)) {
+        return(private$acquire_pooled_response(value))
       }
       return(.response_from_data(value))
     },
@@ -1094,15 +1167,8 @@ Application = R6::R6Class(
       n_called = length(mw_called)
       if (n_called > 0L) {
         mw_ids = private$mw_ids
-        default_fast = FALSE
-        if (private$default_mw && length(resp_funs) == 1L) {
-          body = response$body
-          ct = response$content_type
-          default_fast = is.null(response$encode) && is.character(body) &&
-            length(body) == 1L && is.null(names(body)) &&
-            (ct == "text/plain" || ct == "text/html" ||
-             ct == "text/css" || ct == "application/javascript")
-        }
+        default_fast = private$default_mw && length(resp_funs) == 1L &&
+          isTRUE(cpp_response_fast(response))
         # call in reverse order
         for (k in seq_len(n_called)) {
           id = mw_called[[n_called - k + 1L]]

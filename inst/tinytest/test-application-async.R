@@ -131,3 +131,46 @@ expect_true(body$worker != Sys.getpid())
 # --- cleanup ---
 app7$stop_workers()
 try(mirai::daemons(0), silent = TRUE)
+
+
+# --- direct task completion hook (.when_task_done) ---
+wait_task = function(task, executor, timeout = 10) {
+  box = new.env(parent = emptyenv())
+  box$done = FALSE
+  Ciro:::.when_task_done(
+    task, executor,
+    on_fulfilled = function(value) { box$value = value; box$done = TRUE },
+    on_rejected = function(reason) { box$error = reason; box$done = TRUE }
+  )
+  deadline = Sys.time() + timeout
+  while (!box$done && Sys.time() < deadline) {
+    later::run_now(0.01)
+  }
+  box
+}
+
+mirai::daemons(1)
+m = mirai::mirai(1 + 1)
+box_m = wait_task(m, "mirai")
+expect_true(box_m$done)
+expect_equal(box_m$value, 2)
+
+# task already resolved before hook registration
+m2 = mirai::mirai(2 + 2)
+nanonext::call_aio(m2$data)
+box_m2 = wait_task(m2, "mirai")
+expect_true(box_m2$done)
+expect_equal(box_m2$value, 4)
+try(mirai::daemons(0), silent = TRUE)
+
+pool = mizu::mizu_pool(n_workers = 1L)
+t_mz = do.call(mizu::mizu_submit, list(pool, quote(1 + 1)))
+box_mz = wait_task(t_mz, "mizu")
+expect_true(box_mz$done)
+expect_equal(box_mz$value, 2)
+
+t_mz2 = do.call(mizu::mizu_submit, list(pool, quote(3 + 4)))
+box_mz2 = wait_task(t_mz2, "mizu")
+expect_true(box_mz2$done)
+expect_equal(box_mz2$value, 7)
+mizu::mizu_pool_stop(pool)

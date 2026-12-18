@@ -78,6 +78,26 @@
 * New `inst/bench.R` benchmark script: in-process request pipeline latency
   plus HTTP throughput for the sync, `mirai` and `mizu` executors via `oha`,
   reporting the success rate of each run.
+* Performance: synchronous applications with the default middleware now use
+  a single-call C++ fast path (`cpp_http_sync`) performing request parsing,
+  routing, response reset, middleware fast paths, handler invocation,
+  response encoding and wire assembly in one step, with cached response
+  header templates, pooled request headers updated in place, lazy request
+  ids, cached middleware callbacks and hoisted logging/option checks. Sync
+  throughput improved from ~3.9K to ~18.7K req/s on the benchmark machine
+  (~5x), with an in-process pipeline of ~21 us for plain text and ~117 us
+  for JSON. Custom middleware, async apps, debug/trace logging, expanded
+  tracebacks, shared state, cookies/files and streaming automatically use
+  the regular R pipeline.
+* Performance: asynchronous handlers reuse pooled Request/Response objects
+  in workers and in the coordinator (filled by C++ helpers), transfer plain
+  request/response data lists built in C++, skip synchronous fast-path
+  probes, cache worker readiness, and register completion callbacks directly
+  on the underlying worker mechanisms (nanonext promise contexts for mirai,
+  the mizu waiter hook for mizu) with a `promises::then()` fallback - no
+  promise chain per request. Async throughput improved from ~470-560 req/s
+  to ~1.4-1.6K req/s on light routes (~380-395 req/s for a 10 ms handler
+  with 4 workers, close to the 400 req/s ceiling).
 * Performance: runtime asserts and expanded tracebacks are opt-in
   (`options(Ciro.runtime.asserts = TRUE)` /
   `options(Ciro.runtime.traceback = TRUE)`); the request object is pooled in

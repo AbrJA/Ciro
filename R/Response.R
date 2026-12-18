@@ -76,10 +76,12 @@ Response = R6::R6Class(
                           encode = NULL,
                           ...) {
 
-      checkmate::assert_int(status_code, lower = 100L, upper = 600L)
-      checkmate::assert_string(content_type, pattern = ".*/.*")
-      checkmate::assert_list(headers, names = "named")
-      checkmate::assert_function(encode, null.ok = TRUE)
+      if (isTRUE(getOption('Ciro.runtime.asserts', TRUE))) {
+        checkmate::assert_int(status_code, lower = 100L, upper = 600L)
+        checkmate::assert_string(content_type, pattern = ".*/.*")
+        checkmate::assert_list(headers, names = "named")
+        checkmate::assert_function(encode, null.ok = TRUE)
+      }
 
       self$set_content_type(content_type)
       self$body = body

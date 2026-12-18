@@ -224,6 +224,10 @@ void assign_string_if_changed(SEXP request, const char *name,
 
 } // namespace
 
+SEXP ciro_new_env_public() {
+  return ciro_new_env();
+}
+
 // [[Rcpp::export(rng = false)]]
 std::string cpp_new_request_id() {
   return ciro_request_id();

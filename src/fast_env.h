@@ -11,11 +11,11 @@ inline SEXP ciro_env_get_sym(SEXP env, SEXP sym) {
 }
 
 inline void ciro_env_set(SEXP env, const char *name, SEXP value) {
-  Rf_setVar(Rf_install(name), value, env);
+  Rf_defineVar(Rf_install(name), value, env);
 }
 
 inline void ciro_env_set_sym(SEXP env, SEXP sym, SEXP value) {
-  Rf_setVar(sym, value, env);
+  Rf_defineVar(sym, value, env);
 }
 
 inline SEXP ciro_logical_scalar(bool value) {

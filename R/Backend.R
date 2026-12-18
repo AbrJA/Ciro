@@ -102,6 +102,7 @@ BackendNanonext = R6::R6Class(
       shared_env = app$shared
       app_priv = app$.__enclos_env__$private
       app_priv$rebuild_route_ptrs()
+      release_response_fn = app_priv$release_response
       stream_not_declared = function(request) {
         app$logger$error("",
           context = list(
@@ -137,20 +138,23 @@ BackendNanonext = R6::R6Class(
           return(private$dispatch_response(conn, app$HTTPError$internal_server_error(), app, request))
         }
         if (inherits(result, "CiroTask")) {
-          promises::then(
-            promises::as.promise(result$task),
-            onFulfilled = function(value) {
+          .when_task_done(
+            result$task,
+            result$executor,
+            on_fulfilled = function(value) {
               response = try(app$finalize_task(result, value), silent = TRUE)
               if (inherits(response, "try-error")) {
                 response = app$HTTPError$internal_server_error()
               }
+              on.exit(release_response_fn(response), add = TRUE)
               private$dispatch_response(conn, response, app, result$request)
             },
-            onRejected = function(error) {
+            on_rejected = function(error) {
               response = try(app$finalize_task(result, error), silent = TRUE)
               if (inherits(response, "try-error")) {
                 response = app$HTTPError$internal_server_error()
               }
+              on.exit(release_response_fn(response), add = TRUE)
               private$dispatch_response(conn, response, app, result$request)
             }
           )

@@ -58,6 +58,46 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// cpp_fill_request_from_data
+void cpp_fill_request_from_data(SEXP request, SEXP data);
+RcppExport SEXP _Ciro_cpp_fill_request_from_data(SEXP requestSEXP, SEXP dataSEXP) {
+BEGIN_RCPP
+    Rcpp::traits::input_parameter< SEXP >::type request(requestSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type data(dataSEXP);
+    cpp_fill_request_from_data(request, data);
+    return R_NilValue;
+END_RCPP
+}
+// cpp_fill_response_from_data
+void cpp_fill_response_from_data(SEXP response, SEXP data);
+RcppExport SEXP _Ciro_cpp_fill_response_from_data(SEXP responseSEXP, SEXP dataSEXP) {
+BEGIN_RCPP
+    Rcpp::traits::input_parameter< SEXP >::type response(responseSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type data(dataSEXP);
+    cpp_fill_response_from_data(response, data);
+    return R_NilValue;
+END_RCPP
+}
+// cpp_request_to_data
+SEXP cpp_request_to_data(SEXP request);
+RcppExport SEXP _Ciro_cpp_request_to_data(SEXP requestSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< SEXP >::type request(requestSEXP);
+    rcpp_result_gen = Rcpp::wrap(cpp_request_to_data(request));
+    return rcpp_result_gen;
+END_RCPP
+}
+// cpp_response_to_data
+SEXP cpp_response_to_data(SEXP response);
+RcppExport SEXP _Ciro_cpp_response_to_data(SEXP responseSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< SEXP >::type response(responseSEXP);
+    rcpp_result_gen = Rcpp::wrap(cpp_response_to_data(response));
+    return rcpp_result_gen;
+END_RCPP
+}
 // cpp_format_cookies
 Rcpp::CharacterVector cpp_format_cookies(Rcpp::ListOf<Rcpp::List> cookies);
 RcppExport SEXP _Ciro_cpp_format_cookies(SEXP cookiesSEXP) {
@@ -250,6 +290,10 @@ static const R_CallMethodDef CallEntries[] = {
     {"_Ciro_cpp_response_fast", (DL_FUNC) &_Ciro_cpp_response_fast, 1},
     {"_Ciro_cpp_sync_dispatch", (DL_FUNC) &_Ciro_cpp_sync_dispatch, 4},
     {"_Ciro_cpp_http_sync", (DL_FUNC) &_Ciro_cpp_http_sync, 6},
+    {"_Ciro_cpp_fill_request_from_data", (DL_FUNC) &_Ciro_cpp_fill_request_from_data, 2},
+    {"_Ciro_cpp_fill_response_from_data", (DL_FUNC) &_Ciro_cpp_fill_response_from_data, 2},
+    {"_Ciro_cpp_request_to_data", (DL_FUNC) &_Ciro_cpp_request_to_data, 1},
+    {"_Ciro_cpp_response_to_data", (DL_FUNC) &_Ciro_cpp_response_to_data, 1},
     {"_Ciro_cpp_format_cookies", (DL_FUNC) &_Ciro_cpp_format_cookies, 1},
     {"_Ciro_cpp_format_headers", (DL_FUNC) &_Ciro_cpp_format_headers, 1},
     {"_Ciro_cpp_parse_cookies", (DL_FUNC) &_Ciro_cpp_parse_cookies, 1},

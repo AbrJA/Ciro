@@ -17,6 +17,22 @@ cpp_http_sync <- function(req, request, response, self, priv, headers_to_split) 
     .Call(`_Ciro_cpp_http_sync`, req, request, response, self, priv, headers_to_split)
 }
 
+cpp_fill_request_from_data <- function(request, data) {
+    invisible(.Call(`_Ciro_cpp_fill_request_from_data`, request, data))
+}
+
+cpp_fill_response_from_data <- function(response, data) {
+    invisible(.Call(`_Ciro_cpp_fill_response_from_data`, response, data))
+}
+
+cpp_request_to_data <- function(request) {
+    .Call(`_Ciro_cpp_request_to_data`, request)
+}
+
+cpp_response_to_data <- function(response) {
+    .Call(`_Ciro_cpp_response_to_data`, response)
+}
+
 cpp_format_cookies <- function(cookies) {
     .Call(`_Ciro_cpp_format_cookies`, cookies)
 }

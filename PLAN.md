@@ -284,3 +284,53 @@ ejecucion paralela, no en el orquestador. Decisiones:
    en host glibc (~2.8x); via nginx 4 workers 4.45K (100% ok, 0 errores),
    mizu /predict 5ms 544/s via nginx (161/s por proceso); imagen 225 MB,
    memoria ~0.9 GiB (sync) / ~1.4 GiB (mizu) con 4 workers + nginx.
+
+
+## Optimizacion del hot path (rendimiento y mantenibilidad)
+
+Objetivo: acercar el rendimiento HTTP de Ciro al techo del motor (nanonext)
+sin perder los caminos lentos/correctos de la API.
+
+### Sync
+- Perfilado: `process_request` costaba ~120us de ~160us; `match_handler`
+  hacia 3 llamadas `logger$trace` sin guardar (~25us), `run_response_phase`
+  ~32us, `logger$enabled` x2 ~9us, `getOption` repetido, guardas por paso.
+- Optimizaciones: nivel de logger numerico y chequeos hoisteados, logs de
+  trace guardados, callbacks de middleware cacheados en listas planas,
+  `handler_async` resuelto al registrar, request id perezoso, cabeceras de
+  request reutilizadas in-place en el Request pool, plantillas cacheadas de
+  headers/status de respuesta y vector wire de headers por combinacion.
+- C++: `cpp_sync_dispatch` (Application) y `cpp_http_sync` (backend) usan un
+  `dispatch_core` comun en `src/fast_path.cpp`: parseo de request, ruteo
+  (`route_request_handler`), reset de respuesta, fast path de
+  EncodeDecode, handler y respuesta wire en una llamada. Fallback automatico
+  al pipeline R para middleware custom, apps async, logging debug/trace,
+  traceback expandido, shared state, cookies/files y streaming.
+- Resultado: sync /hello 3.9K -> **~18.7K req/s** (100% ok, oha -z 5s -c 64);
+  pipeline in-process 124us -> 21us (plain), 238us -> 117us (JSON); JSON HTTP
+  ~5.8K req/s. httpuv local ~1.4K; techo nanonext HTTP crudo ~43K; Rserve
+  ~40K en tablas publicas no es HTTP (protocolo binario RPC).
+
+### Async
+- Cuellos medidos: constructores R6 (`Request$new`/`Response$new` ~114-136us
+  cada uno en este entorno), `clone_response`, `.request_from_data` /
+  `.response_from_data`, `promises::then` (~185us por request) y
+  `promises::promise` con tryCatch/domain.
+- Optimizaciones: pooling de `Request`/`Response` en coordinador y workers
+  con fillers C++ (`cpp_fill_*_from_data`), conversion C++
+  (`cpp_request_to_data`/`cpp_response_to_data`), eliminacion de
+  `clone_response`, hook de finalizacion directo `.when_task_done`
+  (mirai: `nanonext:::.keep` con contexto propio; mizu: hook en
+  `onFulfilled`/`onRejected` del promise waiter; fallback `promises::then`),
+  cache de workers de mirai, asserts R6 gateados por runtime asserts.
+- Resultado: mirai 4 workers hello 472 -> **~1.55K req/s**; mizu 560 ->
+  **~1.44K req/s**; /work 10ms ~380-395 req/s (techo 400 con 4 workers).
+- Verificacion: 1140 tests (1211 con NOT_CRAN, incluyendo integracion HTTP
+  real async mirai+mizu: JSON, POST body, shared state, errores y
+  recuperacion) y `R CMD check` limpio (solo los 2 warnings de vignettes).
+
+### Mantenibilidad
+- Un solo `src/fast_path.cpp` con `dispatch_core`; helpers C++ documentados
+  en `src/fast_env.h`; fallbacks explicitos a promises y al pipeline R.
+- `inst/bench.R` mide pipeline y HTTP con success rate; docs y numeros
+  actualizados en README, NEWS y este PLAN.

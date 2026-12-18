@@ -70,6 +70,29 @@
   res
 }
 
+# Per-worker cached Request/Response objects: R6 $new() is expensive and a
+# worker processes one task at a time, so both objects are reused across tasks
+# and refilled from the plain data lists.
+.worker_state = new.env(parent = emptyenv())
+
+.worker_request = function() {
+  request = .worker_state$request
+  if (is.null(request)) {
+    request = Request$new()
+    assign("request", request, envir = .worker_state)
+  }
+  request
+}
+
+.worker_response = function() {
+  response = .worker_state$response
+  if (is.null(response)) {
+    response = Response$new()
+    assign("response", response, envir = .worker_state)
+  }
+  response
+}
+
 # Expression evaluated inside worker processes. Parsed without source
 # references (keep.source = FALSE): the srcref/srcfile attributes otherwise
 # captured by the parser add ~3 MB to the serialized task payload, stalling
@@ -82,8 +105,10 @@
   if (!"package:Ciro" %in% search()) {
     library(Ciro)
   }
-  request = Ciro:::.request_from_data(req_data)
-  response = Ciro:::.response_from_data(res_data)
+  request = Ciro:::.worker_request()
+  Ciro:::cpp_fill_request_from_data(request, req_data)
+  response = Ciro:::.worker_response()
+  Ciro:::cpp_fill_response_from_data(response, res_data)
   res = tryCatch(
     FUN(request, response),
     HTTPErrorRaise = function(e) e$response,
@@ -105,7 +130,7 @@
         class = "CiroDaemonError"
       )
     } else {
-      Ciro:::.response_to_data(final)
+      Ciro:::cpp_response_to_data(final)
     }
   }
 }
@@ -114,3 +139,72 @@
   environment(expr) = new.env(parent = globalenv())
   expr
 })
+
+
+# Registers completion callbacks for an async task without going through
+# promises::then() (~180 us per request in configurations where the callback
+# chain is built on every request). Uses the native completion hooks of
+# mirai (nanonext promise context) and mizu (its promises waiter); falls back
+# to promises::then() if the expected internals are not available.
+.when_task_done = function(task, executor, on_fulfilled, on_rejected) {
+  if (identical(executor, "mirai")) {
+    keep = tryCatch(get(".keep", envir = asNamespace("nanonext")), error = function(e) NULL)
+    if (is.function(keep) && is.function(tryCatch(mirai::unresolved, error = function(e) NULL))) {
+      done = FALSE
+      if (mirai::unresolved(task)) {
+        ctx = new.env(parent = emptyenv())
+        ctx$resolve = function(value) {
+          if (!done) {
+            done <<- TRUE
+            on_fulfilled(value)
+          }
+          invisible(NULL)
+        }
+        ctx$reject = function(reason) {
+          if (!done) {
+            done <<- TRUE
+            on_rejected(reason)
+          }
+          invisible(NULL)
+        }
+        keep(task, ctx)
+      } else {
+        value = task$value
+        later::later(function() on_fulfilled(value), 0)
+      }
+      return(invisible(NULL))
+    }
+  } else if (identical(executor, "mizu")) {
+    raw_p = tryCatch(mizu::mizu_collect_async(task), error = function(e) NULL)
+    impl = if (!is.null(raw_p)) attr(raw_p, "promise_impl", exact = TRUE) else NULL
+    priv = if (!is.null(impl)) {
+      tryCatch(impl$.__enclos_env__$private, error = function(e) NULL)
+    } else NULL
+    if (is.environment(priv) && exists("state", envir = priv, inherits = FALSE) &&
+        exists("onFulfilled", envir = priv, inherits = FALSE) &&
+        exists("onRejected", envir = priv, inherits = FALSE)) {
+      state = priv$state
+      if (identical(state, "pending")) {
+        priv$onFulfilled = c(priv$onFulfilled, list(function(value, visible) on_fulfilled(value)))
+        priv$onRejected = c(priv$onRejected, list(function(reason) on_rejected(reason)))
+      } else if (identical(state, "fulfilled")) {
+        value = priv$value
+        later::later(function() on_fulfilled(value), 0)
+      } else if (identical(state, "rejected")) {
+        priv$rejectionHandled = TRUE
+        reason = priv$value
+        later::later(function() on_rejected(reason), 0)
+      } else {
+        stop("Unexpected promise state: ", state)
+      }
+      return(invisible(NULL))
+    }
+  }
+  # fallback: regular promises chain
+  promises::then(
+    promises::as.promise(task),
+    onFulfilled = function(value) on_fulfilled(value),
+    onRejected = function(reason) on_rejected(reason)
+  )
+  invisible(NULL)
+}

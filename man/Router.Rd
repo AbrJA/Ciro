@@ -31,6 +31,7 @@ attr(r$match_path("/template/12345"), "parameters_path") # variables values
     \item \href{#method-Router-initialize}{\code{Router$new()}}
     \item \href{#method-Router-size}{\code{Router$size()}}
     \item \href{#method-Router-add_path}{\code{Router$add_path()}}
+    \item \href{#method-Router-get_ptr}{\code{Router$get_ptr()}}
     \item \href{#method-Router-match_path}{\code{Router$match_path()}}
     \item \href{#method-Router-clone}{\code{Router$clone()}}
   }
@@ -84,6 +85,18 @@ attr(r$match_path("/template/12345"), "parameters_path") # variables values
 }}
       \item{\code{id}}{Path handler id.}
     }
+    \if{html}{\out{</div>}}
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-Router-get_ptr"></a>}}
+\if{latex}{\out{\hypertarget{method-Router-get_ptr}{}}}
+\subsection{\code{Router$get_ptr()}}{
+  Returns the internal C++ router pointer, building it if needed.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{Router$get_ptr()}
     \if{html}{\out{</div>}}
   }
 }
