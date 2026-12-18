@@ -49,6 +49,13 @@ new_bench_app = function(executor = "sync", n_workers = 1L) {
     n = if (is.raw(body)) length(body) else nchar(body, type = "bytes")
     response$set_body(as.character(n))
   })
+  if (!identical(executor, "sync")) {
+    app$add_post("/predict_batch", function(reqs, ctx) {
+      Sys.sleep(0.01)
+      lapply(reqs, function(b) "ok")
+    }, async = TRUE, parse_body = FALSE,
+    batch = list(max_size = 32L, max_wait_ms = 5L))
+  }
   app
 }
 
@@ -132,7 +139,7 @@ run_executor = function(executor, port, batch_file = NULL) {
   app = new_bench_app(executor, workers)
   proc = BackendNanonext$new()$start(
     app,
-    http_port = port,
+    port = port,
     host = "127.0.0.1",
     background = TRUE
   )
@@ -148,6 +155,12 @@ run_executor = function(executor, port, batch_file = NULL) {
     res$batch = measure_rps(
       paste0(base, "/batch"), duration, concurrency,
       method = "POST", body_file = batch_file, content_type = "application/octet-stream"
+    )
+  }
+  if (!identical(executor, "sync")) {
+    res$predict_batch = measure_rps(
+      paste0(base, "/predict_batch"), duration, concurrency,
+      method = "POST"
     )
   }
   res
@@ -195,28 +208,41 @@ if (skip_http) {
   format_result = function(x) {
     sprintf("%.1f (%.0f%% ok)", x$rps, x$success)
   }
+  format_batch_predict = function(x) {
+    if (is.null(x)) "-" else format_result(x)
+  }
   if (!is.null(batch_file)) {
     batch_label = sprintf("/batch %gMB req/s", batch_mb)
-    cat(sprintf("%-8s %22s %22s %22s %22s\n", "executor", "/hello req/s", "/json req/s", "/work 10ms req/s", batch_label))
+    cat(sprintf(
+      "%-8s %22s %22s %22s %22s %24s\n",
+      "executor", "/hello req/s", "/json req/s", "/work 10ms req/s",
+      batch_label, "/predict_batch req/s"
+    ))
     for (nm in names(results)) {
       cat(sprintf(
-        "%-8s %22s %22s %22s %22s\n",
+        "%-8s %22s %22s %22s %22s %24s\n",
         nm,
         format_result(results[[nm]]$hello),
         format_result(results[[nm]]$json),
         format_result(results[[nm]]$work),
-        format_result(results[[nm]]$batch)
+        format_result(results[[nm]]$batch),
+        format_batch_predict(results[[nm]]$predict_batch)
       ))
     }
   } else {
-    cat(sprintf("%-8s %22s %22s %22s\n", "executor", "/hello req/s", "/json req/s", "/work 10ms req/s"))
+    cat(sprintf(
+      "%-8s %22s %22s %22s %24s\n",
+      "executor", "/hello req/s", "/json req/s", "/work 10ms req/s",
+      "/predict_batch req/s"
+    ))
     for (nm in names(results)) {
       cat(sprintf(
-        "%-8s %22s %22s %22s\n",
+        "%-8s %22s %22s %22s %24s\n",
         nm,
         format_result(results[[nm]]$hello),
         format_result(results[[nm]]$json),
-        format_result(results[[nm]]$work)
+        format_result(results[[nm]]$work),
+        format_batch_predict(results[[nm]]$predict_batch)
       ))
     }
   }

@@ -178,8 +178,9 @@ app$add_post("/predict_batch", function(.reqs, .ctx) {
   in-flight batches.
 - `batch` is only allowed on asynchronous routes (resolved `async = TRUE`, or
   `async = NULL` with a `mirai`/`mizu` executor); it cannot be combined with
-  `stream = TRUE` or `defer = TRUE`. `parse_body = FALSE` is recommended for
-  JSON batches so decoding happens in the worker.
+  `stream = TRUE` or `defer = TRUE`. On batch routes `parse_body` defaults to
+  `FALSE` (pass `parse_body = TRUE` explicitly to decode bodies in the
+  coordinator instead of the worker).
 
 ### Non-blocking outbound HTTP (deferred handlers)
 

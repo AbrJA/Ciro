@@ -159,9 +159,12 @@ conservando la API pública actual: `Application$new()`, `add_get/add_post/...`,
       `R/batch.R` + `.worker_batch_expr`: `batch = list(max_size, max_wait_ms,
       content_type)` en rutas async, handler `function(.reqs, .ctx)`,
       fan-out por elemento (valor plano/Response/HTTPError/error),
-      timeouts/expiración en cola 504, cancelación nativa, parse_body=FALSE
-      en worker, flush en drain y contabilidad de max_in_flight por request.
-      Tests: `inst/tinytest/test-batch.R`. Limpieza pre-release: `handler` en lugar
+      timeouts/expiración en cola 504, cancelación nativa, `parse_body`
+      default `FALSE` en batch (decodificación en worker), flush en drain y
+      contabilidad de max_in_flight por request. Tests:
+      `inst/tinytest/test-batch.R`; bench `/predict_batch` (~1600 req/s con
+      handler de 10 ms/batch vs ~400 req/s con 10 ms por request en 4
+      workers). Limpieza pre-release: `handler` en lugar
       de `FUN` en `add_route/add_get/add_post`; `BackendNanonext$start(port)`
       sin alias `http_port`; eliminada la interfaz abstracta `Backend`.
 

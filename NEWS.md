@@ -58,8 +58,10 @@
   can be a plain value, a [Response]/[HTTPError] or an error condition.
   Includes per-item response middleware/fan-out, length mismatch/global errors,
   timeout/cancellation with `504` per request, queued-item expiry, worker-side
-  decoding with `parse_body = FALSE`, `max_in_flight` accounting per HTTP
-  request and immediate flush of partial batches on graceful drain.
+  decoding (`parse_body` defaults to `FALSE` on batch routes unless set to
+  `TRUE`), `max_in_flight` accounting per HTTP request and immediate flush of
+  partial batches on graceful drain. `inst/bench.R` adds a `/predict_batch`
+  benchmark route (10 ms vectorized handler, batch size 32).
 * Worker lifecycle and local state: `Application$worker_setup()` returns a
   worker-local state object (for example a DBI pool) exposed by reference as
   `request$context$worker`; `on_worker_start()` and `on_shutdown()` hooks run

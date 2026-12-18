@@ -325,7 +325,8 @@ JSON parsing) runs in the coordinator before dispatch. Set
 to the worker and decode it there with the default content handlers,
 keeping JSON parsing off the coordinator event loop. Only supported
 for asynchronous routes; request middlewares see the raw body for
-such routes.}
+such routes. Default \code{TRUE}, except on routes with \code{batch} where it
+defaults to \code{FALSE} unless explicitly set to \code{TRUE}.}
       \item{\code{batch}}{Optional micro-batching configuration for asynchronous
 routes: \code{list(max_size = 32L, max_wait_ms = 5L, content_type = NULL)}.
 Requests for the route are collected in the coordinator until

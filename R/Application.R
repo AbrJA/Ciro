@@ -301,7 +301,8 @@ Application = R6::R6Class(
     #'   to the worker and decode it there with the default content handlers,
     #'   keeping JSON parsing off the coordinator event loop. Only supported
     #'   for asynchronous routes; request middlewares see the raw body for
-    #'   such routes.
+    #'   such routes. Default `TRUE`, except on routes with `batch` where it
+    #'   defaults to `FALSE` unless explicitly set to `TRUE`.
     #' @param batch Optional micro-batching configuration for asynchronous
     #'   routes: `list(max_size = 32L, max_wait_ms = 5L, content_type = NULL)`.
     #'   Requests for the route are collected in the coordinator until
@@ -321,6 +322,7 @@ Application = R6::R6Class(
     add_route = function(path, method, handler, match = c("exact", "partial", "regex"),
                          async = NULL, stream = FALSE, defer = FALSE,
                          timeout = NULL, parse_body = TRUE, batch = NULL, ...) {
+      parse_body_missing = missing(parse_body)
       checkmate::assert_string(path, min.chars = 1L, pattern = "^/")
       checkmate::assert_choice(method, private$supported_methods)
       checkmate::assert_function(handler, nargs = 2L)
@@ -329,6 +331,9 @@ Application = R6::R6Class(
       checkmate::assert_flag(defer)
       checkmate::assert_number(timeout, lower = 0, finite = TRUE, null.ok = TRUE)
       checkmate::assert_flag(parse_body)
+      if (!is.null(batch) && parse_body_missing) {
+        parse_body = FALSE
+      }
       if (!is.null(batch) && (isTRUE(stream) || isTRUE(defer))) {
         stop("batch is only supported for asynchronous routes (async = TRUE)")
       }
