@@ -373,9 +373,10 @@ Guidelines for filing issues / pull requests:
 
 - [RestRserve](https://github.com/rexyai/RestRserve) - framework Ciro is
   derived from
-- [Rook](https://github.com/jeffreyhorner/Rook)
-- [FastRWeb](https://CRAN.R-project.org/package=FastRWeb)
-- [opencpu](https://www.opencpu.org/)
-- [plumber](https://www.rplumber.io/)
-- [fiery](https://github.com/thomasp85/fiery)
-- [jug](https://github.com/Bart6114/jug) (development discontinued)
+- [plumber](https://www.rplumber.io/) - widely used R API framework built on
+  [httpuv](https://github.com/rstudio/httpuv)
+- [plumber2](https://plumber2.posit.co/) - next-generation plumber with async
+  handlers and OpenAPI support
+- [ambiorix](https://ambiorix.dev/) - lightweight R web framework
+- [httpuv](https://github.com/rstudio/httpuv) - low-level HTTP/WebSocket server
+  used by several R web frameworks
