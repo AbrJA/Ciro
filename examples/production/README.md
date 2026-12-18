@@ -109,12 +109,12 @@ Observations:
    worker each (theoretical ceiling 4 / 5 ms = 800 req/s). Each worker
    process reaches ~185 req/s alone; raise `INPROC_WORKERS` to add compute
    workers per process.
-7. Servers running with `serve(background = FALSE)` are supervised and
+7. Servers running with blocking `serve()` are supervised and
    restart crashed workers; `Ctrl+C` (SIGINT) stops nginx and all workers.
 
 ## How the proxy configuration is generated
 
-`runner.R` calls `serve(app, port = PORT, workers = WORKERS, nginx = FALSE,
+`runner.R` calls blocking `serve(app, port = PORT, workers = WORKERS, nginx = FALSE,
 config_dir = CONFIG_DIR)`: the workers are started on `127.0.0.1:(PORT+1..N)`
 and `serve()` writes `CONFIG_DIR/nginx.conf` adapted to the application. With
 the default `mirai`/`mizu` executor this is a hybrid application (`/ping` and

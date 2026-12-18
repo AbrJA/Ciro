@@ -99,7 +99,7 @@ if (identical(Sys.getenv("NOT_CRAN", "FALSE"), "TRUE")) {
     try(nanonext::call_aio(aio), silent = TRUE)
   }
 
-  # 3. serve(background = TRUE) handle$stop() asks workers to drain and waits.
+  # 3. serve_background() handle$stop() asks workers to drain and waits.
   drain_test_serve_handle = function() {
     app = Application$new(content_type = "text/plain", executor = "mizu", n_workers = 1L)
     app$logger$set_log_level("off")
@@ -112,9 +112,9 @@ if (identical(Sys.getenv("NOT_CRAN", "FALSE"), "TRUE")) {
     dir.create(cfg_dir, recursive = TRUE)
     port = 12893L
     worker_port = port + 1L
-    handle = suppressMessages(serve(
+    handle = suppressMessages(serve_background(
       app, port = port, workers = 1L, n_workers = 1L, host = "127.0.0.1",
-      config_dir = cfg_dir, background = TRUE, nginx = FALSE,
+      config_dir = cfg_dir, nginx = FALSE,
       startup_timeout = 25, shutdown_timeout = 5, log_level = "off"
     ))
     on.exit({
@@ -151,7 +151,7 @@ if (identical(Sys.getenv("NOT_CRAN", "FALSE"), "TRUE")) {
     })
     app$add_get("/ping", function(request, response) response$set_body("pong"), async = FALSE)
     serve(app, port = %d, workers = 1L, n_workers = 1L, host = "127.0.0.1",
-          config_dir = %s, background = FALSE, nginx = FALSE,
+          config_dir = %s, nginx = FALSE,
           startup_timeout = 25, shutdown_timeout = 5, log_level = "off")
     ', port, shQuote(file.path(tmp_dir, "cfg")))
     writeLines(code, script)

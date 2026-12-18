@@ -11,7 +11,6 @@ serve(
   n_workers = 1L,
   host = "0.0.0.0",
   config_dir = file.path(tempdir(), "ciro-serve"),
-  background = TRUE,
   nginx = NULL,
   startup_timeout = 30,
   shutdown_timeout = 30,
@@ -40,10 +39,6 @@ executor is \code{"sync"}.}
 logs and the generated \code{nginx.conf} are written. Defaults to a
 subdirectory of the session temporary directory.}
 
-\item{background}{Return immediately (TRUE) or block while the workers
-run (FALSE). In blocking mode the workers are supervised (\code{supervise})
-and stopped on exit/interrupt.}
-
 \item{nginx}{Logical: use nginx in front of the workers. \code{NULL} (default)
 enables it when an \code{nginx} executable is found on the PATH; when
 disabled (or unavailable) each worker listens on its own port and the
@@ -62,15 +57,15 @@ deferred requests to finish when the server receives \code{SIGTERM}/\code{SIGINT
 configuration are serialized to the workers). Defaults to
 \link{BackendNanonext}.}
 
-\item{supervise}{When blocking (\code{background = FALSE}), periodically check
-that the workers are alive and restart the ones that died.}
+\item{supervise}{Periodically check that the workers are alive and restart
+the ones that died.}
 
 \item{...}{Additional arguments passed to the backend \code{start()} method
 inside each worker (e.g. \code{tls}).}
 }
 \value{
-A \code{CiroServe} object (invisibly when \code{background = TRUE}) with
-\verb{$stop()} to terminate the workers (and nginx).
+Invisibly returns the stopped \code{CiroServe} handle when the server
+exits. Use \code{\link[=serve_background]{serve_background()}} to obtain a live handle.
 }
 \description{
 Starts \code{workers} independent R processes, each running a copy of the
@@ -81,6 +76,12 @@ front of them on a single public port. This is the R equivalent of
 worker process owns its own HTTP server, so request parsing, routing and
 response writing run in parallel across CPU cores.
 
+\code{serve()} blocks until the server stops, supervises the workers (restarting
+crashed ones when \code{supervise = TRUE}) and handles \code{SIGTERM}/\code{SIGINT} with a
+graceful drain. Use \code{\link[=serve_background]{serve_background()}} to start the same server and get a
+\code{CiroServe} handle immediately (for tests, orchestration, metrics and hot
+reload).
+
 The application is serialized to disk and loaded by each worker, so any
 objects referenced by the handlers must be serializable. Objects
 registered with \code{Application$share()} (mori shared memory) stay attached
@@ -88,11 +89,14 @@ to the \code{serve()} process: keep it alive while the workers run.
 
 The generated nginx configuration is adapted to the application: pure
 synchronous applications keep HTTP/1.1 connections alive and nginx pools
-them; routes that need nanonext's streaming handler (asynchronous handlers
+them; routes that need nanonext's streaming handler (asynchronous, deferred
 and streaming routes, chunked responses that hijack the connection) get
 dedicated locations using HTTP/1.0 with \code{Connection: close} and without
 proxy buffering, while the rest of a hybrid application keeps the
 keepalive upstream pool. Only a catch-all streaming route (for example a
 template whose static prefix is \code{/}) switches nginx to streaming mode for
 the whole application.
+}
+\seealso{
+\code{\link[=serve_background]{serve_background()}}, \link{Application}\verb{$run()}
 }

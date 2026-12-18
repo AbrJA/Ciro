@@ -11,7 +11,7 @@ serve_worker(spec_file)
 }
 \description{
 Internal function executed by each worker process started by \code{\link[=serve]{serve()}} or
-by \link{BackendNanonext}\verb{$start(background = TRUE)}. Reads a serialized
+by \code{\link[=serve_background]{serve_background()}} or \link{BackendNanonext}\verb{$start(background = TRUE)}. Reads a serialized
 specification, registers its PID and starts the backend. Not intended to
 be called directly.
 }

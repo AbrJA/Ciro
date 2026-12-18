@@ -181,9 +181,9 @@ if (identical(Sys.getenv("NOT_CRAN", "FALSE"), "TRUE")) {
       st$n = st$n + 1L
       response$set_body(list(pid = st$pid, n = st$n, started = st$started))
     }, async = FALSE)
-    handle = suppressMessages(serve(
+    handle = suppressMessages(serve_background(
       app, port = port, workers = 2L, n_workers = 1L, host = "127.0.0.1",
-      config_dir = cfg_dir, background = TRUE, nginx = FALSE,
+      config_dir = cfg_dir, nginx = FALSE,
       startup_timeout = 25, shutdown_timeout = 5, log_level = "off"
     ))
     on.exit({

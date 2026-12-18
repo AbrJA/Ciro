@@ -62,16 +62,15 @@ run_hybrid_http = function() {
     )
   }, defer = TRUE)
 
-  # serve() with background=TRUE returns after workers are ready and writes
-  # the nginx configuration even when nginx is not started.
-  handle = serve(
+  # serve_background() returns after workers are ready and writes the nginx
+  # configuration even when nginx is not started.
+  handle = serve_background(
     app,
     port = port,
     workers = 1L,
     n_workers = 1L,
     config_dir = tmp_dir,
     nginx = FALSE,
-    background = TRUE,
     log_level = "off"
   )
   on.exit(try(handle$stop(), silent = TRUE), add = TRUE)

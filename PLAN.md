@@ -161,7 +161,9 @@ conservando la API pública actual: `Application$new()`, `add_get/add_post/...`,
       fan-out por elemento (valor plano/Response/HTTPError/error),
       timeouts/expiración en cola 504, cancelación nativa, `parse_body`
       default `FALSE` en batch (decodificación en worker), flush en drain y
-      contabilidad de max_in_flight por request. Tests:
+      contabilidad de max_in_flight por request. API de serving separada:
+      `serve()` bloqueante/supervisado y `serve_background()` con handle
+      `CiroServe` (sin flag `background`). Tests:
       `inst/tinytest/test-batch.R`; bench `/predict_batch` (~1600 req/s con
       handler de 10 ms/batch vs ~400 req/s con 10 ms por request en 4
       workers). Limpieza pre-release: `handler` en lugar

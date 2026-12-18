@@ -4,8 +4,9 @@
 \alias{CiroServe}
 \title{Handle for a multi-process Ciro server}
 \description{
-Created by \code{serve()}. Holds the process ids of the workers and the nginx
-proxy, and provides \verb{$stop()}.
+Created by \code{\link[=serve_background]{serve_background()}}. Holds the process ids of the workers and
+the nginx proxy, and provides \verb{$stop()}, \verb{$metrics()}, \verb{$broadcast()} and
+\verb{$update_shared()}.
 }
 \section{Public fields}{
   \if{html}{\out{<div class="r6-fields">}}
@@ -87,7 +88,7 @@ proxy, and provides \verb{$stop()}.
 \subsection{\code{CiroServe$broadcast()}}{
   Broadcasts an R object to every worker process. Workers invoke the
 callbacks registered with \code{Application$on_message()}. Only available
-when the handle was returned by \code{serve(background = TRUE)}.
+when the handle was returned by \code{serve_background()}.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{CiroServe$broadcast(message)}

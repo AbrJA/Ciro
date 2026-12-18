@@ -117,7 +117,9 @@ Ciro.headers.split = c(
   assign('HTTPError', HTTPErrorFactory$new(), envir = parent.env(environment()))
   assign('.req', Request$new(), envir = parent.env(environment()))
   assign('.res', Response$new(), envir = parent.env(environment()))
-  .scrub_r6_srcref(environment(.onLoad))
+  if (!any(c("roxygen2", "pkgload") %in% loadedNamespaces())) {
+    .scrub_r6_srcref(environment(.onLoad))
+  }
 } # nocov end
 
 #' @name IDE-hints

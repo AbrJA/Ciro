@@ -2,7 +2,7 @@
 #'
 #' @description
 #' Internal function executed by each worker process started by [serve()] or
-#' by [BackendNanonext]`$start(background = TRUE)`. Reads a serialized
+#' by [serve_background()] or [BackendNanonext]`$start(background = TRUE)`. Reads a serialized
 #' specification, registers its PID and starts the backend. Not intended to
 #' be called directly.
 #' @param spec_file Path to the worker specification RDS file.
@@ -211,87 +211,24 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
   )
 }
 
-#' @title Serve an Application from multiple worker processes
-#'
-#' @description
-#' Starts `workers` independent R processes, each running a copy of the
-#' application, and (when `nginx` is available) an nginx reverse proxy in
-#' front of them on a single public port. This is the R equivalent of
-#' `gunicorn -w N` / `uvicorn --workers N`: unlike the in-process
-#' `mirai`/`mizu` executors (which parallelise handler execution only), each
-#' worker process owns its own HTTP server, so request parsing, routing and
-#' response writing run in parallel across CPU cores.
-#'
-#' The application is serialized to disk and loaded by each worker, so any
-#' objects referenced by the handlers must be serializable. Objects
-#' registered with `Application$share()` (mori shared memory) stay attached
-#' to the `serve()` process: keep it alive while the workers run.
-#'
-#' The generated nginx configuration is adapted to the application: pure
-#' synchronous applications keep HTTP/1.1 connections alive and nginx pools
-#' them; routes that need nanonext's streaming handler (asynchronous handlers
-#' and streaming routes, chunked responses that hijack the connection) get
-#' dedicated locations using HTTP/1.0 with `Connection: close` and without
-#' proxy buffering, while the rest of a hybrid application keeps the
-#' keepalive upstream pool. Only a catch-all streaming route (for example a
-#' template whose static prefix is `/`) switches nginx to streaming mode for
-#' the whole application.
-#'
-#' @param app [Application] object.
-#' @param port Public port. With nginx, the proxy listens here and workers
-#'   are bound to `port + 1`, `port + 2`, ...
-#' @param workers Number of worker processes (typically one per CPU core).
-#' @param n_workers Number of async executors (`mirai` daemons or `mizu`
-#'   pool) started inside each worker process. Ignored when the application
-#'   executor is `"sync"`.
-#' @param host Host the nginx proxy binds to (workers always bind to
-#'   `127.0.0.1`).
-#' @param config_dir Directory where the application RDS, worker specs,
-#'   logs and the generated `nginx.conf` are written. Defaults to a
-#'   subdirectory of the session temporary directory.
-#' @param background Return immediately (TRUE) or block while the workers
-#'   run (FALSE). In blocking mode the workers are supervised (`supervise`)
-#'   and stopped on exit/interrupt.
-#' @param nginx Logical: use nginx in front of the workers. `NULL` (default)
-#'   enables it when an `nginx` executable is found on the PATH; when
-#'   disabled (or unavailable) each worker listens on its own port and the
-#'   proxy configuration is only generated for manual use.
-#' @param startup_timeout Seconds to wait for the workers to become ready.
-#' @param shutdown_timeout Seconds workers wait for in-flight asynchronous or
-#'   deferred requests to finish when the server receives `SIGTERM`/`SIGINT`
-#'   (graceful drain). New requests during the drain receive `503 Service
-#'   Unavailable`; nginx is asked to quit gracefully first when used. Default
-#'   `30`.
-#' @param log_level Log level passed to each worker application.
-#' @param backend [BackendNanonext] object used to run each worker (its class and
-#'   configuration are serialized to the workers). Defaults to
-#'   [BackendNanonext].
-#' @param supervise When blocking (`background = FALSE`), periodically check
-#'   that the workers are alive and restart the ones that died.
-#' @param ... Additional arguments passed to the backend `start()` method
-#'   inside each worker (e.g. `tls`).
-#' @return A `CiroServe` object (invisibly when `background = TRUE`) with
-#'   `$stop()` to terminate the workers (and nginx).
-#' @export
-#'
-serve = function(app, port = 8080L, workers = 2L, n_workers = 1L,
-                 host = "0.0.0.0", config_dir = file.path(tempdir(), "ciro-serve"),
-                 background = TRUE, nginx = NULL, startup_timeout = 30,
-                 shutdown_timeout = 30, log_level = "info",
-                 backend = BackendNanonext$new(), supervise = TRUE, ...) {
+# Internal startup shared by serve() and serve_background().
+.serve_start = function(app, port = 8080L, workers = 2L, n_workers = 1L,
+                        host = "0.0.0.0",
+                        config_dir = file.path(tempdir(), "ciro-serve"),
+                        nginx = NULL, startup_timeout = 30,
+                        shutdown_timeout = 30, log_level = "info",
+                        backend = BackendNanonext$new(), ...) {
   checkmate::assert_r6(app, classes = "Application")
   port = checkmate::assert_int(port, lower = 1L, upper = 65535L)
   workers = checkmate::assert_int(workers, lower = 1L)
   n_workers = checkmate::assert_int(n_workers, lower = 1L)
   checkmate::assert_string(host)
   checkmate::assert_string(config_dir)
-  checkmate::assert_flag(background)
   checkmate::assert_flag(nginx, null.ok = TRUE)
   checkmate::assert_number(startup_timeout, lower = 1)
   checkmate::assert_number(shutdown_timeout, lower = 0)
   checkmate::assert_string(log_level)
   checkmate::assert_r6(backend, classes = "BackendNanonext")
-  checkmate::assert_flag(supervise)
 
   if (is.null(nginx)) {
     nginx = nzchar(Sys.which("nginx"))
@@ -443,9 +380,101 @@ serve = function(app, port = 8080L, workers = 2L, n_workers = 1L,
                          config = nginx_conf, dir = config_dir,
                          public_port = port, bus = bus_sock, bus_url = bus_url,
                          metrics_urls = metrics_urls)
-  if (isTRUE(background)) {
-    return(invisible(handle))
-  }
+  list(
+    handle = handle,
+    spawn_worker = spawn_worker,
+    read_pid = read_pid,
+    pid_files = pid_files,
+    worker_ports = worker_ports,
+    startup_timeout = startup_timeout
+  )
+}
+
+#' @title Serve an Application from multiple worker processes
+#'
+#' @description
+#' Starts `workers` independent R processes, each running a copy of the
+#' application, and (when `nginx` is available) an nginx reverse proxy in
+#' front of them on a single public port. This is the R equivalent of
+#' `gunicorn -w N` / `uvicorn --workers N`: unlike the in-process
+#' `mirai`/`mizu` executors (which parallelise handler execution only), each
+#' worker process owns its own HTTP server, so request parsing, routing and
+#' response writing run in parallel across CPU cores.
+#'
+#' `serve()` blocks until the server stops, supervises the workers (restarting
+#' crashed ones when `supervise = TRUE`) and handles `SIGTERM`/`SIGINT` with a
+#' graceful drain. Use [serve_background()] to start the same server and get a
+#' `CiroServe` handle immediately (for tests, orchestration, metrics and hot
+#' reload).
+#'
+#' The application is serialized to disk and loaded by each worker, so any
+#' objects referenced by the handlers must be serializable. Objects
+#' registered with `Application$share()` (mori shared memory) stay attached
+#' to the `serve()` process: keep it alive while the workers run.
+#'
+#' The generated nginx configuration is adapted to the application: pure
+#' synchronous applications keep HTTP/1.1 connections alive and nginx pools
+#' them; routes that need nanonext's streaming handler (asynchronous, deferred
+#' and streaming routes, chunked responses that hijack the connection) get
+#' dedicated locations using HTTP/1.0 with `Connection: close` and without
+#' proxy buffering, while the rest of a hybrid application keeps the
+#' keepalive upstream pool. Only a catch-all streaming route (for example a
+#' template whose static prefix is `/`) switches nginx to streaming mode for
+#' the whole application.
+#'
+#' @param app [Application] object.
+#' @param port Public port. With nginx, the proxy listens here and workers
+#'   are bound to `port + 1`, `port + 2`, ...
+#' @param workers Number of worker processes (typically one per CPU core).
+#' @param n_workers Number of async executors (`mirai` daemons or `mizu`
+#'   pool) started inside each worker process. Ignored when the application
+#'   executor is `"sync"`.
+#' @param host Host the nginx proxy binds to (workers always bind to
+#'   `127.0.0.1`).
+#' @param config_dir Directory where the application RDS, worker specs,
+#'   logs and the generated `nginx.conf` are written. Defaults to a
+#'   subdirectory of the session temporary directory.
+#' @param nginx Logical: use nginx in front of the workers. `NULL` (default)
+#'   enables it when an `nginx` executable is found on the PATH; when
+#'   disabled (or unavailable) each worker listens on its own port and the
+#'   proxy configuration is only generated for manual use.
+#' @param startup_timeout Seconds to wait for the workers to become ready.
+#' @param shutdown_timeout Seconds workers wait for in-flight asynchronous or
+#'   deferred requests to finish when the server receives `SIGTERM`/`SIGINT`
+#'   (graceful drain). New requests during the drain receive `503 Service
+#'   Unavailable`; nginx is asked to quit gracefully first when used. Default
+#'   `30`.
+#' @param log_level Log level passed to each worker application.
+#' @param backend [BackendNanonext] object used to run each worker (its class and
+#'   configuration are serialized to the workers). Defaults to
+#'   [BackendNanonext].
+#' @param supervise Periodically check that the workers are alive and restart
+#'   the ones that died.
+#' @param ... Additional arguments passed to the backend `start()` method
+#'   inside each worker (e.g. `tls`).
+#' @return Invisibly returns the stopped `CiroServe` handle when the server
+#'   exits. Use [serve_background()] to obtain a live handle.
+#' @export
+#' @seealso [serve_background()], [Application]`$run()`
+#'
+serve = function(app, port = 8080L, workers = 2L, n_workers = 1L,
+                 host = "0.0.0.0", config_dir = file.path(tempdir(), "ciro-serve"),
+                 nginx = NULL, startup_timeout = 30,
+                 shutdown_timeout = 30, log_level = "info",
+                 backend = BackendNanonext$new(), supervise = TRUE, ...) {
+  checkmate::assert_flag(supervise)
+  started = .serve_start(
+    app = app, port = port, workers = workers, n_workers = n_workers,
+    host = host, config_dir = config_dir, nginx = nginx,
+    startup_timeout = startup_timeout, shutdown_timeout = shutdown_timeout,
+    log_level = log_level, backend = backend, ...
+  )
+  handle = started$handle
+  spawn_worker = started$spawn_worker
+  read_pid = started$read_pid
+  pid_files = started$pid_files
+  worker_ports = started$worker_ports
+  startup_timeout = started$startup_timeout
 
   on.exit(handle$stop(), add = TRUE)
   cpp_install_shutdown_handler()
@@ -503,11 +532,46 @@ serve = function(app, port = 8080L, workers = 2L, n_workers = 1L,
   }
 }
 
+#' @title Start a multi-process Ciro server in the background
+#'
+#' @description
+#' Starts the same worker processes and optional nginx proxy as [serve()], but
+#' returns immediately with a live `CiroServe` handle (`$pids`, `$stop()`,
+#' `$metrics()`, `$broadcast()`, `$update_shared()`). Intended for tests,
+#' programmatic orchestration, metrics collection and hot reload from the same
+#' R process.
+#'
+#' The parent R process must stay alive while the server runs: it holds the
+#' worker message bus and shared memory references. Background handles do not
+#' automatically supervise or rolling-restart workers; use blocking [serve()]
+#' in production or an external process supervisor.
+#'
+#' @inheritParams serve
+#' @return A `CiroServe` handle.
+#' @export
+#' @seealso [serve()], [CiroServe]
+#'
+serve_background = function(app, port = 8080L, workers = 2L, n_workers = 1L,
+                            host = "0.0.0.0",
+                            config_dir = file.path(tempdir(), "ciro-serve"),
+                            nginx = NULL, startup_timeout = 30,
+                            shutdown_timeout = 30, log_level = "info",
+                            backend = BackendNanonext$new(), ...) {
+  started = .serve_start(
+    app = app, port = port, workers = workers, n_workers = n_workers,
+    host = host, config_dir = config_dir, nginx = nginx,
+    startup_timeout = startup_timeout, shutdown_timeout = shutdown_timeout,
+    log_level = log_level, backend = backend, ...
+  )
+  started$handle
+}
+
 #' @title Handle for a multi-process Ciro server
 #'
 #' @description
-#' Created by `serve()`. Holds the process ids of the workers and the nginx
-#' proxy, and provides `$stop()`.
+#' Created by [serve_background()]. Holds the process ids of the workers and
+#' the nginx proxy, and provides `$stop()`, `$metrics()`, `$broadcast()` and
+#' `$update_shared()`.
 #' @export
 #'
 CiroServe = R6::R6Class(
@@ -561,12 +625,12 @@ CiroServe = R6::R6Class(
     #' @description
     #' Broadcasts an R object to every worker process. Workers invoke the
     #' callbacks registered with `Application$on_message()`. Only available
-    #' when the handle was returned by `serve(background = TRUE)`.
+    #' when the handle was returned by `serve_background()`.
     #' @param message Object to broadcast.
     #' @return `self` invisibly.
     broadcast = function(message) {
       if (is.null(self$bus)) {
-        stop("serve() message bus is not available", call. = FALSE)
+        stop("serve_background() message bus is not available", call. = FALSE)
       }
       nanonext::send(self$bus, message)
       return(invisible(self))
@@ -583,7 +647,7 @@ CiroServe = R6::R6Class(
     update_shared = function(name, object) {
       checkmate::assert_string(name, min.chars = 1L)
       if (is.null(self$bus)) {
-        stop("serve() message bus is not available", call. = FALSE)
+        stop("serve_background() message bus is not available", call. = FALSE)
       }
       if (requireNamespace("mori", quietly = TRUE)) {
         object = mori::share(object)

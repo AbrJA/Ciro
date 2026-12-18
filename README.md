@@ -115,8 +115,9 @@ response with `.res$set_content_type()` / `.res$json()`).
 - **Performance**: C++ router, request parser and response assembly;
   single-call sync fast path; pooled `Request`/`Response` objects; cached
   `yyjsonr` options; direct completion hooks for `mirai`/`mizu`.
-- **Production**: multi-process `serve()` with generated nginx configuration,
-  graceful drain on `SIGTERM`/`SIGINT`, per-route timeouts (`504`),
+- **Production**: blocking, supervised multi-process `serve()` with generated
+  nginx configuration and `serve_background()` handles, graceful drain on
+  `SIGTERM`/`SIGINT`, per-route timeouts (`504`),
   backpressure (`503` + `Retry-After`), body/stream limits (`413`/`503`),
   Prometheus/JSON metrics and per-worker metrics aggregation, parent-to-worker
   message bus for hot shared-state updates, and a Docker production recipe.
@@ -356,10 +357,13 @@ serve(app, port = 8080, workers = 4)
 # printed together with the per-worker ports
 ```
 
-Without nginx the workers listen on `port + 1`, `port + 2`, ... and their
-process ids are exposed through the returned `CiroServe` handle (`$pids`,
-`$stop()`). In blocking mode (`background = FALSE`) the workers are supervised
-and restarted if they crash.
+`serve()` blocks and supervises the workers (restarting crashed ones when
+`supervise = TRUE`). For tests, programmatic orchestration, metrics and hot
+reload, use `handle <- serve_background(...)`: it starts the same workers and
+nginx, returns immediately with a live `CiroServe` handle and requires the
+parent R process to stay alive. Without nginx the workers listen on
+`port + 1`, `port + 2`, ... and their process ids are exposed through the
+handle (`$pids`, `$stop()`).
 
 `SIGTERM`/`SIGINT` triggers a graceful drain: the server stops accepting new
 clients, workers answer new requests with `503 Service Unavailable`, and
@@ -378,9 +382,9 @@ including the generated nginx configuration and measured numbers) lives in
 
 ### Hot reload and worker messages
 
-`serve(background = TRUE)` returns a handle with a small parent-to-workers
-message bus built on `nanonext` IPC pub/sub. Use `handle$update_shared()` to
-replace shared objects in every worker process without restarting, and
+`serve_background()` returns a handle with a small parent-to-workers message
+bus built on `nanonext` IPC pub/sub. Use `handle$update_shared()` to replace
+shared objects in every worker process without restarting, and
 `handle$broadcast()` to trigger callbacks registered with
 `Application$on_message()` (for example to invalidate a worker-local cache):
 
@@ -390,7 +394,7 @@ app$on_message(function(message) {
   if (identical(message$type, "invalidate-cache")) cache$clear()
 })
 
-handle = serve(app, port = 8080, workers = 4, background = TRUE)
+handle = serve_background(app, port = 8080, workers = 4)
 
 # later, from the process holding the handle:
 handle$update_shared("model", model_v2)   # mori shared, all workers reload
@@ -400,11 +404,10 @@ handle$broadcast(list(type = "invalidate-cache"))
 Shared objects published with `update_shared()` are converted with
 `mori::share()` and kept alive by the handle for the lifetime of the server;
 workers receive them as shared-memory references. The bus is local to the
-`serve()` host (workers are local processes); with the in-process `mirai`/
-`mizu` executors, updating `app$share()` in the coordinator is already picked
-up by new requests/tasks. In blocking mode (`background = FALSE`) the handle is
-internal to `serve()`, so call `serve(background = TRUE)` when you need to
-broadcast or reload at runtime.
+`serve_background()` host (workers are local processes); with the in-process
+`mirai`/`mizu` executors, updating `app$share()` in the coordinator is already
+picked up by new requests/tasks. Blocking `serve()` does not expose a handle;
+use `serve_background()` when you need to broadcast or reload at runtime.
 
 ## Backpressure, timeouts, limits and metrics
 
@@ -453,11 +456,11 @@ app$add_metrics("/metrics")  # Prometheus text (default) or format = "json"
   `queue_depth`, `rejected_503`, `timeouts_504`, `status_4xx` and `status_5xx`
   counters updated on the hot path (the `in_flight` counter is shared with
   graceful drain). `app$add_metrics(path, format = "prometheus")` exposes them
-  as a synchronous endpoint (`format = "json"` is also available). In `serve()`
-  deployments counters are per worker process; the background `CiroServe`
-  handle aggregates them on demand over a dedicated per-worker IPC socket
-  without going through nginx: `handle$metrics(timeout = 1)` returns
-  `list(total = ..., workers = ...)`.
+  as a synchronous endpoint (`format = "json"` is also available). In
+  `serve()`/`serve_background()` deployments counters are per worker process;
+  the `CiroServe` handle from `serve_background()` aggregates them on demand
+  over a dedicated per-worker IPC socket without going through nginx:
+  `handle$metrics(timeout = 1)` returns `list(total = ..., workers = ...)`.
 - **Request/stream limits**: `Application$new(max_body = ...)` rejects bodies
   larger than the limit with `413 Payload Too Large` before parsing;
   `max_streams = ...` rejects extra concurrent streaming responses with `503`
@@ -498,7 +501,7 @@ app$add_get("/items", function(.req, .res) {
 
 Lifecycle semantics per process:
 
-- `serve()` workers: each worker process runs `worker_setup()` and
+- `serve()` / `serve_background()` workers: each worker process runs `worker_setup()` and
   `on_worker_start()` before accepting requests; `on_shutdown()` runs during
   graceful shutdown after the worker drains and stops its async workers.
 - `mirai` daemons: setup and start hooks run once per daemon (eagerly through
@@ -661,11 +664,11 @@ Guidelines for filing issues / pull requests:
   before scheduling `later()` callbacks or keeping references across requests.
   Deferred handlers (`defer = TRUE`) receive dedicated per-request objects
   instead.
-- Deferred handlers and the `serve()` message bus rely on the `later` event
-  loop (`serve(background = FALSE)` does not expose the handle for
-  `$broadcast()`/`$update_shared()`). The message bus is local to one host.
-  `serve(background = TRUE)` also does not supervise or rolling-restart workers
-  itself; use the blocking mode or an external process supervisor for that.
+- Deferred handlers and the `serve_background()` message bus rely on the
+  `later` event loop; the blocking `serve()` does not expose a handle for
+  `$broadcast()`/`$update_shared()`. The message bus is local to one host.
+  `serve_background()` also does not supervise or rolling-restart workers
+  itself; use blocking `serve()` or an external process supervisor for that.
 - A single public port for `serve()` requires nginx; transparent multi-process
   binding (SO_REUSEPORT) is not exposed by nanonext yet.
 

@@ -26,6 +26,11 @@
   generated nginx configuration - the R equivalent of `gunicorn -w N` /
   `uvicorn --workers N`, for horizontal scaling across CPU cores.
 * Ergonomics and API polish:
+  * Serving API split: `serve()` now always blocks, supervises workers and
+    handles graceful drain (production entry point); `serve_background()`
+    starts the same server and returns a live `CiroServe` handle for tests,
+    orchestration, metrics and hot reload. The `background` argument was
+    removed.
   * First-release API cleanup: route registration uses `handler` instead of
     `FUN` (`add_route()`, `add_get()`, `add_post()`); `BackendNanonext$start()`
     uses `port` only (the `http_port` compatibility alias was removed) and the

@@ -43,6 +43,5 @@ serve(
   n_workers = inproc_workers,
   config_dir = config_dir,
   nginx = FALSE,
-  log_level = log_level,
-  background = FALSE
+  log_level = log_level
 )
