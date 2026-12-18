@@ -125,6 +125,34 @@ Response = R6::R6Class(
       return(invisible(self))
     },
     #' @description
+    #' Convenience helper: sets `content_type` to `"application/json"`, the
+    #' body and optionally the status code.
+    #' @param body Body to encode as JSON (list, atomic vector, data.frame...).
+    #' @param status Optional HTTP status code.
+    #' @return `self` invisibly.
+    json = function(body, status = NULL) {
+      if (!is.null(status)) {
+        self$set_status_code(as.integer(status))
+      }
+      self$set_content_type("application/json")
+      self$set_body(body)
+      invisible(self)
+    },
+    #' @description
+    #' Convenience helper: sets a text body and optionally the status code.
+    #' @param body Character body.
+    #' @param status Optional HTTP status code.
+    #' @param content_type Text media type (`"text/plain"` by default).
+    #' @return `self` invisibly.
+    text = function(body, status = NULL, content_type = "text/plain") {
+      if (!is.null(status)) {
+        self$set_status_code(as.integer(status))
+      }
+      self$set_content_type(content_type)
+      self$set_body(body)
+      invisible(self)
+    },
+    #' @description
     #' Determine whether or not the response header exists.
     #' @param name Header field name.
     #' @return Logical value.

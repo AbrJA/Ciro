@@ -80,6 +80,8 @@ and \code{body} is ignored.}
     \item \href{#method-Response-reset}{\code{Response$reset()}}
     \item \href{#method-Response-set_content_type}{\code{Response$set_content_type()}}
     \item \href{#method-Response-set_status_code}{\code{Response$set_status_code()}}
+    \item \href{#method-Response-json}{\code{Response$json()}}
+    \item \href{#method-Response-text}{\code{Response$text()}}
     \item \href{#method-Response-has_header}{\code{Response$has_header()}}
     \item \href{#method-Response-get_header}{\code{Response$get_header()}}
     \item \href{#method-Response-set_header}{\code{Response$set_header()}}
@@ -175,6 +177,54 @@ Ciro internals - resetting R6 class is much faster then initialize it.
       \item{\code{code}}{Status code as integer number.}
     }
     \if{html}{\out{</div>}}
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-Response-json"></a>}}
+\if{latex}{\out{\hypertarget{method-Response-json}{}}}
+\subsection{\code{Response$json()}}{
+  Convenience helper: sets \code{content_type} to \code{"application/json"}, the
+body and optionally the status code.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{Response$json(body, status = NULL)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{body}}{Body to encode as JSON (list, atomic vector, data.frame...).}
+      \item{\code{status}}{Optional HTTP status code.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    \code{self} invisibly.
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-Response-text"></a>}}
+\if{latex}{\out{\hypertarget{method-Response-text}{}}}
+\subsection{\code{Response$text()}}{
+  Convenience helper: sets a text body and optionally the status code.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{Response$text(body, status = NULL, content_type = "text/plain")}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{body}}{Character body.}
+      \item{\code{status}}{Optional HTTP status code.}
+      \item{\code{content_type}}{Text media type (\code{"text/plain"} by default).}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    \code{self} invisibly.
   }
 }
 

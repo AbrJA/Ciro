@@ -165,6 +165,7 @@ asynchronous handlers (\code{mirai} daemons or \code{mizu} pool size).}
     \item \href{#method-Application-finalize_deferred}{\code{Application$finalize_deferred()}}
     \item \href{#method-Application-metrics}{\code{Application$metrics()}}
     \item \href{#method-Application-add_metrics}{\code{Application$add_metrics()}}
+    \item \href{#method-Application-run}{\code{Application$run()}}
     \item \href{#method-Application-share}{\code{Application$share()}}
     \item \href{#method-Application-start_workers}{\code{Application$start_workers()}}
     \item \href{#method-Application-stop_workers}{\code{Application$stop_workers()}}
@@ -256,6 +257,7 @@ disables the limit.}
   stream = FALSE,
   defer = FALSE,
   timeout = NULL,
+  parse_body = TRUE,
   ...
 )}
     \if{html}{\out{</div>}}
@@ -317,6 +319,13 @@ with \code{async = TRUE} or \code{stream = TRUE}.}
 \code{NULL} (default) uses the application \code{timeout}. When exceeded the
 request is answered with \verb{504 Gateway Timeout}. Ignored for
 synchronous and streaming routes.}
+      \item{\code{parse_body}}{Whether the default request body decoding (for example
+JSON parsing) runs in the coordinator before dispatch. Set
+\code{parse_body = FALSE} on an \code{async = TRUE} route to pass the raw body
+to the worker and decode it there with the default content handlers,
+keeping JSON parsing off the coordinator event loop. Only supported
+for asynchronous routes; request middlewares see the raw body for
+such routes.}
       \item{\code{...}}{Not used.}
     }
     \if{html}{\out{</div>}}
@@ -760,6 +769,45 @@ returns the counters as a JSON object. In multi-process deployments
   }
   \subsection{Returns}{
     \code{self} invisibly.
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-Application-run"></a>}}
+\if{latex}{\out{\hypertarget{method-Application-run}{}}}
+\subsection{\code{Application$run()}}{
+  Runs the application in the current R process using the built-in
+nanonext HTTP backend. Convenience entry point for development and
+single-process deployments; for multiple worker processes behind nginx
+use \code{\link[=serve]{serve()}}.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{Application$run(
+  port = 8080L,
+  host = "127.0.0.1",
+  tls = NULL,
+  n_workers = NULL,
+  shutdown_timeout = 30,
+  ...
+)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{port}}{HTTP port.}
+      \item{\code{host}}{Host (interface) to bind to.}
+      \item{\code{tls}}{Path to a PEM certificate or a \code{nanonext::tls_config()} object.}
+      \item{\code{n_workers}}{Number of async workers (\code{mirai}/\code{mizu}), \code{NULL} keeps
+the application configuration.}
+      \item{\code{shutdown_timeout}}{Seconds to wait for in-flight async/deferred
+requests on \code{SIGTERM}/\code{SIGINT}.}
+      \item{\code{...}}{Additional arguments passed to \link{BackendNanonext}\verb{$start()}.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    Invisibly \code{self} when the server stops.
   }
 }
 

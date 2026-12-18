@@ -2,6 +2,7 @@
 
 run_metrics_http = function() {
   port = 12897L
+  worker_url = sprintf("http://127.0.0.1:%d", port)
   app = Application$new(
     content_type = "text/plain",
     executor = "mizu",
@@ -48,6 +49,14 @@ run_metrics_http = function() {
   app$add_post("/upload", function(request, response) {
     response$set_body(paste0("len:", length(request$body)))
   }, async = FALSE)
+  app$add_get("/fetch_ping", function(request, response) {
+    promises::then(
+      ciro_fetch(paste0(worker_url, "/ping"), .req = request, response = TRUE),
+      function(value) {
+        response$json(list(status = value$status, data = value$data))
+      }
+    )
+  }, defer = TRUE, timeout = 0.8)
   app$add_get("/stream", function(request, response) {
     response$set_content_type("text/event-stream")
     response$set_stream(function(stream) {
@@ -179,6 +188,14 @@ run_metrics_http = function() {
   expect_equal(as.integer(m$rejected_503), 2L)
   expect_equal(as.integer(m$status_5xx), 5L)
   expect_equal(as.integer(m$timeouts_504), 2L)
+
+  # ciro_fetch helper returns a promise for deferred outbound HTTP and
+  # inherits the route timeout from request$context$timeout_ms
+  res = curl::curl_fetch_memory(paste0(base, "/fetch_ping"))
+  expect_equal(res$status_code, 200L)
+  body_fetch = yyjsonr::read_json_raw(res$content)
+  expect_equal(as.integer(body_fetch$status), 200L)
+  expect_equal(body_fetch$data, "pong")
 
   # max_streams = 1: second concurrent stream is rejected with 503 + Retry-After
   aio_stream = nanonext::ncurl_aio(paste0(base, "/stream"), response = TRUE)

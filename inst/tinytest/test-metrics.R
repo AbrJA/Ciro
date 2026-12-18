@@ -127,6 +127,23 @@ expect_equal(app_tk$metrics()$timeouts_504, 1L)
 expect_equal(app_tk$metrics()$in_flight, 0L)
 app_tk$stop_workers()
 
+# --- mirai native timeout (.timeout) maps to 504 ---
+app_my = Application$new(content_type = "text/plain", executor = "mirai", n_workers = 1L)
+app_my$logger$set_log_level("off")
+app_my$add_get("/slow", function(request, response) {
+  Sys.sleep(1.5)
+  response$set_body("late")
+}, async = TRUE, timeout = 0.15)
+task_my = app_my$process_request(Request$new(path = "/slow"))
+t0 = Sys.time()
+rs_my = app_my$process_task(task_my)
+elapsed_my = as.numeric(difftime(Sys.time(), t0, units = "secs"))
+expect_equal(rs_my$status_code, 504L)
+expect_equal(app_my$metrics()$timeouts_504, 1L)
+expect_equal(app_my$metrics()$in_flight, 0L)
+expect_true(elapsed_my < 1.0)
+app_my$stop_workers()
+
 # --- mizu capacity exhaustion maps to 503 (no blocking submit) ---
 app_m = Application$new(content_type = "text/plain", executor = "mizu", n_workers = 1L)
 app_m$logger$set_log_level("off")

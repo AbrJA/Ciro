@@ -8,6 +8,9 @@
 #' @param spec_file Path to the worker specification RDS file.
 #' @keywords internal
 serve_worker = function(spec_file) {
+  if (!"package:Ciro" %in% search()) {
+    suppressPackageStartupMessages(library(Ciro))
+  }
   spec = readRDS(spec_file)
   if (!is.null(spec$pid_file)) {
     writeLines(as.character(Sys.getpid()), spec$pid_file)
@@ -30,11 +33,11 @@ serve_worker = function(spec_file) {
   }
   backend = spec$backend
   args = c(
-    list(app = app, http_port = spec$port, host = spec$host),
+    list(app = app, port = spec$port, host = spec$host),
     spec$extra
   )
   args$app = app
-  args$http_port = spec$port
+  args$port = spec$port
   args$host = spec$host
   if (!is.null(spec$n_workers)) {
     args$n_workers = spec$n_workers

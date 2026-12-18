@@ -34,14 +34,14 @@ Creates Backend object.
   Starts backend.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
-    \preformatted{Backend$start(app, http_port = 8080, ...)}
+    \preformatted{Backend$start(app, port = 8080, ...)}
     \if{html}{\out{</div>}}
   }
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
       \item{\code{app}}{\link{Application} object.}
-      \item{\code{http_port}}{HTTP port.}
+      \item{\code{port}}{HTTP port.}
       \item{\code{...}}{Passed to backend.}
     }
     \if{html}{\out{</div>}}

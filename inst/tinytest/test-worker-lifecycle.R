@@ -159,7 +159,7 @@ expect_equal(Ciro:::.get_executor_adapter("mirai")$name, "mirai")
 expect_error(Ciro:::.get_executor_adapter("nope"))
 expect_true(Ciro:::.executor_capabilities("mizu")$cancel)
 expect_true(Ciro:::.executor_capabilities("mizu")$shared_memory)
-expect_false(Ciro:::.executor_capabilities("mirai")$cancel)
+expect_true(Ciro:::.executor_capabilities("mirai")$cancel)
 expect_true(Ciro:::.executor_capabilities("mirai")$timeout)
 
 if (identical(Sys.getenv("NOT_CRAN", "FALSE"), "TRUE")) {

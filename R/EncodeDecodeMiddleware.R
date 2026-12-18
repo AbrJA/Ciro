@@ -29,6 +29,9 @@ EncodeDecodeMiddleware = R6::R6Class(
       self$id = id
 
       self$process_request = function(request, response) {
+        if (isTRUE(request$context$.ciro_lazy_decode)) {
+          return(invisible(TRUE))
+        }
         body = request$body
         # fast path: requests without content type and body need no decoding
         if (is.null(request$content_type) &&

@@ -12,7 +12,8 @@ Named in honor of **Ciro Jaimes**.
 
 - Requests are served by the [nanonext](https://github.com/shikokuchuo/nanonext)
   HTTP server (C level, keep-alive, cross-platform Linux/macOS/Windows, TLS and
-  WebSockets).
+  streaming; WebSockets are supported at the nanonext layer but Ciro does not
+  yet expose a WebSocket route API).
 - Heavy handlers run asynchronously in background workers:
   [mirai](https://github.com/shikokuchuo/mirai) daemons (no `fork()`, safe with
   OpenBLAS/data.table/torch, can scale to remote machines) or a local
@@ -31,23 +32,32 @@ library(Ciro)
 
 app = Application$new()
 
-app$add_get(
-  path = "/health",
-  FUN = function(.req, .res) {
-    .res$set_body("OK")
-  })
+app$add_get("/health", function(.req, .res) {
+  .res$text("OK")
+})
 
-app$add_post(
-  path = "/addone",
-  FUN = function(.req, .res) {
-    result = list(x = .req$body$x + 1L)
-    .res$set_content_type("application/json")
-    .res$set_body(result)
-  })
+app$add_post("/addone", function(.req, .res) {
+  .res$json(list(x = .req$body$x + 1L))
+})
 
-backend = BackendNanonext$new()
-backend$start(app, http_port = 8080)
+# Development / single process (uses the built-in nanonext backend):
+app$run(port = 8080)
+
+# Production / multiple processes behind nginx:
+# serve(app, port = 8080, workers = 4)
 ```
+
+`serve(app, port = 8080)` and `app$run(port = 8080)` are the public entry
+points; `BackendNanonext` remains exported as a lower-level API for direct
+control of the server lifecycle in a single process.
+
+Response helpers: `.res$json(x, status = 200L)` sets
+`Content-Type: application/json` and serializes `x` (lists, data frames,
+vectors); `.res$text(x, status = 200L)` sets a text body. In general a `list`
+body is serialized as JSON only when the response content type is
+`application/json` (set it at the app level with
+`Application$new(content_type = "application/json")` or per response with
+`.res$set_content_type()` / `.res$json()`).
 
 Test it with `curl`:
 
@@ -69,20 +79,32 @@ app = Application$new(executor = "mirai", n_workers = 4)
 # register a big object once - workers read it from shared memory (zero-copy)
 app$share("model", trained_model)
 
-app$add_post(
-  path = "/predict",
-  FUN = function(.req, .res) {
-    model = .req$context$shared[["model"]]
-    .res$set_body(list(score = predict(model, .req$body)))
-  },
-  async = TRUE)
+app$add_post("/predict", function(.req, .res) {
+  model = .req$context$shared[["model"]]
+  .res$json(list(score = predict(model, .req$body)))
+}, async = TRUE)
+
+# Heavy JSON bodies can be decoded in the worker instead of the coordinator:
+app$add_post("/predict-lazy", function(.req, .res) {
+  model = .req$context$shared[["model"]]
+  .res$json(list(score = predict(model, .req$body)))
+}, async = TRUE, parse_body = FALSE, timeout = 5)
 ```
 
 Use `executor = "mizu"` for the fastest local dispatch, or `"sync"` (and
 `async = FALSE` per route) for cheap endpoints that should answer inline.
 Shared objects registered with `app$share()` are available through
-`request$context$shared` in synchronous handlers, asynchronous workers and
+`.req$context$shared` in synchronous handlers, asynchronous workers and
 `serve()` worker processes.
+
+With `parse_body = FALSE` on an `async = TRUE` route the coordinator does not
+decode the request body (for example JSON); it passes the raw body to the
+worker, which decodes it there with the default content handlers before
+calling the handler. This keeps parsing off the event loop that serves
+`/ping` and `/health`; request middlewares see the raw body for those routes.
+Custom decoders registered on `EncodeDecodeMiddleware$ContentHandlers` are not
+propagated for `parse_body = FALSE` (the worker uses the default content
+handlers).
 
 **Hybrid transport**: in an application with an async executor (or any
 `async = TRUE` / `stream = TRUE` route), routes marked `async = FALSE` are
@@ -95,11 +117,11 @@ shape:
 app = Application$new(executor = "mizu", n_workers = 2)
 
 app$add_get("/health", function(.req, .res) {
-  .res$set_body(list(ok = TRUE))
+  .res$json(list(ok = TRUE))
 }, async = FALSE)
 
 app$add_post("/predict", function(.req, .res) {
-  .res$set_body(list(score = run_model(.req$body)))
+  .res$json(list(score = run_model(.req$body)))
 }, async = TRUE)
 ```
 
@@ -121,15 +143,24 @@ threads:
 ```r
 app$add_get("/proxy", function(.req, .res) {
   promises::then(
-    promises::as.promise(
-      nanonext::ncurl_aio("https://api.example.com/data", timeout = 5000L)
-    ),
+    ciro_fetch("https://api.example.com/data", .req = .req, response = TRUE),
     function(value) {
-      .res$set_content_type("application/json")
-      .res$set_body(list(status = value$status, data = value$data))
+      .res$json(list(status = value$status, data = value$data))
     }
   )
-}, defer = TRUE)
+}, defer = TRUE, timeout = 5)
+```
+
+`ciro_fetch(url, .req = .req, ...)` is a convenience wrapper around
+`nanonext::ncurl_aio()` that returns a promise directly and inherits the route
+timeout from `.req$context$timeout_ms` (milliseconds). The explicit form remains
+available when you need custom promise composition:
+
+```r
+promises::then(
+  promises::as.promise(nanonext::ncurl_aio(url, timeout = 5000L)),
+  function(value) .res$json(value$data)
+)
 ```
 
 The handler receives per-request `Request`/`Response` objects (safe to use
@@ -144,15 +175,15 @@ handlers cannot be combined with `async = TRUE` or `stream = TRUE`.
 ### Streaming responses (SSE / NDJSON)
 
 Register a route with `stream = TRUE` and mark the response with
-`response$set_stream(producer)`. The producer receives a `Stream` object,
-pushes chunks with `stream$send()` (character or raw) and finishes with
+`.res$set_stream(producer)`. The producer receives a `Stream` object, pushes
+chunks with `stream$send()` (character or raw) and finishes with
 `stream$close()` - HTTP headers are sent with the first chunk:
 
 ```r
-app$add_get("/events", function(request, response) {
-  response$set_content_type("text/event-stream")
-  response$set_header("Cache-Control", "no-cache")
-  response$set_stream(function(stream) {
+app$add_get("/events", function(.req, .res) {
+  .res$set_content_type("text/event-stream")
+  .res$set_header("Cache-Control", "no-cache")
+  .res$set_stream(function(stream) {
     stream$send(nanonext::format_sse(data = "hello", id = "1"))
     later::later(function() {
       if (!stream$closed) {
@@ -177,9 +208,13 @@ per event.
 
 Streaming routes always execute synchronously on the server's event loop
 (they are never dispatched to background workers; combining `stream = TRUE`
-with `async = TRUE` is an error) and when any route streams, the server uses
-nanonext's streaming handler for all responses (chunked encoding, no HTTP
-keep-alive; `serve()` generates a matching nginx configuration).
+with `async = TRUE` is an error). Only routes registered as `stream = TRUE`,
+plus async and deferred routes, use nanonext's streaming handler (chunked
+encoding, no HTTP keep-alive; `serve()` generates matching per-location nginx
+configuration); the rest of a hybrid application keeps the regular
+HTTP/1.1 keep-alive handler and C++ fast path. Only a catch-all streaming
+route pattern (for example a template whose first segment is a parameter)
+falls back to using the streaming handler for the whole server.
 
 ### Serving with multiple workers
 
@@ -259,16 +294,13 @@ app = Application$new(
 
 # override the timeout for a specific async or deferred route
 app$add_get("/predict", function(.req, .res) {
-  .res$set_body(list(ok = TRUE))
+  .res$json(list(ok = TRUE))
 }, async = TRUE, timeout = 5)
 
 app$add_get("/proxy", function(.req, .res) {
   promises::then(
-    promises::as.promise(nanonext::ncurl_aio(
-      "https://api.example.com/data",
-      timeout = .req$context$timeout_ms   # NNG cancels in C
-    )),
-    function(value) .res$set_body(value$data)
+    ciro_fetch("https://api.example.com/data", .req = .req, response = TRUE),
+    function(value) .res$json(value$data)
   )
 }, defer = TRUE, timeout = 5)
 
@@ -283,7 +315,7 @@ app$add_metrics("/metrics")            # Prometheus text (default) or format = "
 - **Timeouts**: tasks and deferred promises exceeding their timeout are
   finalized with `504 Gateway Timeout`; late worker results or promise
   settlements are ignored (never double-sent). Timed-out `mizu` tasks are
-  cancelled when supported. For deferred handlers, `request$context$timeout_ms`
+  cancelled when supported. For deferred handlers, `.req$context$timeout_ms`
   carries the timeout in milliseconds so it can be passed directly to
   `nanonext::ncurl_aio()`; outbound NNG timeouts are also reported as `504`.
 - **Metrics**: `app$metrics()` returns a named list with `in_flight`,
@@ -308,7 +340,7 @@ app$add_metrics("/metrics")            # Prometheus text (default) or format = "
 worker process - a DBI connection pool, a worker-local cache, a Python client -
 use `worker_setup()`: it runs once per worker process and its return value is
 kept by reference in a persistent worker context exposed to handlers as
-`request$context$worker`:
+`.req$context$worker`:
 
 ```r
 app$worker_setup(function() {
@@ -326,10 +358,10 @@ app$on_shutdown(function(state) {
   try(pool::poolClose(state$pool), silent = TRUE)
 })
 
-app$add_get("/items", function(request, response) {
-  st = request$context$worker
+app$add_get("/items", function(.req, .res) {
+  st = .req$context$worker
   st$hits = st$hits + 1L
-  response$set_body(DBI::dbGetQuery(st$pool, "select * from items"))
+  .res$json(DBI::dbGetQuery(st$pool, "select * from items"))
 }, async = FALSE)
 ```
 
@@ -343,7 +375,7 @@ Lifecycle semantics per process:
   `onexit` finalizers when the daemon exits.
 - `mizu` workers: every task evaluates in a fresh environment, so the returned
   state is stored in a persistent namespace environment keyed by application +
-  lifecycle version and injected by reference into `request$context$worker` on
+  lifecycle version and injected by reference into `.req$context$worker` on
   each task; setup/start hooks run once per `mizu` worker process on its first
   task, and shutdown hooks run as `onexit` finalizers when the pool stops.
 - The process running the server event loop (useful for synchronous, deferred
@@ -365,7 +397,8 @@ autocompletion in RStudio/Positron.
 - Compiled hot path: C++ router (exact hash + template matching), request
   parsing (URI/query/headers/forms/cookies/multipart), response assembly and
   a single-call synchronous dispatch fast path
-- Keep-alive HTTP/1.1 server in C with TLS, WebSockets and chunked streaming
+- Keep-alive HTTP/1.1 server in C (nanonext/NNG) with TLS and chunked
+  streaming
 - Native chunked streaming responses for Server-Sent Events and NDJSON
   (`stream = TRUE`, `Response$set_stream()`, `Stream`)
 - Deferred event-loop handlers for non-blocking outbound I/O (`defer = TRUE`,
@@ -385,7 +418,7 @@ autocompletion in RStudio/Positron.
   timeouts (`timeout` -> `504`), and lightweight per-process metrics
   (`Application$metrics()`, `add_metrics()` Prometheus/JSON endpoint)
 - Worker-local lifecycle: `worker_setup()` (per-worker state exposed as
-  `request$context$worker`), `on_worker_start()`, `on_shutdown()`
+  `.req$context$worker`), `on_worker_start()`, `on_shutdown()`
 - Request body and stream limits (`max_body` -> `413`, `max_streams` -> `503`)
   and aggregated metrics in `serve()` (`CiroServe$metrics()`)
 - Natively supported on Linux, macOS and Windows (no `fork()` required)
@@ -408,9 +441,11 @@ your own endpoints and machine:
 
 The in-process pipeline (sync, single request at a time) takes ~19 us for a
 plain text route and ~53 us for a JSON route. For reference, `plumber`
-measured ~765 req/s and `httpuv` ~1.4K req/s on the same machine; `Rserve`
-numbers in public tables (~40K) refer to its binary RPC protocol rather than
-HTTP (the raw nanonext HTTP ceiling above is the relevant HTTP comparison).
+measured ~765 req/s and `httpuv` ~1.4K req/s on the same machine. Public
+`Rserve` tables (~40K) are not directly comparable: some measure its raw HTTP
+hook/minimal server without framework overhead (and others its binary RPC
+protocol); the raw nanonext HTTP ceiling above is the relevant HTTP
+comparison for Ciro.
 Memory: ~100-150 MB per worker (the full R + nanonext + mirai/mizu stack
 preloaded).
 

@@ -148,6 +148,14 @@ conservando la API pública actual: `Application$new()`, `add_get/add_post/...`,
       `/batch` en bench.R (mizu ~320 vs mirai ~415 req/s, limitado por el
       coordinador); NNG rechaza cuerpos > 1 MiB con 400 antes de Ciro
       (documentado en Known limitations).
+- [x] Ergonomia y API: `app$run(port = ...)` (Quick start sin
+      `BackendNanonext`), `BackendNanonext$start(port = ...)` con alias
+      `http_port`; helpers `Response$json()`/`Response$text()` y
+      `ciro_fetch()` (promesa + herencia de `context$timeout_ms`);
+      `parse_body = FALSE` en rutas async para decodificar JSON en el worker;
+      adaptador mirai con `.timeout` nativo y `mirai::stop_mirai()`; README
+      con ejemplos `.req/.res`, aclaraciones de serializacion JSON, streaming
+      hibrido, WebSockets y Rserve.
 
 ## Cambios por archivo
 

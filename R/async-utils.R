@@ -106,6 +106,29 @@
   response
 }
 
+# Decodes the request body inside the worker for routes registered with
+# parse_body = FALSE (using request$decode when supplied, otherwise the
+# default content handlers cached per worker process).
+.worker_decode_request = function(request) {
+  body = request$body
+  if (is.null(request$content_type) &&
+      (is.null(body) || (is.raw(body) && length(body) == 0L))) {
+    return(invisible(NULL))
+  }
+  decode = request$decode
+  if (!is.function(decode)) {
+    factory = .worker_state$content_handlers
+    if (is.null(factory)) {
+      factory = ContentHandlersFactory$new()
+      assign("content_handlers", factory, envir = .worker_state)
+    }
+    decode = factory$get_decode(request$content_type)
+  }
+  request$body = decode(body)
+  request$decode = NULL
+  invisible(NULL)
+}
+
 # Expression evaluated inside worker processes. Parsed without source
 # references (keep.source = FALSE): the srcref/srcfile attributes otherwise
 # captured by the parser add ~3 MB to the serialized task payload, stalling
@@ -124,6 +147,12 @@
   Ciro:::cpp_fill_response_from_data(response, res_data)
   res = tryCatch(
     {
+      if (isTRUE(request$context$.ciro_lazy_decode)) {
+        Ciro:::.worker_decode_request(request)
+        if (exists(".ciro_lazy_decode", envir = request$context, inherits = FALSE)) {
+          rm(".ciro_lazy_decode", envir = request$context)
+        }
+      }
       if (!is.null(worker_ctx)) {
         wctx = Ciro:::.worker_context_ensure(worker_ctx[[1L]], worker_ctx[[2L]])
         if (!is.null(wctx) && !is.null(wctx$state)) {

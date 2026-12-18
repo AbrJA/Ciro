@@ -14,9 +14,9 @@ Backend = R6::R6Class(
     #' @description
     #' Starts backend.
     #' @param app [Application] object.
-    #' @param http_port HTTP port.
+    #' @param port HTTP port.
     #' @param ... Passed to backend.
-    start = function(app, http_port = 8080, ...) {
+    start = function(app, port = 8080, ...) {
       stop("not implemented")
     }
   ),
@@ -30,7 +30,7 @@ Backend = R6::R6Class(
 #' @description
 #' Creates BackendNanonext object which starts [Application] using the
 #' `nanonext` HTTP server. The server runs at the C level (NNG), is
-#' cross-platform (Linux, macOS, Windows) and supports TLS and WebSockets.
+#' cross-platform (Linux, macOS, Windows) and supports TLS and streaming (WebSocket support from nanonext is not yet exposed as a Ciro route API).
 #'
 #' @details
 #' Requests are processed on the R main thread through the `later` event
@@ -68,8 +68,8 @@ BackendNanonext = R6::R6Class(
     #' @description
     #' Starts Ciro application from current R session.
     #' @param app [Application] object.
-    #' @param http_port HTTP port for application. Negative values (such as -1)
-    #'   means not to expose plain http.
+    #' @param port HTTP port for application. Negative values (such as -1)
+    #'   mean not to expose plain http.
     #' @param host Host (interface) to bind to. `"127.0.0.1"` by default.
     #' @param tls Path to a PEM-encoded server certificate or a
     #'   `nanonext::tls_config()` object. When provided the server serves
@@ -87,12 +87,16 @@ BackendNanonext = R6::R6Class(
     #'   `SIGINT` (graceful drain). New requests during the drain receive
     #'   `503 Service Unavailable`; active streaming responses are closed when
     #'   draining ends. Default `30`.
+    #' @param http_port Deprecated compatibility alias for `port`.
     #' @param ... Not used at the moment.
     #' @return [ApplicationProcess] object when `background = TRUE`.
-    start = function(app, http_port = 8080, host = "127.0.0.1", tls = NULL,
+    start = function(app, port = 8080, host = "127.0.0.1", tls = NULL,
                      n_workers = NULL, background = FALSE,
-                     shutdown_timeout = 30, ...) { # nocov start
-      checkmate::assert_int(http_port)
+                     shutdown_timeout = 30, ..., http_port = NULL) { # nocov start
+      if (!is.null(http_port)) {
+        port = http_port
+      }
+      checkmate::assert_int(port)
       checkmate::assert_string(host, min.chars = 1L)
       checkmate::assert_int(n_workers, lower = 1L, null.ok = TRUE)
       checkmate::assert_flag(background)
@@ -101,13 +105,13 @@ BackendNanonext = R6::R6Class(
       if (length(app$endpoints) == 0L) {
         app$logger$warn("", context = "'Application' doesn't have any endpoints")
       }
-      app$logger$info("", context = list(http_port = http_port, endpoints = app$endpoints))
+      app$logger$info("", context = list(http_port = port, endpoints = app$endpoints))
 
       if (!identical(app$executor, "sync") && !is.null(n_workers)) {
         app$start_workers(n_workers)
       }
 
-      url = sprintf("http://%s:%d", host, http_port)
+      url = sprintf("http://%s:%d", host, port)
 
       set_request_fn = self$set_request
       convert_response_fn = self$convert_response
@@ -519,7 +523,7 @@ BackendNanonext = R6::R6Class(
         saveRDS(app, app_file)
         spec = list(
           app_file = app_file,
-          port = http_port,
+          port = port,
           host = host,
           n_workers = n_workers,
           log_level = NULL,

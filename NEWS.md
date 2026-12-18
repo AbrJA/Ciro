@@ -25,6 +25,24 @@
 * `serve()` starts several worker processes (one HTTP server each) behind a
   generated nginx configuration - the R equivalent of `gunicorn -w N` /
   `uvicorn --workers N`, for horizontal scaling across CPU cores.
+* Ergonomics and API polish:
+  * `Application$run(port = ..., host = ..., tls = ..., ...)` starts the
+    built-in single-process server directly (`app$run(port = 8080)`), so the
+    Quick start no longer needs `BackendNanonext$new()$start()`.
+    `BackendNanonext$start()` now uses `port` (with `http_port` still accepted
+    as a compatibility alias).
+  * `Response$json(body, status = NULL)` and `Response$text(body, status =
+    NULL)` helpers set the content type and body in one call.
+  * `ciro_fetch(url, timeout = NULL, ..., .req = NULL)` wraps
+    `nanonext::ncurl_aio()` as a promise and inherits
+    `.req$context$timeout_ms` for concise `defer = TRUE` handlers.
+  * Async routes support `parse_body = FALSE` (`add_route`/`add_get`/
+    `add_post`): the coordinator passes the raw body to the worker and the
+    worker decodes it with the default content handlers, avoiding JSON parsing
+    on the event loop.
+  * `mirai` adapter now uses native `.timeout` (resolved errorValue 5 mapped to
+    `504`) and official `mirai::stop_mirai()` cancellation; capability
+    `cancel` is now `TRUE` for both executors.
 * Worker lifecycle and local state: `Application$worker_setup()` returns a
   worker-local state object (for example a DBI pool) exposed by reference as
   `request$context$worker`; `on_worker_start()` and `on_shutdown()` hooks run

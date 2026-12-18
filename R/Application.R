@@ -183,6 +183,8 @@ Application = R6::R6Class(
       private$handler_async = new.env(parent = emptyenv())
       private$handler_defer = new.env(parent = emptyenv())
       private$handler_timeout = new.env(parent = emptyenv())
+      private$handler_parse_body = new.env(parent = emptyenv())
+      private$has_lazy_body = FALSE
       private$max_in_flight = checkmate::assert_int(max_in_flight, lower = 1L, null.ok = TRUE)
       checkmate::assert_number(timeout, lower = 0, finite = TRUE, null.ok = TRUE)
       checkmate::assert_number(max_body, lower = 0, finite = TRUE, null.ok = TRUE)
@@ -292,10 +294,17 @@ Application = R6::R6Class(
     #'   `NULL` (default) uses the application `timeout`. When exceeded the
     #'   request is answered with `504 Gateway Timeout`. Ignored for
     #'   synchronous and streaming routes.
+    #' @param parse_body Whether the default request body decoding (for example
+    #'   JSON parsing) runs in the coordinator before dispatch. Set
+    #'   `parse_body = FALSE` on an `async = TRUE` route to pass the raw body
+    #'   to the worker and decode it there with the default content handlers,
+    #'   keeping JSON parsing off the coordinator event loop. Only supported
+    #'   for asynchronous routes; request middlewares see the raw body for
+    #'   such routes.
     #' @param ... Not used.
     add_route = function(path, method, FUN, match = c("exact", "partial", "regex"),
                          async = NULL, stream = FALSE, defer = FALSE,
-                         timeout = NULL, ...) {
+                         timeout = NULL, parse_body = TRUE, ...) {
       checkmate::assert_string(path, min.chars = 1L, pattern = "^/")
       checkmate::assert_choice(method, private$supported_methods)
       checkmate::assert_function(FUN, nargs = 2L)
@@ -303,6 +312,7 @@ Application = R6::R6Class(
       checkmate::assert_flag(stream)
       checkmate::assert_flag(defer)
       checkmate::assert_number(timeout, lower = 0, finite = TRUE, null.ok = TRUE)
+      checkmate::assert_flag(parse_body)
       if (isTRUE(stream) && isTRUE(async)) {
         stop("streaming handlers cannot run asynchronously: use stream = TRUE with async = FALSE or omit async")
       }
@@ -320,12 +330,16 @@ Application = R6::R6Class(
       # Generate ID for handler
       id = as.character(length(private$handlers) + 1L)
       private$handler_timeout[[id]] = if (is.null(timeout)) NA_real_ else as.numeric(timeout)
+      private$handler_parse_body[[id]] = isTRUE(parse_body)
 
       # Add path
       router$add_path(path, match, id)
       private$route_ptrs[[method]] = router$get_ptr()
       # Add handler
       if (isTRUE(stream)) {
+        if (!isTRUE(parse_body)) {
+          stop("parse_body = FALSE is only supported for asynchronous routes (async = TRUE)")
+        }
         self$stream_enabled = TRUE
         private$handler_async[[id]] = FALSE
         private$handler_defer[[id]] = FALSE
@@ -334,6 +348,9 @@ Application = R6::R6Class(
           path = path, method = method, match = match, kind = "stream"
         )
       } else if (isTRUE(defer)) {
+        if (!isTRUE(parse_body)) {
+          stop("parse_body = FALSE is only supported for asynchronous routes (async = TRUE)")
+        }
         private$handler_async[[id]] = FALSE
         private$handler_defer[[id]] = TRUE
         private$handlers[[id]] = compiler::cmpfun(FUN)
@@ -342,6 +359,12 @@ Application = R6::R6Class(
         )
       } else {
         is_async = if (is.null(async)) !identical(self$executor, "sync") else isTRUE(async)
+        if (!isTRUE(parse_body)) {
+          if (!is_async) {
+            stop("parse_body = FALSE is only supported for asynchronous routes (async = TRUE)")
+          }
+          private$has_lazy_body = TRUE
+        }
         FUN = compiler::cmpfun(FUN)
         if (is_async) {
           # keep the serialized handler payload small when the closure
@@ -576,6 +599,17 @@ Application = R6::R6Class(
         on.exit(private$request$reset())
       }
 
+      if (isTRUE(private$has_lazy_body) && !isTRUE(request$context$.ciro_lazy_decode)) {
+        router = private$routes[[request$method]]
+        if (!is.null(router) && router$size() > 0L) {
+          lazy_id = router$match_path(request$path)
+          if (!is.null(lazy_id) && length(lazy_id) == 1L && !is.na(lazy_id)) {
+            if (identical(private$handler_parse_body[[as.character(lazy_id)]], FALSE)) {
+              request$context$.ciro_lazy_decode = TRUE
+            }
+          }
+        }
+      }
       if (isTRUE(private$worker_lifecycle_enabled) &&
           !exists("worker", envir = request$context, inherits = FALSE)) {
         worker_state = private$ensure_coordinator_worker_state()
@@ -972,6 +1006,36 @@ Application = R6::R6Class(
       return(invisible(self))
     },
     #' @description
+    #' Runs the application in the current R process using the built-in
+    #' nanonext HTTP backend. Convenience entry point for development and
+    #' single-process deployments; for multiple worker processes behind nginx
+    #' use [serve()].
+    #' @param port HTTP port.
+    #' @param host Host (interface) to bind to.
+    #' @param tls Path to a PEM certificate or a `nanonext::tls_config()` object.
+    #' @param n_workers Number of async workers (`mirai`/`mizu`), `NULL` keeps
+    #'   the application configuration.
+    #' @param shutdown_timeout Seconds to wait for in-flight async/deferred
+    #'   requests on `SIGTERM`/`SIGINT`.
+    #' @param ... Additional arguments passed to [BackendNanonext]`$start()`.
+    #' @return Invisibly `self` when the server stops.
+    run = function(port = 8080L, host = "127.0.0.1", tls = NULL,
+                   n_workers = NULL, shutdown_timeout = 30, ...) {
+      checkmate::assert_int(port, lower = 1L, upper = 65535L)
+      backend = BackendNanonext$new()
+      backend$start(
+        self,
+        port = port,
+        host = host,
+        tls = tls,
+        n_workers = n_workers,
+        background = FALSE,
+        shutdown_timeout = shutdown_timeout,
+        ...
+      )
+      invisible(self)
+    },
+    #' @description
     #' Stores an object in shared memory so that handlers running in
     #' background workers (`mirai` daemons / `mizu` pool) and in other
     #' `serve()` worker processes can consume it with zero-copy (the shared
@@ -1076,6 +1140,8 @@ Application = R6::R6Class(
     handler_async = NULL,
     handler_defer = NULL,
     handler_timeout = NULL,
+    handler_parse_body = NULL,
+    has_lazy_body = FALSE,
     metrics_env = NULL,
     max_in_flight = NULL,
     timeout = NULL,
@@ -1413,7 +1479,7 @@ Application = R6::R6Class(
         worker_ctx = worker_ctx
       )
       task = tryCatch(
-        adapter$submit(private$exec_state, Ciro:::.worker_expr, args),
+        adapter$submit(private$exec_state, Ciro:::.worker_expr, args, timeout = timeout),
         error = function(e) e
       )
       if (inherits(task, "error")) {
@@ -1560,6 +1626,10 @@ Application = R6::R6Class(
         if (!is.null(state$final_response)) {
           return(state$final_response)
         }
+      }
+      if (inherits(value, "errorValue") && length(value) == 1L &&
+          !is.na(as.integer(value)) && as.integer(value) == 5L) {
+        return(private$timeout_task(task))
       }
       if (!is.null(state)) {
         state$completed = TRUE

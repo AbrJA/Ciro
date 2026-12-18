@@ -89,8 +89,13 @@
   invisible(NULL)
 }
 
-.executor_submit_mirai = function(state, expr, args) {
-  mirai::mirai(expr, .args = args)
+.executor_submit_mirai = function(state, expr, args, timeout = NULL) {
+  timeout_ms = if (is.null(timeout)) NULL else as.integer(round(timeout * 1000))
+  mirai::mirai(expr, .args = args, .timeout = timeout_ms)
+}
+
+.executor_cancel_mirai = function(task) {
+  tryCatch(isTRUE(mirai::stop_mirai(task)), error = function(e) FALSE)
 }
 
 .executor_resolve_mirai = function(state, task) {
@@ -163,7 +168,7 @@
   invisible(NULL)
 }
 
-.executor_submit_mizu = function(state, expr, args) {
+.executor_submit_mizu = function(state, expr, args, timeout = NULL) {
   do.call(
     mizu::mizu_submit,
     c(list(state$mizu_pool, expr), args, list(.timeout = 0L))
@@ -203,14 +208,14 @@
 
 .executor_adapters$mirai = list(
   name = "mirai",
-  capabilities = list(cancel = FALSE, timeout = TRUE, shared_memory = FALSE),
+  capabilities = list(cancel = TRUE, timeout = TRUE, shared_memory = FALSE),
   start_workers = .executor_start_workers_mirai,
   stop_workers = .executor_stop_workers_mirai,
   ensure_workers = .executor_ensure_workers_mirai,
   submit = .executor_submit_mirai,
   capacity_error = function(error) FALSE,
   resolve = .executor_resolve_mirai,
-  cancel = function(task) FALSE,
+  cancel = .executor_cancel_mirai,
   when_done = .when_task_done_mirai
 )
 
