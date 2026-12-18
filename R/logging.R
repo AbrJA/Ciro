@@ -19,6 +19,10 @@
 Logger = R6::R6Class(
   classname = "Logger",
   public = list(
+    #' @field level_value Numeric log level threshold of the logger (0 = off,
+    #'   400 = info, 500 = debug, 600 = trace; `NA` for all). Useful in hot
+    #'   paths to avoid calling `enabled()`.
+    level_value = NULL,
     #' @description
     #' Creates Logger object.
     #' @param level Log level. Allowed values: info, fatal, error, warn, debug,
@@ -62,6 +66,7 @@ Logger = R6::R6Class(
       level = match.arg(level)
       level = logging_constants[[level]]
       private$level = level
+      self$level_value = level
       invisible(self)
     },
     #' @description

@@ -154,7 +154,9 @@ Application = R6::R6Class(
     #' @param ... Not used at the moment.
     initialize = function(middleware = list(EncodeDecodeMiddleware$new()), content_type = "text/plain",
                           executor = c("sync", "mirai", "mizu"), n_workers = 1L, ...) {
+      default_mw = missing(middleware)
       private$routes = new.env(parent = emptyenv())
+      private$route_ptrs = new.env(parent = emptyenv())
       private$handlers = new.env(parent = emptyenv())
       private$handler_async = new.env(parent = emptyenv())
 
@@ -175,10 +177,14 @@ Application = R6::R6Class(
 
       checkmate::assert_list(middleware, types = "Middleware", unique = TRUE)
       private$middleware = list()
+      private$mw_ids = character(0)
+      private$mw_request_funs = list()
+      private$mw_response_funs = list()
 
       for (mw in middleware) {
         self$append_middleware(mw)
       }
+      private$default_mw = default_mw
 
       return(invisible(self))
     },
@@ -229,14 +235,17 @@ Application = R6::R6Class(
       }
 
       # Add router if no exists
-      if (is.null(private$routes[[method]])) {
-        private$routes[[method]] = Router$new()
+      router = private$routes[[method]]
+      if (is.null(router)) {
+        router = Router$new()
+        private$routes[[method]] = router
       }
       # Generate ID for handler
       id = as.character(length(private$handlers) + 1L)
 
       # Add path
-      private$routes[[method]]$add_path(path, match, id)
+      router$add_path(path, match, id)
+      private$route_ptrs[[method]] = router$get_ptr()
       # Add handler
       if (isTRUE(stream)) {
         self$stream_enabled = TRUE
@@ -251,11 +260,9 @@ Application = R6::R6Class(
           FUN = .prune_handler_env(FUN)
         }
         private$handlers[[id]] = FUN
-        if (!is.null(async)) {
-          private$handler_async[[id]] = async
-          if (isTRUE(async)) {
-            self$async_enabled = TRUE
-          }
+        private$handler_async[[id]] = is_async
+        if (isTRUE(async)) {
+          self$async_enabled = TRUE
         }
       }
       return(invisible(self))
@@ -379,6 +386,10 @@ Application = R6::R6Class(
     append_middleware = function(mw) {
       checkmate::assert_r6(mw, classes = "Middleware")
       private$middleware = append(private$middleware, mw)
+      private$mw_ids = c(private$mw_ids, mw$id)
+      private$mw_request_funs = c(private$mw_request_funs, list(mw$process_request))
+      private$mw_response_funs = c(private$mw_response_funs, list(mw$process_response))
+      private$default_mw = FALSE
       return(invisible(self))
     },
     #' @description
@@ -403,23 +414,128 @@ Application = R6::R6Class(
       }
 
       response = private$response
+      # ultra-fast synchronous dispatch: default EncodeDecode middleware,
+      # quiet logging, no expanded traceback, sync-only application - all
+      # common work happens in a single C++ call
+      if (private$default_mw) {
+        code = tryCatch(
+          cpp_sync_dispatch(request, response, self, private),
+          error = function(e) {
+            private$apply_error(e, request, response)
+            -1L
+          }
+        )
+        if (!is.null(code) && code == 4L) {
+          private$rebuild_route_ptrs()
+          code = tryCatch(
+            cpp_sync_dispatch(request, response, self, private),
+            error = function(e) {
+              private$apply_error(e, request, response)
+              -1L
+            }
+          )
+        }
+        if (!is.null(code) && code != 4L) {
+          if (code == 1L) {
+            tryCatch(
+              private$mw_response_funs[[1L]](request, response),
+              error = function(e) private$apply_error(e, request, response)
+            )
+          } else if (code == 2L) {
+            private$apply_error(self$HTTPError$not_found(), request, response)
+          } else if (code == 3L) {
+            private$apply_error(self$HTTPError$method_not_allowed(), request, response)
+          }
+          return(response)
+        }
+      }
+
       server_header = getOption("Ciro.headers.server")
       if (is.null(server_header)) {
         server_header = ""
       }
       cpp_reset_response(response, self$content_type, server_header)
 
+      logger = self$logger
+      level = logger$level_value
+      if (is.null(level)) {
+        log_debug = logger$enabled("debug")
+        log_trace = logger$enabled("trace")
+      } else {
+        all_levels = is.na(level)
+        log_debug = all_levels || level >= 500
+        log_trace = all_levels || level >= 600
+      }
+      expanded = isTRUE(getOption("Ciro.runtime.traceback", FALSE))
+
+      # fast path for the default EncodeDecode middleware without logging:
+      # avoids middleware loops, per-step guards and intermediate allocations
+      if (private$default_mw && !expanded && !log_debug && !log_trace) {
+        task = NULL
+        need_handler = TRUE
+        if (cpp_request_needs_middleware(request)) {
+          ok = tryCatch({
+            private$mw_request_funs[[1L]](request, response)
+            TRUE
+          }, error = function(e) {
+            private$apply_error(e, request, response)
+            FALSE
+          })
+          if (!ok) {
+            need_handler = FALSE
+          }
+        }
+        if (need_handler) {
+          handler_id = cpp_route_request(private$route_ptrs, request)
+          if (is.null(handler_id)) {
+            # C++ router pointers do not survive serialization (app.rds in
+            # serve()/background workers): rebuild and retry once
+            private$rebuild_route_ptrs()
+            handler_id = cpp_route_request(private$route_ptrs, request)
+          }
+          if (is.null(handler_id) || length(handler_id) == 0L) {
+            private$apply_error(self$HTTPError$not_found(), request, response)
+          } else if (is.na(handler_id)) {
+            private$apply_error(self$HTTPError$method_not_allowed(), request, response)
+          } else if (isTRUE(private$handler_async[[handler_id]])) {
+            task = tryCatch(
+              private$dispatch_async(request, response, handler_id, 1L),
+              error = function(e) {
+                private$apply_error(e, request, response)
+                NULL
+              }
+            )
+          } else {
+            tryCatch(
+              private$handlers[[handler_id]](request, response),
+              error = function(e) private$apply_error(e, request, response)
+            )
+          }
+        }
+        if (!is.null(task)) {
+          return(task)
+        }
+        if (!cpp_response_fast(response)) {
+          tryCatch(
+            private$mw_response_funs[[1L]](request, response),
+            error = function(e) private$apply_error(e, request, response)
+          )
+        }
+        return(response)
+      }
+
       mw_called = integer(0)
       task = NULL
-      log_debug = self$logger$enabled("debug")
-      log_trace = self$logger$enabled("trace")
+      mw_funs = private$mw_request_funs
+      n_mw = length(mw_funs)
+      mw_ids = private$mw_ids
 
       # one tryCatch guards the whole request phase (per-step wrappers are
       # only used when the expanded traceback option is enabled)
       tryCatch({
         # log request
         if (log_debug) {
-          self$logger$debug(
+          logger$debug(
             "",
             context = list(
               request_id = request$id,
@@ -435,50 +551,67 @@ Application = R6::R6Class(
         }
 
         # call middleware for the request
-        mw_flag = "process_request"
         need_call_handler = TRUE
-        for (id in seq_along(private$middleware)) {
-          mw_id = private$middleware[[id]][["id"]]
-          if (log_trace) {
-            self$logger$trace(
-              "",
-              context = list(
-                request_id = request$id,
-                middleware = mw_id,
-                message = sprintf("call %s middleware", mw_flag)
-              )
-            )
-          }
-          FUN = private$middleware[[id]][[mw_flag]]
-          mw_called = c(mw_called, id)
-          mw_status = private$step_guard(FUN(request, response))
-          # break the chain only when the guard handled an error
-          if (inherits(mw_status, "CiroGuardError")) {
-            need_call_handler = FALSE
-            break
+        if (n_mw > 0L) {
+          if (expanded) {
+            for (id in seq_len(n_mw)) {
+              if (log_trace) {
+                logger$trace(
+                  "",
+                  context = list(
+                    request_id = request$id,
+                    middleware = mw_ids[[id]],
+                    message = "call process_request middleware"
+                  )
+                )
+              }
+              mw_called = c(mw_called, id)
+              mw_status = private$run_guarded(mw_funs[[id]](request, response), request, response)
+              # break the chain only when the guard handled an error
+              if (inherits(mw_status, "CiroGuardError")) {
+                need_call_handler = FALSE
+                break
+              }
+            }
+          } else {
+            for (id in seq_len(n_mw)) {
+              if (log_trace) {
+                logger$trace(
+                  "",
+                  context = list(
+                    request_id = request$id,
+                    middleware = mw_ids[[id]],
+                    message = "call process_request middleware"
+                  )
+                )
+              }
+              mw_called = c(mw_called, id)
+              mw_funs[[id]](request, response)
+            }
           }
         }
 
         # call handler
         if (isTRUE(need_call_handler)) {
-          # as a side effect matching populates request$parameters_path (if any)
-          handler_id = private$step_guard(private$match_handler(request, response))
-          if (inherits(handler_id, "CiroGuardError")) {
-            handler_id = NULL
+          if (expanded) {
+            # as a side effect matching populates request$parameters_path (if any)
+            handler_id = private$run_guarded(
+              private$match_handler(request, response, log_trace),
+              request, response
+            )
+            if (inherits(handler_id, "CiroGuardError")) {
+              handler_id = NULL
+            }
+          } else {
+            handler_id = private$match_handler(request, response, log_trace)
           }
           if (!is.null(handler_id)) {
-            async_flag = private$handler_async[[handler_id]]
-            is_async = if (is.null(async_flag)) {
-              !identical(self$executor, "sync")
-            } else {
-              isTRUE(async_flag)
-            }
-            if (is_async) {
+            if (isTRUE(private$handler_async[[handler_id]])) {
               task = private$dispatch_async(request, response, handler_id, mw_called)
             } else {
               FUN = private$handlers[[handler_id]]
               if (log_trace) {
-                self$logger$trace(
+                logger$trace(
                   "",
                   context = list(
                     request_id = request$id,
@@ -486,7 +619,11 @@ Application = R6::R6Class(
                   )
                 )
               }
-              private$step_guard(FUN(request, response))
+              if (expanded) {
+                private$run_guarded(FUN(request, response), request, response)
+              } else {
+                FUN(request, response)
+              }
             }
           }
         }
@@ -500,7 +637,7 @@ Application = R6::R6Class(
 
       # call middleware for the response
       tryCatch(
-        private$run_response_phase(request, response, mw_called),
+        private$run_response_phase(request, response, mw_called, log_debug, log_trace, expanded),
         error = function(e) {
           private$apply_error(e, request, response)
         }
@@ -641,9 +778,14 @@ Application = R6::R6Class(
   ),
   private = list(
     routes = NULL,
+    route_ptrs = NULL,
     handlers = NULL,
     handler_async = NULL,
     middleware = NULL,
+    mw_ids = NULL,
+    mw_request_funs = NULL,
+    mw_response_funs = NULL,
+    default_mw = FALSE,
     response = NULL,
     request = NULL,
     default_workers = NULL,
@@ -696,38 +838,62 @@ Application = R6::R6Class(
       return(handler)
     },
     #------------------------------------------------------------------------
-    match_handler = function(request, response) {
+    rebuild_route_ptrs = function() {
+      ptrs = private$route_ptrs
+      keys = ls(ptrs, all.names = TRUE)
+      if (length(keys) > 0L) {
+        rm(list = keys, envir = ptrs)
+      }
+      routes = private$routes
+      for (method in ls(routes, all.names = TRUE)) {
+        router = routes[[method]]
+        if (router$size() > 0L) {
+          ptrs[[method]] = router$get_ptr()
+        }
+      }
+      invisible(NULL)
+    },
+    #------------------------------------------------------------------------
+    match_handler = function(request, response, log_trace = FALSE) {
       # Early stop if no routes for this method
       router = private$routes[[request$method]]
       if (is.null(router) || router$size() == 0L) {
-        self$logger$trace("",
-          context = list(request_id = request$id,
-               message = sprintf("no handlers registered for the method '%s'", request$method))
-        )
+        if (log_trace) {
+          self$logger$trace("",
+            context = list(request_id = request$id,
+                 message = sprintf("no handlers registered for the method '%s'", request$method))
+          )
+        }
         raise(self$HTTPError$method_not_allowed())
       }
       # Get handler UID
-      self$logger$trace("",
-        context = list(request_id = request$id,
-             message = sprintf("try to match requested path '%s'", request$path))
-      )
+      if (log_trace) {
+        self$logger$trace("",
+          context = list(request_id = request$id,
+               message = sprintf("try to match requested path '%s'", request$path))
+        )
+      }
       id = router$match_path(request$path)
       if (is.null(id)) {
-        self$logger$trace("",
-          context = list(
-            request_id = request$id,
-            message = "requested path not matched"
+        if (log_trace) {
+          self$logger$trace("",
+            context = list(
+              request_id = request$id,
+              message = "requested path not matched"
+            )
           )
-        )
+        }
         raise(self$HTTPError$not_found())
       }
 
-      self$logger$trace("",
-        context = list(
-          request_id = request$id,
-          message = "requested path matched"
+      if (log_trace) {
+        self$logger$trace("",
+          context = list(
+            request_id = request$id,
+            message = "requested path matched"
+          )
         )
-      )
+      }
       # if there are extracted parameters
       parameters_path = attr(id, 'parameters_path')
       if (is.list(parameters_path)) {
@@ -737,11 +903,7 @@ Application = R6::R6Class(
     },
     #------------------------------------------------------------------------
     handler_is_async = function(handler_id) {
-      flag = private$handler_async[[handler_id]]
-      if (is.null(flag)) {
-        return(!identical(self$executor, "sync"))
-      }
-      return(isTRUE(flag))
+      return(isTRUE(private$handler_async[[handler_id]]))
     },
     #------------------------------------------------------------------------
     dispatch_async = function(request, response, handler_id, mw_called) {
@@ -911,31 +1073,61 @@ Application = R6::R6Class(
       return(self$HTTPError$internal_server_error())
     },
     #------------------------------------------------------------------------
-    run_response_phase = function(request, response, mw_called) {
-      mw_flag = "process_response"
-      log_trace = self$logger$enabled("trace")
-      log_debug = self$logger$enabled("debug")
-      # call in reverse order
-      for (id in rev(mw_called)) {
-        mw_id = private$middleware[[id]][["id"]]
-        if (log_trace) {
-          self$logger$trace(
-            "",
-            context = list(
-              request_id = request$id,
-              middleware = mw_id,
-              message = sprintf("call %s middleware", mw_flag)
-            )
-          )
-        }
-        FUN = private$middleware[[id]][[mw_flag]]
-        if (isTRUE(getOption("Ciro.runtime.traceback", FALSE))) {
-          private$eval_with_error_handling(FUN(request, response))
+    run_response_phase = function(request, response, mw_called, log_debug = NULL,
+                                  log_trace = NULL, expanded = NULL) {
+      if (is.null(log_debug) || is.null(log_trace)) {
+        logger = self$logger
+        level = logger$level_value
+        if (is.null(level)) {
+          log_debug = logger$enabled("debug")
+          log_trace = logger$enabled("trace")
         } else {
-          tryCatch(
-            FUN(request, response),
-            error = function(e) private$apply_error(e, request, response)
-          )
+          all_levels = is.na(level)
+          log_debug = all_levels || level >= 500
+          log_trace = all_levels || level >= 600
+        }
+      }
+      if (is.null(expanded)) {
+        expanded = isTRUE(getOption("Ciro.runtime.traceback", FALSE))
+      }
+      resp_funs = private$mw_response_funs
+      n_called = length(mw_called)
+      if (n_called > 0L) {
+        mw_ids = private$mw_ids
+        default_fast = FALSE
+        if (private$default_mw && length(resp_funs) == 1L) {
+          body = response$body
+          ct = response$content_type
+          default_fast = is.null(response$encode) && is.character(body) &&
+            length(body) == 1L && is.null(names(body)) &&
+            (ct == "text/plain" || ct == "text/html" ||
+             ct == "text/css" || ct == "application/javascript")
+        }
+        # call in reverse order
+        for (k in seq_len(n_called)) {
+          id = mw_called[[n_called - k + 1L]]
+          if (log_trace) {
+            self$logger$trace(
+              "",
+              context = list(
+                request_id = request$id,
+                middleware = mw_ids[[id]],
+                message = "call process_response middleware"
+              )
+            )
+          }
+          if (default_fast) {
+            next
+          }
+          FUN = resp_funs[[id]]
+          if (expanded) {
+            private$run_guarded(FUN(request, response), request, response)
+          } else {
+            tryCatch(
+              FUN(request, response),
+              error = function(e) private$apply_error(e, request, response)
+            )
+          }
         }
       }
 

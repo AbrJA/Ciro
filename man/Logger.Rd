@@ -19,6 +19,15 @@ logger$info("", context = list(message = "hello world", code = 0L))
 \seealso{
 The \code{lgr} package's Logger class (drop-in compatible)
 }
+\section{Public fields}{
+  \if{html}{\out{<div class="r6-fields">}}
+  \describe{
+    \item{\code{level_value}}{Numeric log level threshold of the logger (0 = off,
+400 = info, 500 = debug, 600 = trace; \code{NA} for all). Useful in hot
+paths to avoid calling \code{enabled()}.}
+  }
+  \if{html}{\out{</div>}}
+}
 \section{Methods}{
 \subsection{Public methods}{
   \itemize{

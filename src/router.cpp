@@ -2,6 +2,7 @@
 #include <string>
 #include <vector>
 #include <unordered_map>
+#include "fast_env.h"
 
 using namespace Rcpp;
 
@@ -120,16 +121,17 @@ SEXP cpp_router_build(CharacterVector exact_paths, CharacterVector exact_ids,
   return ptr;
 }
 
-// [[Rcpp::export(rng = false)]]
-List cpp_router_match(SEXP router_ptr, const std::string &path) {
-  XPtr<CiroRouter> router(router_ptr);
-  if (router.get() == NULL) {
-    return List::create(_["id"] = R_NilValue, _["parameters"] = R_NilValue);
+static bool router_match_impl(CiroRouter *router, const std::string &path,
+                              std::string &id, List &params, bool &has_params) {
+  has_params = false;
+  if (router == NULL) {
+    return false;
   }
 
   auto exact = router->exact.find(path);
   if (exact != router->exact.end()) {
-    return List::create(_["id"] = exact->second, _["parameters"] = R_NilValue);
+    id = exact->second;
+    return true;
   }
 
   // longest matching prefix wins
@@ -142,7 +144,7 @@ List cpp_router_match(SEXP router_ptr, const std::string &path) {
     }
   }
   if (matched == NULL) {
-    return List::create(_["id"] = R_NilValue, _["parameters"] = R_NilValue);
+    return false;
   }
 
   std::vector<std::string> path_segs;
@@ -172,22 +174,143 @@ List cpp_router_match(SEXP router_ptr, const std::string &path) {
     if (!ok) {
       continue;
     }
-    CharacterVector params(t.param_names.size());
-    params.attr("names") = wrap(t.param_names);
+    List p(t.param_names.size());
+    CharacterVector pnames(t.param_names.size());
+    for (std::size_t i = 0; i < t.param_names.size(); ++i) {
+      pnames[i] = t.param_names[i];
+    }
+    p.attr("names") = pnames;
     for (std::size_t i = 0; i < t.param_pos.size(); ++i) {
       int pos = t.param_pos[i];
       if (pos >= 1 && static_cast<std::size_t>(pos) <= n) {
-        params[i] = path_segs[static_cast<std::size_t>(pos) - 1];
+        p[i] = path_segs[static_cast<std::size_t>(pos) - 1];
       } else {
-        params[i] = NA_STRING;
+        p[i] = NA_STRING;
       }
     }
-    return List::create(_["id"] = t.id, _["parameters"] = params);
+    id = t.id;
+    params = p;
+    has_params = true;
+    return true;
   }
 
   if (matched->has_prefix && !matched->id.empty()) {
-    return List::create(_["id"] = matched->id, _["parameters"] = R_NilValue);
+    id = matched->id;
+    return true;
   }
+  return false;
+}
 
-  return List::create(_["id"] = R_NilValue, _["parameters"] = R_NilValue);
+// [[Rcpp::export(rng = false)]]
+List cpp_router_match(SEXP router_ptr, const std::string &path) {
+  XPtr<CiroRouter> router(router_ptr);
+  std::string id;
+  List params = List::create();
+  bool has_params = false;
+  if (!router_match_impl(router.get(), path, id, params, has_params)) {
+    return List::create(_["id"] = R_NilValue, _["parameters"] = R_NilValue);
+  }
+  if (has_params) {
+    return List::create(_["id"] = id, _["parameters"] = params);
+  }
+  return List::create(_["id"] = id, _["parameters"] = R_NilValue);
+}
+
+// Fast path: reads method and path directly from a pooled Request and
+// matches against an environment of built routers (method -> external ptr).
+// Returns: handler id (character scalar), character(0) when the path was
+// not matched (404), or NA_character_ when no routes exist for the method
+// (405). Template parameters are stored directly into request$parameters_path.
+// [[Rcpp::export(rng = false)]]
+bool cpp_router_is_valid(SEXP ptr) {
+  if (Rf_isNull(ptr) || TYPEOF(ptr) != EXTPTRSXP) {
+    return false;
+  }
+  return R_ExternalPtrAddr(ptr) != NULL;
+}
+
+int route_request_handler(SEXP route_ptrs, SEXP request, SEXP handlers,
+                          SEXP *fun_out) {
+  *fun_out = R_NilValue;
+  SEXP method_sexp = ciro_env_get(request, "method");
+  if (TYPEOF(method_sexp) != STRSXP || XLENGTH(method_sexp) < 1) {
+    return 3;
+  }
+  SEXP m0 = STRING_ELT(method_sexp, 0);
+  if (m0 == NA_STRING) {
+    return 3;
+  }
+  std::string method = CHAR(m0);
+  SEXP ptr_sexp = ciro_env_get(route_ptrs, method.c_str());
+  if (Rf_isNull(ptr_sexp)) {
+    return 3;
+  }
+  if (!cpp_router_is_valid(ptr_sexp)) {
+    return 4;
+  }
+  XPtr<CiroRouter> router(ptr_sexp);
+  SEXP path_sexp = ciro_env_get(request, "path");
+  std::string path;
+  if (TYPEOF(path_sexp) == STRSXP && XLENGTH(path_sexp) > 0) {
+    SEXP p0 = STRING_ELT(path_sexp, 0);
+    if (p0 != NA_STRING) {
+      path = CHAR(p0);
+    }
+  }
+  std::string id;
+  List params = List::create();
+  bool has_params = false;
+  if (!router_match_impl(router.get(), path, id, params, has_params)) {
+    return 2;
+  }
+  if (has_params) {
+    ciro_env_set(request, "parameters_path", params.get__());
+  }
+  SEXP fun = ciro_env_get(handlers, id.c_str());
+  if (Rf_isNull(fun)) {
+    return 2;
+  }
+  *fun_out = fun;
+  return 0;
+}
+
+// [[Rcpp::export(rng = false)]]
+SEXP cpp_route_request(SEXP route_ptrs, SEXP request) {
+  SEXP method_sexp = ciro_env_get(request, "method");
+  if (TYPEOF(method_sexp) != STRSXP || XLENGTH(method_sexp) < 1) {
+    return CharacterVector::create(NA_STRING);
+  }
+  SEXP m0 = STRING_ELT(method_sexp, 0);
+  if (m0 == NA_STRING) {
+    return CharacterVector::create(NA_STRING);
+  }
+  std::string method = CHAR(m0);
+  SEXP ptr_sexp = ciro_env_get(route_ptrs, method.c_str());
+  if (Rf_isNull(ptr_sexp)) {
+    // no routes registered for this method (405)
+    return CharacterVector::create(NA_STRING);
+  }
+  if (!cpp_router_is_valid(ptr_sexp)) {
+    // pointer lost after serialization: ask R to rebuild
+    return R_NilValue;
+  }
+  XPtr<CiroRouter> router(ptr_sexp);
+  SEXP path_sexp = ciro_env_get(request, "path");
+  std::string path;
+  if (TYPEOF(path_sexp) == STRSXP && XLENGTH(path_sexp) > 0) {
+    SEXP p0 = STRING_ELT(path_sexp, 0);
+    if (p0 != NA_STRING) {
+      path = CHAR(p0);
+    }
+  }
+  std::string id;
+  List params = List::create();
+  bool has_params = false;
+  if (!router_match_impl(router.get(), path, id, params, has_params)) {
+    return CharacterVector(0);
+  }
+  if (has_params) {
+    ciro_env_set(request, "parameters_path", params.get__());
+  }
+  return CharacterVector::create(String(id));
 }

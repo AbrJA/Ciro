@@ -101,3 +101,76 @@ expect_false(file.exists(tmp))
 rs = Response$new(body = list(not = "serializable-here"))
 res = backend$convert_response(rs)
 expect_equal(res$status, 500L)
+
+# --- pooled request reuse: changing headers/cookies/body do not leak ---
+req1 = list(
+  method = "GET",
+  uri = "/hello?x=1",
+  headers = c("Host" = "h", "Accept-Language" = "en-US, es;q=0.9", "Cookie" = "a=1; b=2"),
+  body = raw()
+)
+rq1 = backend$set_request(req1)
+expect_equal(rq1$headers[["accept-language"]], c("en-US", "es;q=0.9"))
+expect_equal(rq1$cookies[["a"]], "1")
+expect_equal(rq1$cookies[["b"]], "2")
+expect_equal(rq1$parameters_query[["x"]], "1")
+
+req2 = list(
+  method = "GET",
+  uri = "/hello",
+  headers = c("Host" = "h"),
+  body = raw()
+)
+rq2 = backend$set_request(req2)
+expect_true(identical(rq2, rq1))
+expect_null(rq2$headers[["accept-language"]])
+expect_equal(length(rq2$cookies), 0L)
+expect_equal(length(rq2$parameters_query), 0L)
+expect_equal(length(rq2$parameters_body), 0L)
+expect_null(rq2$content_type)
+
+req3 = list(
+  method = "POST",
+  uri = "/form",
+  headers = c("Host" = "h", "Content-Type" = "application/x-www-form-urlencoded"),
+  body = charToRaw("foo=bar&a=b")
+)
+rq3 = backend$set_request(req3)
+expect_equal(rq3$content_type, "application/x-www-form-urlencoded")
+expect_equal(rq3$parameters_body, list(foo = "bar", a = "b"))
+rq4 = backend$set_request(req2)
+expect_equal(length(rq4$parameters_body), 0L)
+expect_null(rq4$content_type)
+expect_equal(rq4$body, raw())
+
+# --- pooled request headers are updated when values change ---
+req5 = list(
+  method = "GET",
+  uri = "/hello",
+  headers = c("Host" = "other", "Accept-Encoding" = "gzip, br"),
+  body = raw()
+)
+rq5 = backend$set_request(req5)
+expect_equal(rq5$headers[["host"]], "other")
+expect_equal(rq5$headers[["accept-encoding"]], c("gzip", "br"))
+
+# --- convert_response: cached default headers do not leak custom headers ---
+rs_def = Response$new(body = "ok", content_type = "text/plain")
+res_def = backend$convert_response(rs_def)
+expect_equal(unname(res_def$headers[["Content-Type"]]), "text/plain")
+
+rs_custom = Response$new(body = "ok", content_type = "text/plain")
+rs_custom$headers[["X-Custom"]] = "yes"
+res_custom = backend$convert_response(rs_custom)
+expect_equal(res_custom$headers[["X-Custom"]], "yes")
+
+rs_again = Response$new(body = "ok", content_type = "text/plain")
+res_again = backend$convert_response(rs_again)
+expect_false("X-Custom" %in% names(res_again$headers))
+
+# --- convert_response: non-character header value falls back to R path ---
+rs_num = Response$new(body = "ok", content_type = "text/plain")
+rs_num$headers[["X-Num"]] = 10L
+res_num = backend$convert_response(rs_num)
+expect_equal(res_num$status, 200L)
+expect_equal(res_num$headers[["X-Num"]], "10")

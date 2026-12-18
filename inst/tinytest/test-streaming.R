@@ -333,6 +333,18 @@ run_stream_integration = function() {
   library(Ciro)
   app = Application$new(content_type = "text/plain")
   app$logger$set_log_level("off")
+  app$share("model", list(name = "demo-model"))
+  app$add_get("/shared", function(request, response) {
+    response$set_body(request$context$shared[["model"]]$name)
+  })
+  app$add_get("/json", function(request, response) {
+    response$set_content_type("application/json")
+    response$set_body(list(ok = TRUE))
+  })
+  app$add_get("/cookie", function(request, response) {
+    response$set_cookie("session", "abc")
+    response$set_body("ck")
+  })
   app$add_get("/sse", function(request, response) {
     response$set_content_type("text/event-stream")
     response$set_header("Cache-Control", "no-cache")
@@ -411,6 +423,22 @@ run_stream_integration = function() {
   res = curl::curl_fetch_memory(paste0(base_url, "/plain"))
   expect_equal(res$status_code, 200L)
   expect_equal(rawToChar(res$content), "plain body")
+
+  # shared state in the sync fast path
+  res = curl::curl_fetch_memory(paste0(base_url, "/shared"))
+  expect_equal(res$status_code, 200L)
+  expect_equal(rawToChar(res$content), "demo-model")
+
+  # JSON response (response middleware fast path)
+  res = curl::curl_fetch_memory(paste0(base_url, "/json"))
+  expect_equal(res$status_code, 200L)
+  expect_equal(rawToChar(res$content), '{"ok":true}')
+
+  # cookies (wire conversion R fallback)
+  res = curl::curl_fetch_memory(paste0(base_url, "/cookie"))
+  expect_equal(res$status_code, 200L)
+  expect_equal(rawToChar(res$content), "ck")
+  expect_true(grepl("Set-Cookie: session=abc", rawToChar(res$headers), fixed = TRUE))
 }
 
 if (identical(Sys.getenv('NOT_CRAN', 'FALSE'), 'TRUE')) {

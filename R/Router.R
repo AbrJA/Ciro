@@ -94,12 +94,22 @@ Router = R6::R6Class(
       return(invisible(self))
     },
     #' @description
+    #' Returns the internal C++ router pointer, building it if needed.
+    get_ptr = function() {
+      if (is.null(private$router_ptr) || isTRUE(private$router_dirty) ||
+          !cpp_router_is_valid(private$router_ptr)) {
+        private$build_router()
+      }
+      private$router_ptr
+    },
+    #' @description
     #' Find path within paths added before. Returns `NULL` if path not matched.
     #' @param path Path endpoint.
     #' @param extract_vars Extart path parameters (when handler matches regex).
     #' @return Handler id.
     match_path = function(path, extract_vars = TRUE) {
-      if (is.null(private$router_ptr) || isTRUE(private$router_dirty)) {
+      if (is.null(private$router_ptr) || isTRUE(private$router_dirty) ||
+          !cpp_router_is_valid(private$router_ptr)) {
         private$build_router()
       }
       res = cpp_router_match(private$router_ptr, path)

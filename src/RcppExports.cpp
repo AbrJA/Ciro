@@ -10,6 +10,54 @@ Rcpp::Rostream<true>&  Rcpp::Rcout = Rcpp::Rcpp_cout_get();
 Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
+// cpp_request_needs_middleware
+SEXP cpp_request_needs_middleware(SEXP request);
+RcppExport SEXP _Ciro_cpp_request_needs_middleware(SEXP requestSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< SEXP >::type request(requestSEXP);
+    rcpp_result_gen = Rcpp::wrap(cpp_request_needs_middleware(request));
+    return rcpp_result_gen;
+END_RCPP
+}
+// cpp_response_fast
+SEXP cpp_response_fast(SEXP response);
+RcppExport SEXP _Ciro_cpp_response_fast(SEXP responseSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< SEXP >::type response(responseSEXP);
+    rcpp_result_gen = Rcpp::wrap(cpp_response_fast(response));
+    return rcpp_result_gen;
+END_RCPP
+}
+// cpp_sync_dispatch
+SEXP cpp_sync_dispatch(SEXP request, SEXP response, SEXP self, SEXP priv);
+RcppExport SEXP _Ciro_cpp_sync_dispatch(SEXP requestSEXP, SEXP responseSEXP, SEXP selfSEXP, SEXP privSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< SEXP >::type request(requestSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type response(responseSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type self(selfSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type priv(privSEXP);
+    rcpp_result_gen = Rcpp::wrap(cpp_sync_dispatch(request, response, self, priv));
+    return rcpp_result_gen;
+END_RCPP
+}
+// cpp_http_sync
+SEXP cpp_http_sync(SEXP req, SEXP request, SEXP response, SEXP self, SEXP priv, SEXP headers_to_split);
+RcppExport SEXP _Ciro_cpp_http_sync(SEXP reqSEXP, SEXP requestSEXP, SEXP responseSEXP, SEXP selfSEXP, SEXP privSEXP, SEXP headers_to_splitSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< SEXP >::type req(reqSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type request(requestSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type response(responseSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type self(selfSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type priv(privSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type headers_to_split(headers_to_splitSEXP);
+    rcpp_result_gen = Rcpp::wrap(cpp_http_sync(req, request, response, self, priv, headers_to_split));
+    return rcpp_result_gen;
+END_RCPP
+}
 // cpp_format_cookies
 Rcpp::CharacterVector cpp_format_cookies(Rcpp::ListOf<Rcpp::List> cookies);
 RcppExport SEXP _Ciro_cpp_format_cookies(SEXP cookiesSEXP) {
@@ -84,47 +132,43 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// cpp_parse_request
-List cpp_parse_request(SEXP uri_sexp, SEXP method_sexp, SEXP headers_sexp, SEXP body_sexp, SEXP headers_to_split_sexp);
-RcppExport SEXP _Ciro_cpp_parse_request(SEXP uri_sexpSEXP, SEXP method_sexpSEXP, SEXP headers_sexpSEXP, SEXP body_sexpSEXP, SEXP headers_to_split_sexpSEXP) {
+// cpp_new_request_id
+std::string cpp_new_request_id();
+RcppExport SEXP _Ciro_cpp_new_request_id() {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
-    Rcpp::traits::input_parameter< SEXP >::type uri_sexp(uri_sexpSEXP);
-    Rcpp::traits::input_parameter< SEXP >::type method_sexp(method_sexpSEXP);
-    Rcpp::traits::input_parameter< SEXP >::type headers_sexp(headers_sexpSEXP);
-    Rcpp::traits::input_parameter< SEXP >::type body_sexp(body_sexpSEXP);
-    Rcpp::traits::input_parameter< SEXP >::type headers_to_split_sexp(headers_to_split_sexpSEXP);
-    rcpp_result_gen = Rcpp::wrap(cpp_parse_request(uri_sexp, method_sexp, headers_sexp, body_sexp, headers_to_split_sexp));
+    rcpp_result_gen = Rcpp::wrap(cpp_new_request_id());
     return rcpp_result_gen;
 END_RCPP
 }
-// cpp_fill_request
-void cpp_fill_request(Environment request, List parsed);
-RcppExport SEXP _Ciro_cpp_fill_request(SEXP requestSEXP, SEXP parsedSEXP) {
+// cpp_set_request
+void cpp_set_request(SEXP request, SEXP req_sexp, SEXP headers_to_split_sexp);
+RcppExport SEXP _Ciro_cpp_set_request(SEXP requestSEXP, SEXP req_sexpSEXP, SEXP headers_to_split_sexpSEXP) {
 BEGIN_RCPP
-    Rcpp::traits::input_parameter< Environment >::type request(requestSEXP);
-    Rcpp::traits::input_parameter< List >::type parsed(parsedSEXP);
-    cpp_fill_request(request, parsed);
+    Rcpp::traits::input_parameter< SEXP >::type request(requestSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type req_sexp(req_sexpSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type headers_to_split_sexp(headers_to_split_sexpSEXP);
+    cpp_set_request(request, req_sexp, headers_to_split_sexp);
     return R_NilValue;
 END_RCPP
 }
 // cpp_reset_response
-void cpp_reset_response(Environment response, std::string content_type, std::string server_header);
+void cpp_reset_response(SEXP response, SEXP content_type, std::string server_header);
 RcppExport SEXP _Ciro_cpp_reset_response(SEXP responseSEXP, SEXP content_typeSEXP, SEXP server_headerSEXP) {
 BEGIN_RCPP
-    Rcpp::traits::input_parameter< Environment >::type response(responseSEXP);
-    Rcpp::traits::input_parameter< std::string >::type content_type(content_typeSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type response(responseSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type content_type(content_typeSEXP);
     Rcpp::traits::input_parameter< std::string >::type server_header(server_headerSEXP);
     cpp_reset_response(response, content_type, server_header);
     return R_NilValue;
 END_RCPP
 }
 // cpp_wire_response
-SEXP cpp_wire_response(Environment response);
+SEXP cpp_wire_response(SEXP response);
 RcppExport SEXP _Ciro_cpp_wire_response(SEXP responseSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
-    Rcpp::traits::input_parameter< Environment >::type response(responseSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type response(responseSEXP);
     rcpp_result_gen = Rcpp::wrap(cpp_wire_response(response));
     return rcpp_result_gen;
 END_RCPP
@@ -157,6 +201,27 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// cpp_router_is_valid
+bool cpp_router_is_valid(SEXP ptr);
+RcppExport SEXP _Ciro_cpp_router_is_valid(SEXP ptrSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< SEXP >::type ptr(ptrSEXP);
+    rcpp_result_gen = Rcpp::wrap(cpp_router_is_valid(ptr));
+    return rcpp_result_gen;
+END_RCPP
+}
+// cpp_route_request
+SEXP cpp_route_request(SEXP route_ptrs, SEXP request);
+RcppExport SEXP _Ciro_cpp_route_request(SEXP route_ptrsSEXP, SEXP requestSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< SEXP >::type route_ptrs(route_ptrsSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type request(requestSEXP);
+    rcpp_result_gen = Rcpp::wrap(cpp_route_request(route_ptrs, request));
+    return rcpp_result_gen;
+END_RCPP
+}
 // cpp_url_decode
 Rcpp::CharacterVector cpp_url_decode(Rcpp::CharacterVector x);
 RcppExport SEXP _Ciro_cpp_url_decode(SEXP xSEXP) {
@@ -181,6 +246,10 @@ END_RCPP
 }
 
 static const R_CallMethodDef CallEntries[] = {
+    {"_Ciro_cpp_request_needs_middleware", (DL_FUNC) &_Ciro_cpp_request_needs_middleware, 1},
+    {"_Ciro_cpp_response_fast", (DL_FUNC) &_Ciro_cpp_response_fast, 1},
+    {"_Ciro_cpp_sync_dispatch", (DL_FUNC) &_Ciro_cpp_sync_dispatch, 4},
+    {"_Ciro_cpp_http_sync", (DL_FUNC) &_Ciro_cpp_http_sync, 6},
     {"_Ciro_cpp_format_cookies", (DL_FUNC) &_Ciro_cpp_format_cookies, 1},
     {"_Ciro_cpp_format_headers", (DL_FUNC) &_Ciro_cpp_format_headers, 1},
     {"_Ciro_cpp_parse_cookies", (DL_FUNC) &_Ciro_cpp_parse_cookies, 1},
@@ -188,12 +257,14 @@ static const R_CallMethodDef CallEntries[] = {
     {"_Ciro_cpp_parse_multipart_boundary", (DL_FUNC) &_Ciro_cpp_parse_multipart_boundary, 1},
     {"_Ciro_cpp_parse_multipart_body", (DL_FUNC) &_Ciro_cpp_parse_multipart_body, 2},
     {"_Ciro_raw_slice", (DL_FUNC) &_Ciro_raw_slice, 3},
-    {"_Ciro_cpp_parse_request", (DL_FUNC) &_Ciro_cpp_parse_request, 5},
-    {"_Ciro_cpp_fill_request", (DL_FUNC) &_Ciro_cpp_fill_request, 2},
+    {"_Ciro_cpp_new_request_id", (DL_FUNC) &_Ciro_cpp_new_request_id, 0},
+    {"_Ciro_cpp_set_request", (DL_FUNC) &_Ciro_cpp_set_request, 3},
     {"_Ciro_cpp_reset_response", (DL_FUNC) &_Ciro_cpp_reset_response, 3},
     {"_Ciro_cpp_wire_response", (DL_FUNC) &_Ciro_cpp_wire_response, 1},
     {"_Ciro_cpp_router_build", (DL_FUNC) &_Ciro_cpp_router_build, 8},
     {"_Ciro_cpp_router_match", (DL_FUNC) &_Ciro_cpp_router_match, 2},
+    {"_Ciro_cpp_router_is_valid", (DL_FUNC) &_Ciro_cpp_router_is_valid, 1},
+    {"_Ciro_cpp_route_request", (DL_FUNC) &_Ciro_cpp_route_request, 2},
     {"_Ciro_cpp_url_decode", (DL_FUNC) &_Ciro_cpp_url_decode, 1},
     {"_Ciro_cpp_url_encode", (DL_FUNC) &_Ciro_cpp_url_encode, 1},
     {NULL, NULL, 0}

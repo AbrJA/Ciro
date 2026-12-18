@@ -96,6 +96,25 @@ BackendNanonext = R6::R6Class(
       url = sprintf("http://%s:%d", host, http_port)
 
       use_stream_handler = isTRUE(app$async_enabled) || isTRUE(app$stream_enabled)
+      set_request_fn = self$set_request
+      convert_response_fn = self$convert_response
+      process_request_fn = app$process_request
+      shared_env = app$shared
+      app_priv = app$.__enclos_env__$private
+      app_priv$rebuild_route_ptrs()
+      stream_not_declared = function(request) {
+        app$logger$error("",
+          context = list(
+            request_id = request$id,
+            message = "handler called response$set_stream() but the route was not registered with stream = TRUE"
+          )
+        )
+        list(
+          status = 500L,
+          headers = c("Content-Type" = "text/plain; charset=utf-8"),
+          body = "500 Internal Server Error (streaming route not declared: use stream = TRUE)"
+        )
+      }
 
       if (use_stream_handler) {
       # streaming handler: the callback returns immediately; async handlers
@@ -106,14 +125,14 @@ BackendNanonext = R6::R6Class(
       # nanonext hijacks streaming connections, so these responses use
       # chunked encoding and no HTTP keep-alive.
       handler_fn = function(conn, req) {
-        request = self$set_request(req)
-        if (length(app$shared) > 0L) {
-          request$context$shared = as.list(app$shared)
+        request = set_request_fn(req)
+        if (length(shared_env) > 0L) {
+          request$context$shared = as.list(shared_env)
         }
-        result = try(app$process_request(request), silent = TRUE)
-        if (inherits(result, "try-error")) {
+        result = tryCatch(process_request_fn(request), error = function(e) e)
+        if (inherits(result, "condition")) {
           app$logger$error("",
-            context = list(request_id = request$id, message = as.character(result))
+            context = list(request_id = request$id, message = conditionMessage(result))
           )
           return(private$dispatch_response(conn, app$HTTPError$internal_server_error(), app, request))
         }
@@ -145,36 +164,68 @@ BackendNanonext = R6::R6Class(
       # synchronous application without streaming routes: use the regular
       # handler. Responses keep the HTTP/1.1 connection alive (no hijack),
       # which is faster for light endpoints.
+      request_pool = NULL
+      headers_to_split = private$headers_to_split
+      apply_error_fn = app_priv$apply_error
       handler_fn = function(req) {
-        request = self$set_request(req)
-        if (length(app$shared) > 0L) {
-          request$context$shared = as.list(app$shared)
+        if (is.null(request_pool)) {
+          request_pool <<- Request$new()
         }
-        result = try(app$process_request(request), silent = TRUE)
-        if (inherits(result, "try-error")) {
-          app$logger$error("",
-            context = list(request_id = request$id, message = as.character(result))
+        request = request_pool
+        if (length(shared_env) > 0L) {
+          cpp_set_request(request, req, headers_to_split)
+          request$context$shared = as.list(shared_env)
+          response = process_request_fn(request)
+          wire = cpp_wire_response(response)
+          if (is.null(wire)) {
+            if (!is.null(response$stream)) {
+              return(stream_not_declared(request))
+            }
+            wire = convert_response_fn(response)
+          }
+          return(wire)
+        }
+        response = app_priv$response
+        res = tryCatch(
+          cpp_http_sync(req, request, response, app, app_priv, headers_to_split),
+          error = function(e) {
+            apply_error_fn(e, request, response)
+            -1L
+          }
+        )
+        if (is.list(res)) {
+          return(res)
+        }
+        if (is.null(res) || (is.integer(res) && res == 4L)) {
+          cpp_set_request(request, req, headers_to_split)
+          result = process_request_fn(request)
+          wire = cpp_wire_response(result)
+          if (is.null(wire)) {
+            if (!is.null(result$stream)) {
+              return(stream_not_declared(request))
+            }
+            wire = convert_response_fn(result)
+          }
+          return(wire)
+        }
+        if (res == 2L) {
+          apply_error_fn(app$HTTPError$not_found(), request, response)
+        } else if (res == 3L) {
+          apply_error_fn(app$HTTPError$method_not_allowed(), request, response)
+        } else if (res == 1L) {
+          tryCatch(
+            app_priv$mw_response_funs[[1L]](request, response),
+            error = function(e) apply_error_fn(e, request, response)
           )
-          return(list(
-            status = 500L,
-            headers = c("Content-Type" = "text/plain; charset=utf-8"),
-            body = "500 Internal Server Error"
-          ))
         }
-        if (!is.null(result$stream)) {
-          app$logger$error("",
-            context = list(
-              request_id = request$id,
-              message = "handler called response$set_stream() but the route was not registered with stream = TRUE"
-            )
-          )
-          return(list(
-            status = 500L,
-            headers = c("Content-Type" = "text/plain; charset=utf-8"),
-            body = "500 Internal Server Error (streaming route not declared: use stream = TRUE)"
-          ))
+        wire = if (res == 5L) NULL else cpp_wire_response(response)
+        if (is.null(wire)) {
+          if (!is.null(response$stream)) {
+            return(stream_not_declared(request))
+          }
+          wire = convert_response_fn(response)
         }
-        self$convert_response(result)
+        wire
       }
       }
 
@@ -246,14 +297,7 @@ BackendNanonext = R6::R6Class(
         request = Request$new()
         private$request_pool = request
       }
-      parsed = cpp_parse_request(
-        req[["uri"]],
-        req[["method"]],
-        req[["headers"]],
-        req[["body"]],
-        private$headers_to_split
-      )
-      cpp_fill_request(request, parsed)
+      cpp_set_request(request, req, private$headers_to_split)
       return(request)
     },
     #' @description

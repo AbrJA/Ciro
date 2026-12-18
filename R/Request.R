@@ -267,6 +267,9 @@ Request = R6::R6Class(
   active = list(
     #' @field id Automatically generated UUID for each request. Read only.
     id = function() {
+      if (is.null(private$request_id)) {
+        private$request_id = cpp_new_request_id()
+      }
       private$request_id
     },
     #' @field date Request `Date` header converted to `POSIXct`.
