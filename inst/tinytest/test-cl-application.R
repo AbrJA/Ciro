@@ -228,7 +228,9 @@ do_test_external = function() {
   expect_equal(rawToChar(ans$content), "OK!")
 }
 
-if (identical(Sys.getenv('NOT_CRAN', 'FALSE'), 'TRUE')) {
+if (tolower(Sys.getenv("NOT_CRAN", "FALSE")) == "true" &&
+    requireNamespace("curl", quietly = TRUE) &&
+    requireNamespace("sys", quietly = TRUE)) {
   do_test_external()
 }
 

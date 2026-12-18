@@ -51,6 +51,15 @@ EncodeDecodeMiddleware = R6::R6Class(
         if (!is.null(response$stream)) {
           return(invisible(TRUE))
         }
+        # bodyless responses (204/304) and NULL bodies are not encoded
+        status = response$status_code
+        if (!is.null(status) && !is.na(status) &&
+            as.integer(status) %in% c(204L, 304L)) {
+          return(invisible(TRUE))
+        }
+        if (is.null(response$body)) {
+          return(invisible(TRUE))
+        }
         # this means that response wants Ciro to select how to encode
         # automatically
         encode = response$encode

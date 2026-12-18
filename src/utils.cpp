@@ -4,12 +4,19 @@
 #include <algorithm>
 #include "utils.h"
 
+static bool is_ascii_space(unsigned char c) {
+  return c == ' ' || c == '\t' || c == '\n' || c == '\r' ||
+         c == '\f' || c == '\v';
+}
+
 void str_ltrim(std::string& s) {
-  s.erase(s.begin(), std::find_if_not(s.begin(), s.end(), ::isspace));
+  s.erase(s.begin(), std::find_if_not(s.begin(), s.end(),
+    [](unsigned char c) { return is_ascii_space(c); }));
 }
 
 void str_rtrim(std::string& s) {
-  s.erase(std::find_if_not(s.rbegin(), s.rend(), ::isspace).base(), s.end());
+  s.erase(std::find_if_not(s.rbegin(), s.rend(),
+    [](unsigned char c) { return is_ascii_space(c); }).base(), s.end());
 }
 
 // trim string (in place)
@@ -20,12 +27,14 @@ void str_trim(std::string& s) {
 
 // tolower sting (in place)
 void str_lower(std::string& s) {
-  std::transform(s.begin(), s.end(), s.begin(), ::tolower);
+  std::transform(s.begin(), s.end(), s.begin(),
+    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
 }
 
 // toupper sting (in place)
 void str_upper(std::string& s) {
-  std::transform(s.begin(), s.end(), s.begin(), ::toupper);
+  std::transform(s.begin(), s.end(), s.begin(),
+    [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
 }
 
 // split string into vecvtor
@@ -44,6 +53,14 @@ void str_split(const std::string& s, std::vector<std::string>& out,
 // split string into vector
 void str_split(const std::string& s, std::vector<std::string>& out,
                const std::string& sep, bool trim = false) {
+  if (sep.empty()) {
+    if (!s.empty()) {
+      std::string tmp = s;
+      if (trim) str_trim(tmp);
+      out.push_back(tmp);
+    }
+    return;
+  }
   std::string::size_type pos = 0;
   std::string::size_type prev = 0;
   while ((pos = s.find(sep, prev)) != std::string::npos) {
@@ -53,6 +70,11 @@ void str_split(const std::string& s, std::vector<std::string>& out,
     }
     out.push_back(tmp);
     prev = pos + sep.size();
+  }
+  if (prev < s.size()) {
+    std::string tmp = s.substr(prev);
+    if (trim) str_trim(tmp);
+    out.push_back(tmp);
   }
 }
 
@@ -100,4 +122,20 @@ bool str_ends_with(const std::string& s, const std::string& suffix) {
   std::size_t str_n = s.size();
   std::size_t cmp_n = suffix.size();
   return str_n >= cmp_n && 0 == s.compare(str_n - cmp_n, cmp_n, suffix);
+}
+
+bool is_valid_header_token(const std::string& x) {
+  if (x.empty()) return false;
+  static const char* valid =
+    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!#$%&'*+-.^_`|~";
+  return x.find_first_not_of(valid) == std::string::npos;
+}
+
+bool has_invalid_header_value_char(const std::string& x) {
+  for (unsigned char c : x) {
+    if (c == '\r' || c == '\n' || c == '\0') return true;
+    if (c < 0x20 && c != '\t') return true;
+    if (c == 0x7f) return true;
+  }
+  return false;
 }

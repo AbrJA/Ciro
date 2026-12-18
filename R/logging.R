@@ -51,12 +51,15 @@ Logger = R6::R6Class(
     #' @param level Log level to test.
     #' @return Logical value.
     enabled = function(level = "info") {
+      if (identical(level, "off")) return(FALSE)
+      if (identical(level, "all")) return(is.na(private$level))
       level_value = switch(level,
         fatal = 100, error = 200, warn = 300, info = 400,
         debug = 500, trace = 600, off = 0, all = NA_real_,
         stop("unknown log level: ", level, call. = FALSE)
       )
-      return(isTRUE(private$level >= level_value) || is.na(private$level))
+      if (is.na(private$level)) return(TRUE)
+      isTRUE(private$level >= level_value)
     },
     #' @description
     #' Sets log level.
@@ -72,7 +75,7 @@ Logger = R6::R6Class(
     #' @description
     #' Sets function which defines how to print logs.
     #' @param FUN Printer function. Should be a function with 6 formal arguments:
-    #'   timestamp, level, logger_name, pid, message.
+    #'   timestamp, level, logger_name, pid, message and `...`.
     set_printer = function(FUN = NULL) {
       if (is.null(FUN)) {
         FUN = function(timestamp, level, logger_name, pid, message, ...) {

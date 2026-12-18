@@ -30,6 +30,7 @@ AuthBackend = R6::R6Class(
     initialize = function(FUN, auth_header_prefix) {
       private$auth_fun = FUN
       private$auth_header_prefix = tolower(auth_header_prefix)
+      private$auth_header_scheme = auth_header_prefix
       self$HTTPError = HTTPError
     },
     #' @description
@@ -41,39 +42,41 @@ AuthBackend = R6::R6Class(
   private = list(
     auth_fun = NULL,
     auth_header_prefix = NULL,
+    auth_header_scheme = NULL,
+    unauthorized = function(body, extra = NULL) {
+      challenge = if (is.null(extra)) {
+        private$auth_header_scheme
+      } else {
+        paste0(private$auth_header_scheme, " ", extra)
+      }
+      self$HTTPError$unauthorized(
+        body = body,
+        headers = list("WWW-Authenticate" = challenge)
+      )
+    },
     parse_auth_token_from_request = function(request, response) {
       auth_header = request$headers[["authorization"]]
       #--------------------------------------------------------
-      if (is.null(auth_header)) {
-        err = self$HTTPError$unauthorized(
-          body = "401 Missing Authorization Header",
-          headers = list("WWW-Authenticate" = "Basic")
-        )
-        raise(err)
+      if (is.null(auth_header) || length(auth_header) == 0L ||
+          is.na(auth_header[[1L]]) || !nzchar(trimws(paste(auth_header, collapse = " ")))) {
+        raise(private$unauthorized("401 Missing Authorization Header"))
       }
 
-      parts = strsplit(auth_header, " ", TRUE)[[1]]
-      auth_prefix = tolower(parts[[1]])
+      parts = strsplit(trimws(paste(auth_header, collapse = " ")), "[[:space:]]+")[[1L]]
+      auth_prefix = tolower(parts[[1L]])
       #--------------------------------------------------------
       if (auth_prefix != private$auth_header_prefix) {
-        err = self$HTTPError$unauthorized(
-          body = sprintf("401 Invalid Authorization Header. Must start with \'%s\'", private$auth_header_prefix),
-          headers = list("WWW-Authenticate" = "Basic")
-        )
-        raise(err)
+        raise(private$unauthorized(sprintf(
+          "401 Invalid Authorization Header. Must start with \'%s\'",
+          private$auth_header_prefix
+        )))
       }
       #--------------------------------------------------------
       if (length(parts) == 1L) {
-        raise(self$HTTPError$unauthorized(
-          body = "401 Invalid Authorization Header: Token Missing",
-          headers = list("WWW-Authenticate" = "Basic"))
-        )
+        raise(private$unauthorized("401 Invalid Authorization Header: Token Missing"))
       }
       if (length(parts) > 2L) {
-        raise(self$HTTPError$unauthorized(
-          body = "401 Invalid Authorization Header: Contains extra content",
-          headers = list("WWW-Authenticate" = "Basic"))
-        )
+        raise(private$unauthorized("401 Invalid Authorization Header: Contains extra content"))
       }
       parts[[2]]
     }

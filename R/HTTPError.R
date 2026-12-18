@@ -47,7 +47,7 @@ error_methods = c(
 #' Most of the time this class is used jointly with [raise]. \cr
 #' For example calling
 #' `raise(HTTPError$bad_request(body = "request is invalid"))` from any place in the user code will
-#' interrupt request processing and return response with status code = 404 and body = "request is invalid".
+#' interrupt request processing and return response with status code = 400 and body = "request is invalid".
 #'
 #' @export
 #'
@@ -126,8 +126,12 @@ HTTPErrorFactory = R6::R6Class(
     #' @param ... Additional named arguments which will be passed to `Response$new()`.
     #'   `headers` may be particularly useful.
     #' @return [Response] object.
-    error = function(status_code, body = NULL, ...) {
-      private$prepare_response(status_code, body = body, ...)
+    error = function(status_code, body, ...) {
+      if (missing(body)) {
+        private$prepare_response(status_code, ...)
+      } else {
+        private$prepare_response(status_code, body = body, ...)
+      }
     },
     #' @description
     #' Generates corresponding http error.
@@ -344,19 +348,26 @@ HTTPErrorFactory = R6::R6Class(
     prepare_response = function(status_code, ...) {
       # default standard message
       ARGS = list(...)
-      if (hasArg(body)) {
+      body_missing = TRUE
+      if ("body" %in% names(ARGS)) {
         body = ARGS[["body"]]
-      } else {
+        ARGS[["body"]] = NULL
+        body_missing = FALSE
+      } else if (length(ARGS) > 0L && (is.null(names(ARGS)) || !nzchar(names(ARGS)[[1L]]))) {
+        body = ARGS[[1L]]
+        ARGS = ARGS[-1L]
+        body_missing = FALSE
+      }
+      if (body_missing || is.null(body)) {
         body = list(error = paste(status_code, status_codes[[as.character(status_code)]]))
       }
-      ARGS[["body"]] = NULL
       res = do.call(
         Response$new,
         c(
           list(
             body = body,
             content_type = self$content_type,
-            status_code = status_code,
+            status_code = as.integer(status_code),
             encode = self$encode
           ),
           ARGS

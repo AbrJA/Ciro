@@ -8,8 +8,7 @@
 using Headers = std::unordered_map<std::string, std::vector<std::string>>;
 
 bool validate_header_name(const std::string& x) {
-  const char* valid = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ01234567890!#$%&'*+-.^_`|~";
-  return x.find_first_not_of(valid) == std::string::npos;
+  return is_valid_header_token(x);
 }
 
 // [[Rcpp::export(rng=false)]]
@@ -36,10 +35,15 @@ Rcpp::List cpp_parse_headers(const char* headers, Rcpp::Nullable<const Rcpp::Cha
     if (pos != std::string::npos) {
       std::string key = buffer.substr(0, pos);
       std::string val_str = buffer.substr(pos + 1);
-      str_trim(key);
+      if (key.find_first_of(" \t") != std::string::npos) {
+        Rcpp::stop("header contains invalid character.");
+      }
       str_lower(key);
       if (!validate_header_name(key)) {
         Rcpp::stop("header contains invalid character.");
+      }
+      if (has_invalid_header_value_char(val_str)) {
+        Rcpp::stop("header value contains invalid character.");
       }
       char sep = key == "cookie" ? ';' : ',';
       std::vector<std::string> val_vec;
@@ -50,10 +54,12 @@ Rcpp::List cpp_parse_headers(const char* headers, Rcpp::Nullable<const Rcpp::Cha
         val_vec.push_back(val_str);
       }
 
-      if (res.find(key) != res.end()) {
-        res[key].insert(res[key].end(), val_vec.begin(), val_vec.end());
+      auto it = res.find(key);
+      if (it != res.end()) {
+        it->second.insert(it->second.end(), val_vec.begin(), val_vec.end());
+      } else {
+        res.emplace(key, val_vec);
       }
-      res.emplace(key, val_vec);
     }
   }
   return Rcpp::wrap(res);

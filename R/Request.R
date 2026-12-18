@@ -99,11 +99,12 @@ Request = R6::R6Class(
                           decode = NULL,
                           ...) {
       if (isTRUE(getOption('Ciro.runtime.asserts', TRUE))) {
-        checkmate::assert_string(path, pattern = "/.*")
+        checkmate::assert_string(path, pattern = "^/")
         checkmate::assert_string(content_type, pattern = ".*/.*", null.ok = TRUE)
-        checkmate::check_list(headers)
-        checkmate::check_list(parameters_query)
-        checkmate::check_list(cookies)
+        checkmate::assert_list(headers)
+        checkmate::assert_list(parameters_query)
+        checkmate::assert_list(parameters_body)
+        checkmate::assert_list(cookies)
         checkmate::assert_function(decode, null.ok = TRUE)
       }
       self$path = path
@@ -200,7 +201,7 @@ Request = R6::R6Class(
     #' @description
     #' Extract specific file from multipart body.
     #' @param name Body file name.
-    #' @return Raw vector with `filname` and `content-type` attributes.
+    #' @return Raw vector with `filename` and `content-type` attributes.
     get_file = function(name) {
       if (isTRUE(getOption('Ciro.runtime.asserts', TRUE))) {
         checkmate::assert_string(name)
@@ -211,7 +212,7 @@ Request = R6::R6Class(
       # see https://github.com/AbrJA/ciro/issues/151
       # https://stackoverflow.com/questions/56614592/faster-way-to-slice-a-raw-vector
       res = raw_slice(self$body, self$files[[name]]$offset, self$files[[name]]$length)
-      attr(res, "filname") = self$files[[name]]$filename
+      attr(res, "filename") = self$files[[name]]$filename
       attr(res, "content-type") = self$files[[name]]$content_type
       return(res)
     },
@@ -253,10 +254,10 @@ Request = R6::R6Class(
         cat("\n")
         cat(sprintf("    %s: %s\n", names(self$cookies), as.character(self$cookies)), sep = "")
       }
-      if (length(self$file) > 0L) {
+      if (length(self$files) > 0L) {
         cat("  <Body Files>")
         cat("\n")
-        for (m in name(self$files)) {
+        for (m in names(self$files)) {
           cat(sprintf("    %s [%s]: %s\n", self$files[[m]]$content_type,
                       self$files[[m]]$length, self$files[[m]]$filename), sep = "")
         }

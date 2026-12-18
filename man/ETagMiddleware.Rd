@@ -17,9 +17,9 @@ and
 \href{https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/If-UnModified-Since}{\code{If-Unmodified-Since}},
 can be passed to the server as well.
 
-If the conditions are met (different hash in case of a \code{If-None-Match} header
-or a later file modification in case of a given \code{If-Modified-Since} header),
-the server does not send the requested file but returns a
+If the conditions are met (matching hash for \code{If-None-Match} or an unchanged
+file for \code{If-Modified-Since}), the server does not send the requested body
+and returns a
 \href{https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/304}{304} status
 code, indicating, that the data on the requesting device is up-to-date.
 

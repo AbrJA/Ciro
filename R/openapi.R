@@ -1,4 +1,4 @@
-# nocov startr
+# nocov start
 # parses user function and extracts openapi docstrings
 extract_docstrings_yaml = function(FUN) {
   checkmate::assert_function(FUN)
@@ -59,7 +59,7 @@ openapi_create = function(openapi = openapi_openapi_version(),
 #' @rdname openapi
 #' @keywords internal
 openapi_openapi_version = function(openapi_version = "3.0.1") {
-  checkmate::assert_string(openapi_version, pattern = "[0-9.]+")
+  checkmate::assert_string(openapi_version, pattern = "^[0-9]+\\.[0-9]+\\.[0-9]+$")
   openapi_version
 }
 
@@ -114,7 +114,7 @@ openapi_servers = function(servers = list(openapi_server())) {
 
 # https://swagger.io/specification/#serverObject
 #' @param variables  a map between a variable name and its value.
-#' #The value is used for substitution in the server's URL template.
+#'   The value is used for substitution in the server's URL template.
 #' @rdname openapi
 #' @keywords internal
 openapi_server = function(url = "/",
@@ -122,7 +122,10 @@ openapi_server = function(url = "/",
                           variables = NULL) {
   checkmate::assert_string(url)
   checkmate::assert_string(description, null.ok = TRUE)
-  checkmate::assert_string(variables, null.ok = TRUE)
+  checkmate::assert_list(variables, names = "named", null.ok = TRUE)
+  if (!is.null(variables)) {
+    variables = compact_list(variables)
+  }
 
   res = list(
     url = url,
@@ -144,16 +147,11 @@ openapi_contact = function(name = NULL, url = NULL, email = NULL) {
   checkmate::assert_string(url, pattern = "https?://", null.ok = TRUE)
   checkmate::assert_string(email, pattern = ".*@.*", null.ok = TRUE)
 
-  if (!is.null(name)) {
-    res = list(
-      name = name,
-      url = url,
-      email = email
-    )
-  } else {
-    res = list()
-  }
-  res = compact_list(res)
+  res = compact_list(list(
+    name = name,
+    url = url,
+    email = email
+  ))
   class(res) = "openapi_contact"
   res
 }
@@ -164,15 +162,10 @@ openapi_license = function(name = NULL, url = NULL) {
   checkmate::assert_string(name, null.ok = TRUE)
   checkmate::assert_string(url, pattern = "https?://", null.ok = TRUE)
 
-  if (!is.null(name)) {
-    res = list(
-      name = name,
-      url = url
-    )
-  } else {
-    res = list()
-  }
-  res = compact_list(res)
+  res = compact_list(list(
+    name = name,
+    url = url
+  ))
   class(res) = "openapi_license"
   res
 }

@@ -3,11 +3,21 @@
 
 // Raw environment access helpers (faster than Rcpp wrappers in hot paths)
 inline SEXP ciro_env_get(SEXP env, const char *name) {
+#if R_VERSION >= R_Version(4, 6, 0)
   return R_getVarEx(Rf_install(name), env, FALSE, R_NilValue);
+#else
+  SEXP val = Rf_findVarInFrame(env, Rf_install(name));
+  return (val == R_UnboundValue) ? R_NilValue : val;
+#endif
 }
 
 inline SEXP ciro_env_get_sym(SEXP env, SEXP sym) {
+#if R_VERSION >= R_Version(4, 6, 0)
   return R_getVarEx(sym, env, FALSE, R_NilValue);
+#else
+  SEXP val = Rf_findVarInFrame(env, sym);
+  return (val == R_UnboundValue) ? R_NilValue : val;
+#endif
 }
 
 inline void ciro_env_set(SEXP env, const char *name, SEXP value) {

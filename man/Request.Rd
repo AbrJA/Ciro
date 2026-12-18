@@ -290,7 +290,7 @@ Ciro internals - resetting R6 class is much faster then initialize it.
     \if{html}{\out{</div>}}
   }
   \subsection{Returns}{
-    Raw vector with \code{filname} and \code{content-type} attributes.
+    Raw vector with \code{filename} and \code{content-type} attributes.
   }
 }
 

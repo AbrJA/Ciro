@@ -67,7 +67,7 @@ See \link{openapi_servers}}
 \item{url}{url}
 
 \item{variables}{a map between a variable name and its value.
-#The value is used for substitution in the server's URL template.}
+The value is used for substitution in the server's URL template.}
 
 \item{name}{name}
 

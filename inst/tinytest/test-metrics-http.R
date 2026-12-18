@@ -220,6 +220,8 @@ run_metrics_http = function() {
   expect_true(grepl("ciro_status_5xx 0", body_txt, fixed = TRUE))
 }
 
-if (identical(Sys.getenv("NOT_CRAN", "FALSE"), "TRUE")) {
+if (tolower(Sys.getenv("NOT_CRAN", "FALSE")) == "true" &&
+    requireNamespace("curl", quietly = TRUE) &&
+    requireNamespace("sys", quietly = TRUE)) {
   run_metrics_http()
 }

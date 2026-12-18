@@ -52,14 +52,12 @@ PathRouter = R6::R6Class(
       switch(
         match,
         "exact" = {
-          # FIXME: should we stop?
           if (!is.null(private$exact[[path]])) {
             stop("Path already exists.", call. = FALSE)
           }
           private$exact[[path]]$id = id
         },
         "partial" = {
-          # FIXME: should we stop?
           if (!is.null(private$partial[[path]]) && isTRUE(private$partial[[path]]$prefix)) {
             stop("Prefix already exists.", call. = FALSE)
           }
@@ -70,7 +68,6 @@ PathRouter = R6::R6Class(
           vars = private$parse_template(path)
           pattern = attr(vars, "regex")
           prefix = attr(vars, "prefix")
-          # FIXME: should we stop?
           if (!is.null(private$partial[[prefix]]$patterns) && !is.null(private$partial[[prefix]]$patterns[[pattern]])) {
             stop("Regex already exists.", call. = FALSE)
           }

@@ -13,8 +13,13 @@ Rcpp::CharacterVector cpp_format_headers(Rcpp::ListOf<Rcpp::CharacterVector> x) 
     Rcpp::stop("'x' must be named.");
   }
   Rcpp::CharacterVector nm = x.names();
-  std::ostringstream out;
+  std::string out;
+  bool first = true;
   for (std::size_t i = 0; i < n; ++i) {
+    std::string name = Rcpp::as<std::string>(nm[i]);
+    if (!is_valid_header_token(name)) {
+      Rcpp::stop("header contains invalid character.");
+    }
     Rcpp::CharacterVector vec = x[i];
     std::size_t n_vec = vec.size();
     if (n_vec == 0) {
@@ -23,14 +28,23 @@ Rcpp::CharacterVector cpp_format_headers(Rcpp::ListOf<Rcpp::CharacterVector> x) 
     if (n_vec == 1 && vec[0].empty()) {
       continue;
     }
-    // append header name
-    out << nm[i] << ": ";
-    out << str_join(vec, ", ");
-    // can not be '\r\n' at the end
-    if (i < n - 1) {
-      out << "\r\n";
+    for (std::size_t k = 0; k < n_vec; ++k) {
+      if (vec[k] == NA_STRING) {
+        Rcpp::stop("header value must not be NA.");
+      }
+      std::string value = Rcpp::as<std::string>(vec[k]);
+      if (has_invalid_header_value_char(value)) {
+        Rcpp::stop("header value contains invalid character.");
+      }
     }
+    if (!first) {
+      out += "\r\n";
+    }
+    first = false;
+    out += name;
+    out += ": ";
+    out += str_join(vec, ", ");
   }
 
-  return out.str();
+  return out;
 }

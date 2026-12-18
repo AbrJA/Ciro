@@ -214,7 +214,9 @@ later::run_now(0.05)
 expect_true(inherits(task_pba, "CiroBatchItem"))
 app_pa$stop_workers()
 
-if (identical(Sys.getenv("NOT_CRAN", "FALSE"), "TRUE")) {
+if (tolower(Sys.getenv("NOT_CRAN", "FALSE")) == "true" &&
+    requireNamespace("curl", quietly = TRUE) &&
+    requireNamespace("sys", quietly = TRUE)) {
   run_http_guards_plugins = function() {
     port = 12949L
     base = sprintf("http://127.0.0.1:%d", port)

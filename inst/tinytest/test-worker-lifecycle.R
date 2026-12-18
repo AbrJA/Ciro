@@ -162,7 +162,9 @@ expect_true(Ciro:::.executor_capabilities("mizu")$shared_memory)
 expect_true(Ciro:::.executor_capabilities("mirai")$cancel)
 expect_true(Ciro:::.executor_capabilities("mirai")$timeout)
 
-if (identical(Sys.getenv("NOT_CRAN", "FALSE"), "TRUE")) {
+if (tolower(Sys.getenv("NOT_CRAN", "FALSE")) == "true" &&
+    requireNamespace("curl", quietly = TRUE) &&
+    requireNamespace("sys", quietly = TRUE)) {
   run_serve_lifecycle_metrics = function() {
     port = 12899L
     worker_ports = c(port + 1L, port + 2L)

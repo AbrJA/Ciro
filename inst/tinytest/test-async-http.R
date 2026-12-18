@@ -90,7 +90,9 @@ run_async_http = function(executor, port) {
   expect_equal(res$status_code, 200L)
 }
 
-if (identical(Sys.getenv('NOT_CRAN', 'FALSE'), 'TRUE')) {
+if (tolower(Sys.getenv("NOT_CRAN", "FALSE")) == "true" &&
+    requireNamespace("curl", quietly = TRUE) &&
+    requireNamespace("sys", quietly = TRUE)) {
   run_async_http("mirai", 12874L)
   run_async_http("mizu", 12875L)
 }

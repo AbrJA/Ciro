@@ -4,6 +4,9 @@
 # registrations, so the C++ router and runtime hot path see identical routes.
 
 .router_join_path = function(prefix, path) {
+  if (!startsWith(path, "/")) {
+    path = paste0("/", path)
+  }
   if (is.null(prefix) || !nzchar(prefix)) {
     return(path)
   }
@@ -13,9 +16,6 @@
   prefix = sub("/+$", "", prefix)
   if (!nzchar(prefix)) {
     return(path)
-  }
-  if (!startsWith(path, "/")) {
-    path = paste0("/", path)
   }
   res = paste0(prefix, path)
   res = gsub("/{2,}", "/", res)
@@ -290,6 +290,16 @@ Router = R6::R6Class(
     #' @return `self` invisibly.
     mount = function(router) {
       checkmate::assert_r6(router, classes = "Router")
+      contains_router = function(node, target) {
+        if (identical(node, target)) return(TRUE)
+        for (child in node$children) {
+          if (contains_router(child, target)) return(TRUE)
+        }
+        FALSE
+      }
+      if (identical(router, self) || contains_router(router, self)) {
+        stop("cannot mount a router into itself or create a mount cycle", call. = FALSE)
+      }
       self$children[[length(self$children) + 1L]] = router
       return(invisible(self))
     }

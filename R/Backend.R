@@ -38,10 +38,9 @@ BackendNanonext = R6::R6Class(
       invisible(self)
     },
     #' @description
-    #' Starts Ciro application from current R session.
+    #' Starts Ciro application from the current R session.
     #' @param app [Application] object.
-    #' @param port HTTP port for application. Negative values (such as -1)
-    #'   means not to expose plain http.
+    #' @param port HTTP port for application.
     #' @param host Host (interface) to bind to. `"127.0.0.1"` by default.
     #' @param tls Path to a PEM-encoded server certificate or a
     #'   `nanonext::tls_config()` object. When provided the server serves
@@ -64,7 +63,7 @@ BackendNanonext = R6::R6Class(
     start = function(app, port = 8080, host = "127.0.0.1", tls = NULL,
                      n_workers = NULL, background = FALSE,
                      shutdown_timeout = 30, ...) { # nocov start
-      checkmate::assert_int(port)
+      checkmate::assert_int(port, lower = 1L, upper = 65535L)
       checkmate::assert_string(host, min.chars = 1L)
       checkmate::assert_int(n_workers, lower = 1L, null.ok = TRUE)
       checkmate::assert_flag(background)
@@ -601,10 +600,27 @@ BackendNanonext = R6::R6Class(
         return(fast)
       }
       body = response$body
+      status = response$status_code
+      if (is.null(status) || is.na(status)) {
+        status = 200L
+      } else {
+        status = as.integer(status)
+      }
 
       headers = character(0)
       if (length(response$headers) > 0L) {
-        headers = vapply(response$headers, as.character, FUN.VALUE = character(1))
+        for (hname in names(response$headers)) {
+          assert_http_header_name(hname)
+        }
+        headers = vapply(
+          response$headers,
+          function(x) {
+            vals = as.character(x)
+            for (v in vals) assert_http_header_value(v)
+            paste(vals, collapse = ", ")
+          },
+          FUN.VALUE = character(1)
+        )
         names(headers) = names(response$headers)
       }
       if (length(response$cookies) > 0L) {
@@ -640,6 +656,7 @@ BackendNanonext = R6::R6Class(
         if (!"Content-Type" %in% names(headers) &&
             !"content-type" %in% tolower(names(headers)) &&
             is_string(response$content_type)) {
+          assert_http_header_value(response$content_type, "content type")
           headers = c(c("Content-Type" = response$content_type), headers)
         }
         # nanonext does not set Content-Length for empty bodies, which makes
@@ -647,7 +664,7 @@ BackendNanonext = R6::R6Class(
         if (length(body) == 0L || (is_string(body) && !nzchar(body))) {
           headers = c(headers, c("Content-Length" = "0"))
         }
-        return(list(status = response$status_code, headers = headers, body = body))
+        return(list(status = status, headers = headers, body = body))
       }
       return(list(
         status = 500L,
@@ -725,7 +742,18 @@ BackendNanonext = R6::R6Class(
     stream_wire = function(response) {
       headers = character(0)
       if (length(response$headers) > 0L) {
-        headers = vapply(response$headers, as.character, FUN.VALUE = character(1))
+        for (hname in names(response$headers)) {
+          assert_http_header_name(hname)
+        }
+        headers = vapply(
+          response$headers,
+          function(x) {
+            vals = as.character(x)
+            for (v in vals) assert_http_header_value(v)
+            paste(vals, collapse = ", ")
+          },
+          FUN.VALUE = character(1)
+        )
         names(headers) = names(response$headers)
       }
       if (length(response$cookies) > 0L) {
@@ -736,6 +764,7 @@ BackendNanonext = R6::R6Class(
       }
       if (!"content-type" %in% tolower(names(headers)) &&
           is_string(response$content_type)) {
+        assert_http_header_value(response$content_type, "content type")
         headers = c(c("Content-Type" = response$content_type), headers)
       }
       headers = headers[!tolower(names(headers)) %in% c("content-length", "transfer-encoding")]
@@ -844,10 +873,12 @@ ApplicationProcess = R6::R6Class(
     #' Send signal to process.
     #' @param signal Signal code.
     kill = function(signal = 15L) {
-      # get child processes
-      child_pids = suppressWarnings(system(sprintf("pgrep -P %s", self$pid), intern = TRUE))
-      # kill all
+      child_pids = character(0)
+      if (.Platform$OS.type != "windows") {
+        child_pids = suppressWarnings(system(sprintf("pgrep -P %s", self$pid), intern = TRUE))
+      }
       tools::pskill(c(self$pid, child_pids), signal)
+      invisible(NULL)
     }
   )
 )

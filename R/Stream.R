@@ -86,7 +86,14 @@ Stream = R6::R6Class(
         stop("stream data must be a character or raw vector")
       }
       if (!private$sent_) {
-        private$apply_headers()
+        header_error = tryCatch({
+          private$apply_headers()
+          NULL
+        }, error = function(e) e)
+        if (inherits(header_error, "error")) {
+          private$finish(send_close = FALSE)
+          return(invisible(FALSE))
+        }
       }
       res = tryCatch(
         private$conn$send(data),

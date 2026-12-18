@@ -1,19 +1,19 @@
 #include <Rcpp.h>
+#include <cstring>
 #include <unordered_map>
-#include <iterator>
-#include <regex>
+#include <string>
 #include "nonstd/string_view.hpp"
 #include "utils.h"
 
 std::string strip_quotes(std::string s) {
-  std::string res = s;
-  if (res.size() > 1 &&
-      ((res.front() == '"' && res.back() == '"') ||
-       (res.front() == '\'' && res.back() == '\''))) {
-    res.erase(0, 1); // remove first character
-    res.erase(res.size() - 1); // remove last character
+  str_trim(s);
+  if (s.size() > 1 &&
+      ((s.front() == '"' && s.back() == '"') ||
+       (s.front() == '\'' && s.back() == '\''))) {
+    s.erase(0, 1);
+    s.erase(s.size() - 1);
   }
-  return(res);
+  return s;
 }
 
 struct MultipartFile {
@@ -25,8 +25,8 @@ struct MultipartFile {
 
 using sv = nonstd::string_view;
 using sv_t = nonstd::string_view::size_type;
-using MultipartItems = std::unordered_map<std::string,std::string>;
-using MultipartFiles = std::unordered_map<std::string,MultipartFile>;
+using MultipartItems = std::unordered_map<std::string, std::string>;
+using MultipartFiles = std::unordered_map<std::string, MultipartFile>;
 
 namespace Rcpp {
   template <>
@@ -41,139 +41,213 @@ namespace Rcpp {
   }
 }
 
-void parse_multipart_block(sv block, std::size_t offset,
-                           MultipartFiles& files,
-                           MultipartItems& values) {
-  std::size_t block_n = block.size();
+static std::string to_lower_copy(const std::string& x) {
+  std::string out = x;
+  str_lower(out);
+  return out;
+}
 
-  std::string name;
-  MultipartFile form_file;
-
-  bool found_cdisp = false;
-  bool found_ctype = false;
-  bool found_file = false;
-
-  // end of line string
-  static std::string eol = "\r\n";
-  // size of EOL string
-  static std::size_t eol_n = eol.size();
-
-  // regex to match Content-Disposition header
-  static std::regex re_cdisp(
-    R"(Content-Disposition: form-data; name=((['"]).*?[.]$\2|[^;\n]*)(?:; filename[^;\n]*=((?:(?:utf)|(?:UTF))-\d['"]*)?((['"]).*?[.]$\5|[^;\n]*)?)*)",
-    std::regex_constants::icase
-  );
-  // regex to match Content-Type header
-  static std::regex re_ctype(
-    "Content-Type: (.*?)",
-    std::regex_constants::icase
-  );
-
-  sv_t cur_pos = 0;
-  sv_t next_pos = sv::npos;
-  while ((next_pos = block.find(eol, cur_pos)) != sv::npos) {
-    auto line_n = next_pos - cur_pos;
-    sv line = block.substr(cur_pos, line_n);
-    std::cmatch m;
-    if (!found_cdisp && std::regex_match(line.begin(), line.end(), m, re_cdisp)) {
-      name = strip_quotes(m[1]);
-      form_file.filename = strip_quotes(m[4]);
-      found_cdisp = true;
-      found_file = !form_file.filename.empty();
-    } else if (found_file && !found_ctype) {
-      if (std::regex_match(line.begin(), line.end(), m, re_ctype)) {
-        form_file.content_type = m[1];
-        form_file.offset += eol_n;
-      } else {
-        // default "text/plain" as per
-        // https://tools.ietf.org/html/rfc7578#section-4.4
-        form_file.content_type = "text/plain";
-      }
-      // offset by current line
-      form_file.offset += next_pos;
-      found_ctype = true;
-      // skip double empty line
-      form_file.offset += eol_n;
-      // add one for the R
-      form_file.offset += 1;
-      form_file.length = block_n - form_file.offset - 1;
-      // correct to block position
-      form_file.offset += offset;
-      files.insert({name, form_file});
-      return;
-    } else if (found_cdisp && !found_file) {
-      if (!line.empty()) {
-        values.insert({name, std::string(line)});
-        return;
+static std::string mime_header_value(sv headers, const std::string& wanted) {
+  sv_t pos = 0;
+  while (pos <= headers.size()) {
+    sv_t eol = headers.find("\r\n", pos);
+    sv_t line_end = (eol == sv::npos) ? headers.size() : eol;
+    sv line = headers.substr(pos, line_end - pos);
+    sv_t colon = line.find(':');
+    if (colon != sv::npos) {
+      std::string name(line.substr(0, colon).data(), colon);
+      str_trim(name);
+      str_lower(name);
+      if (name == wanted) {
+        std::string value(line.substr(colon + 1).data(), line.size() - colon - 1);
+        str_trim(value);
+        return value;
       }
     }
-    cur_pos = next_pos + eol_n;
+    if (eol == sv::npos) break;
+    pos = eol + 2;
+  }
+  return std::string();
+}
+
+static bool header_param(const std::string& header, const std::string& wanted,
+                         std::string& out) {
+  std::string lower_header = to_lower_copy(header);
+  std::string lower_wanted = to_lower_copy(wanted);
+  std::size_t search = 0;
+  while ((search = lower_header.find(lower_wanted, search)) != std::string::npos) {
+    bool boundary_before = (search == 0) ||
+      lower_header[search - 1] == ';' || lower_header[search - 1] == ' ' ||
+      lower_header[search - 1] == '\t';
+    std::size_t after = search + lower_wanted.size();
+    while (after < header.size() && (header[after] == ' ' || header[after] == '\t')) {
+      ++after;
+    }
+    if (boundary_before && after < header.size() && header[after] == '=') {
+      std::size_t i = after + 1;
+      while (i < header.size() && (header[i] == ' ' || header[i] == '\t')) ++i;
+      if (i < header.size() && (header[i] == '"' || header[i] == '\'')) {
+        char quote = header[i++];
+        std::string value;
+        while (i < header.size() && header[i] != quote) {
+          if (header[i] == '\\' && i + 1 < header.size()) {
+            ++i;
+          }
+          value.push_back(header[i++]);
+        }
+        out = value;
+        return true;
+      }
+      std::size_t end = header.find(';', i);
+      std::string value = (end == std::string::npos)
+        ? header.substr(i) : header.substr(i, end - i);
+      str_trim(value);
+      out = value;
+      return true;
+    }
+    search = after;
+  }
+  return false;
+}
+
+static void parse_multipart_block(sv block, std::size_t block_offset,
+                                  MultipartFiles& files,
+                                  MultipartItems& values) {
+  sv_t sep = block.find("\r\n\r\n");
+  if (sep == sv::npos) {
+    return;
+  }
+  sv headers = block.substr(0, sep);
+  sv content = block.substr(sep + 4);
+
+  std::string name;
+  std::string filename;
+  std::string cdisp = mime_header_value(headers, "content-disposition");
+  if (cdisp.empty() || !header_param(cdisp, "name", name)) {
+    return;
+  }
+  bool has_filename = header_param(cdisp, "filename", filename);
+  std::string filename_star;
+  if (header_param(cdisp, "filename*", filename_star)) {
+    std::size_t q1 = filename_star.find('\'');
+    if (q1 != std::string::npos) {
+      std::size_t q2 = filename_star.find('\'', q1 + 1);
+      if (q2 != std::string::npos) {
+        filename_star = filename_star.substr(q2 + 1);
+      }
+    }
+    if (!filename_star.empty()) {
+      filename = filename_star;
+      has_filename = true;
+    }
+  }
+  if (has_filename && !filename.empty()) {
+    MultipartFile form_file;
+    form_file.filename = filename;
+    std::string ctype = mime_header_value(headers, "content-type");
+    form_file.content_type = ctype.empty() ? "text/plain" : ctype;
+    form_file.offset = block_offset + sep + 4 + 1; // raw_slice expects 1-based
+    form_file.length = content.size();
+    files.emplace(name, form_file);
+  } else {
+    values.emplace(name, std::string(content.data(), content.size()));
   }
 }
 
 // [[Rcpp::export(rng=false)]]
 std::string cpp_parse_multipart_boundary(const std::string& content_type) {
-    std::string::size_type pos = content_type.rfind("boundary=");
-    if (pos == std::string::npos) {
-      Rcpp::stop("Boundary string not found.");
+  if (content_type.empty()) {
+    Rcpp::stop("Boundary string not found.");
+  }
+  std::size_t pos = 0;
+  while (pos <= content_type.size()) {
+    std::size_t semi = content_type.find(';', pos);
+    std::string part = (semi == std::string::npos)
+      ? content_type.substr(pos) : content_type.substr(pos, semi - pos);
+    str_trim(part);
+    std::size_t eq = part.find('=');
+    if (eq != std::string::npos) {
+      std::string key = part.substr(0, eq);
+      str_trim(key);
+      str_lower(key);
+      if (key == "boundary") {
+        std::string res = strip_quotes(part.substr(eq + 1));
+        if (res.empty()) {
+          Rcpp::stop("Boundary string not found.");
+        }
+        return res;
+      }
     }
-    // cut 'boundary='
-    std::string res = content_type.substr(pos + 9);
-    // remove quote around boundary string
-    res = strip_quotes(res);
-    return res;
+    if (semi == std::string::npos) break;
+    pos = semi + 1;
+  }
+  Rcpp::stop("Boundary string not found.");
+}
+
+static sv_t find_boundary(sv body, sv boundary, sv_t from,
+                          bool require_crlf_prefix) {
+  sv_t pos = from;
+  while ((pos = body.find(boundary, pos)) != sv::npos) {
+    if (!require_crlf_prefix) {
+      if (pos == 0 || (pos >= 2 && body.substr(pos - 2, 2) == "\r\n")) {
+        return pos;
+      }
+    } else {
+      if (pos >= 2 && body.substr(pos - 2, 2) == "\r\n") {
+        return pos;
+      }
+    }
+    pos += 1;
+  }
+  return sv::npos;
 }
 
 // [[Rcpp::export(rng=false)]]
 Rcpp::List cpp_parse_multipart_body(Rcpp::RawVector body, const char* boundary) {
-  // body size
   std::size_t body_n = body.size();
-  // early stop
   if (body_n == 0) {
     return R_NilValue;
   }
-  // output object
-  MultipartFiles form_files;
-  MultipartItems form_values;
-  // body as string representation
-  sv body_sv(reinterpret_cast<const char*>(body.begin()), body_n);
-  // end of line string
-  static std::string eol = "\r\n";
-  // size of EOL string
-  static std::size_t eol_n = eol.size();
-  // all others starts with '--'
-  std::string boundary_ = "--";
-  boundary_.append(boundary);
-  // boundary size
-  std::size_t boundary_n = boundary_.size();
-  // find boundary string
-  sv_t block_start_pos = body_sv.find(boundary_, 0);
-  if (block_start_pos == sv::npos) {
+  if (boundary == NULL || boundary[0] == '\0') {
     Rcpp::stop("Boundary string not found.");
   }
-  // find second boundary string
-  sv_t block_end_pos = body_sv.find(boundary_, block_start_pos + 1);
-  if (block_end_pos == sv::npos) {
-    Rcpp::stop("Boundary string at the end block not found.");
+  MultipartFiles form_files;
+  MultipartItems form_values;
+  sv body_sv(reinterpret_cast<const char*>(body.begin()), body_n);
+  std::string boundary_ = "--";
+  boundary_.append(boundary);
+  sv boundary_sv(boundary_.data(), boundary_.size());
+  std::size_t boundary_n = boundary_sv.size();
+
+  sv_t block_start = find_boundary(body_sv, boundary_sv, 0, false);
+  if (block_start == sv::npos) {
+    Rcpp::stop("Boundary string not found.");
   }
-  // define end block
-  while (block_start_pos != sv::npos) {
-    // offset boundary string
-    block_start_pos += boundary_n;
-    // offset eol after boundary
-    block_start_pos += eol_n;
-    // find end of block
-    block_end_pos = body_sv.find(boundary_, block_start_pos);
-    // if block is valid
-    if (block_end_pos != sv::npos) {
-      auto block_size = block_end_pos - block_start_pos;
-      sv block = body_sv.substr(block_start_pos, block_size);
-      parse_multipart_block(block, block_start_pos, form_files, form_values);
+
+  sv_t cur = block_start;
+  while (cur != sv::npos) {
+    sv_t after = cur + boundary_n;
+    if (after + 1 < body_n && body_sv[after] == '-' && body_sv[after + 1] == '-') {
+      break;
     }
-    // std::string_view block = body_sv.substr(start_pos + boundary_n + 2);
-    block_start_pos = block_end_pos;
+    if (after + 1 >= body_n || body_sv[after] != '\r' || body_sv[after + 1] != '\n') {
+      break;
+    }
+    sv_t content_start = after + 2;
+    sv_t next = find_boundary(body_sv, boundary_sv, content_start, true);
+    if (next == sv::npos) {
+      Rcpp::stop("Boundary string at the end block not found.");
+    }
+    sv_t content_end = next - 2;
+    if (content_end < content_start) {
+      break;
+    }
+    sv block = body_sv.substr(content_start, content_end - content_start);
+    parse_multipart_block(block, content_start, form_files, form_values);
+    cur = next;
     Rcpp::checkUserInterrupt();
   }
+
   Rcpp::List res = Rcpp::List::create(
     Rcpp::Named("files") = Rcpp::wrap(form_files),
     Rcpp::Named("values") = Rcpp::as<Rcpp::List>(Rcpp::wrap(form_values))
@@ -181,12 +255,23 @@ Rcpp::List cpp_parse_multipart_body(Rcpp::RawVector body, const char* boundary) 
   return res;
 }
 
-// see https://github.com/AbrJA/ciro/issues/151
-// https://stackoverflow.com/questions/56614592/faster-way-to-slice-a-raw-vector
-
 // [[Rcpp::export(rng=false)]]
 Rcpp::RawVector raw_slice(const Rcpp::RawVector &x, const R_xlen_t offset, const R_xlen_t size) {
+  if (offset < 1) {
+    Rcpp::stop("'offset' must be >= 1.");
+  }
+  if (size < 0) {
+    Rcpp::stop("'size' must be >= 0.");
+  }
+  R_xlen_t x_n = XLENGTH(x);
+  R_xlen_t start = offset - 1;
+  if (start > x_n || size > x_n - start) {
+    Rcpp::stop("raw_slice: offset/size out of bounds.");
+  }
+  if (size == 0) {
+    return Rcpp::RawVector(0);
+  }
   Rcpp::RawVector result = Rcpp::no_init(size);
-  memcpy ( &result[0], &x[offset - 1], size );
+  std::memcpy(RAW(result), RAW(x) + start, static_cast<std::size_t>(size));
   return result;
 }

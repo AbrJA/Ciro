@@ -441,6 +441,8 @@ run_stream_integration = function() {
   expect_true(grepl("Set-Cookie: session=abc", rawToChar(res$headers), fixed = TRUE))
 }
 
-if (identical(Sys.getenv('NOT_CRAN', 'FALSE'), 'TRUE')) {
+if (tolower(Sys.getenv("NOT_CRAN", "FALSE")) == "true" &&
+    requireNamespace("curl", quietly = TRUE) &&
+    requireNamespace("sys", quietly = TRUE)) {
   run_stream_integration()
 }

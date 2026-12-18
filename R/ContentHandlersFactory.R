@@ -26,7 +26,7 @@ ContentHandlersFactory = R6::R6Class(
     set_encode = function(content_type, FUN) {
       checkmate::assert_string(content_type, pattern = ".*/.*")
       checkmate::assert_function(FUN)
-      content_type = tolower(content_type)
+      content_type = .normalize_media_type(content_type)
 
       if (is.null(self$handlers[[content_type]])) {
         self$handlers[[content_type]] = list()
@@ -43,18 +43,13 @@ ContentHandlersFactory = R6::R6Class(
           body = list(error = "500 Internal Server Error: can't encode the body - invalid 'content_type'"))
         )
       }
-      content_type = tolower(content_type)
+      content_type = .normalize_media_type(content_type)
       encode = self$handlers[[content_type]][["encode"]]
       if (!is.function(encode)) {
-        # case when charset is provided (for example 'application/json; charset=utf-8')
-        content_type = strsplit(content_type, ';', TRUE)[[1]][[1]]
-        encode = self$handlers[[content_type]][["encode"]]
-        if (!is.function(encode)) {
-          err = sprintf("500 Internal Server Error: can't encode body with content_type = '%s'", content_type)
-          raise(HTTPError$internal_server_error(
-            body = list(error = err)
-          ))
-        }
+        err = sprintf("500 Internal Server Error: can't encode body with content_type = '%s'", content_type)
+        raise(HTTPError$internal_server_error(
+          body = list(error = err)
+        ))
       }
       return(encode)
     },
@@ -65,13 +60,12 @@ ContentHandlersFactory = R6::R6Class(
     set_decode = function(content_type, FUN) {
       checkmate::assert_string(content_type, pattern = ".*/.*")
       checkmate::assert_function(FUN)
-      content_type = tolower(content_type)
+      content_type = .normalize_media_type(content_type)
 
       if (is.null(self$handlers[[content_type]])) {
         self$handlers[[content_type]] = list()
       }
       self$handlers[[content_type]][["decode"]] = FUN
-      private$supported_decode_types = unique(c(private$supported_decode_types, content_type))
       return(invisible(self))
     },
     #' @description
@@ -82,24 +76,19 @@ ContentHandlersFactory = R6::R6Class(
         err = "'content-type' header is not set/invalid - don't know how to decode the body"
         raise(HTTPError$unsupported_media_type(body = list(error = err)))
       }
-      content_type = tolower(content_type)
+      content_type = .normalize_media_type(content_type)
       # ignore content types (exact match)
       if (content_type %in% private$ignore$equal) {
         return(identity)
       }
       # ignore content types (prefix match)
-      if (any(startsWith(content_type, private$ignore$prefix))) {
+      if (any(content_type == private$ignore$prefix)) {
         return(identity)
       }
       decode = self$handlers[[content_type]][["decode"]]
       if (!is.function(decode)) {
-        # case when charset is provided (for example 'application/json; charset=utf-8')
-        content_type = strsplit(content_type, ';', TRUE)[[1]][[1]]
-        decode = self$handlers[[content_type]][["decode"]]
-        if (!is.function(decode)) {
-          err = sprintf("unsupported media type \"%s\"", content_type)
-          raise(HTTPError$unsupported_media_type(body = list(error = err)))
-        }
+        err = sprintf("unsupported media type \"%s\"", content_type)
+        raise(HTTPError$unsupported_media_type(body = list(error = err)))
       }
       return(decode)
     },
@@ -113,7 +102,6 @@ ContentHandlersFactory = R6::R6Class(
     #' Resets all the content handlers to Ciro defaults.
     reset = function() {
       self$handlers = new.env(parent = emptyenv())
-      private$supported_decode_types = NULL
 
       # set default encoders
       self$set_encode("application/json", to_json_raw)
@@ -150,7 +138,6 @@ ContentHandlersFactory = R6::R6Class(
     }
   ),
   private = list(
-    supported_decode_types = NULL,
     ignore = list(
       equal = c(
         "application/x-www-form-urlencoded"

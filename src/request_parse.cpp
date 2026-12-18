@@ -5,7 +5,9 @@
 #include <random>
 #include <cstdio>
 #include <cstring>
+#include <cmath>
 #include "fast_env.h"
+#include "utils.h"
 
 using namespace Rcpp;
 
@@ -43,9 +45,11 @@ SEXP ciro_new_env() {
     fun = Rf_findFun(Rf_install("new.env"), R_BaseEnv);
     R_PreserveObject(fun);
   }
-  SEXP call = PROTECT(Rf_lang4(fun, Rf_ScalarLogical(FALSE), R_EmptyEnv, Rf_ScalarInteger(29)));
+  SEXP false_sexp = PROTECT(Rf_ScalarLogical(FALSE));
+  SEXP int_sexp = PROTECT(Rf_ScalarInteger(29));
+  SEXP call = PROTECT(Rf_lang4(fun, false_sexp, R_EmptyEnv, int_sexp));
   SEXP env = Rf_eval(call, R_BaseEnv);
-  UNPROTECT(1);
+  UNPROTECT(3);
   return env;
 #endif
 }
@@ -544,6 +548,10 @@ static SEXP build_wire_headers(SEXP headers_sexp, SEXP content_type, bool empty_
       for (R_xlen_t i = 0; i < n; ++i) {
         SEXP nm = STRING_ELT(names_attr, i);
         if (nm == NA_STRING) continue;
+        std::string hname = CHAR(nm);
+        if (!is_valid_header_token(hname)) {
+          return R_NilValue;
+        }
         SEXP vsexp = VECTOR_ELT(headers_sexp, i);
         if (TYPEOF(vsexp) != STRSXP) {
           return R_NilValue;
@@ -553,9 +561,15 @@ static SEXP build_wire_headers(SEXP headers_sexp, SEXP content_type, bool empty_
         for (R_xlen_t k = 0; k < klen; ++k) {
           if (k > 0) joined += ", ";
           SEXP v0 = STRING_ELT(vsexp, k);
-          if (v0 != NA_STRING) joined += CHAR(v0);
+          if (v0 != NA_STRING) {
+            std::string gv = CHAR(v0);
+            if (has_invalid_header_value_char(gv)) {
+              return R_NilValue;
+            }
+            joined += gv;
+          }
         }
-        hnames.push_back(CHAR(nm));
+        hnames.push_back(hname);
         hvalues.push_back(joined);
       }
     }
@@ -572,8 +586,12 @@ static SEXP build_wire_headers(SEXP headers_sexp, SEXP content_type, bool empty_
   if (!has_ct_header && TYPEOF(content_type) == STRSXP && XLENGTH(content_type) > 0) {
     SEXP c0 = STRING_ELT(content_type, 0);
     if (c0 != NA_STRING) {
+      std::string ct = CHAR(c0);
+      if (has_invalid_header_value_char(ct)) {
+        return R_NilValue;
+      }
       hnames.insert(hnames.begin(), "Content-Type");
-      hvalues.insert(hvalues.begin(), CHAR(c0));
+      hvalues.insert(hvalues.begin(), ct);
     }
   }
   if (empty_body) {
@@ -620,6 +638,11 @@ SEXP cpp_wire_response(SEXP response) {
   if (TYPEOF(status_sexp) == INTSXP && XLENGTH(status_sexp) > 0) {
     int sv = INTEGER(status_sexp)[0];
     if (sv != NA_INTEGER) status_code = sv;
+  } else if (TYPEOF(status_sexp) == REALSXP && XLENGTH(status_sexp) > 0) {
+    double sv = REAL(status_sexp)[0];
+    if (R_FINITE(sv) && sv == std::floor(sv) && sv >= 100 && sv <= 599) {
+      status_code = static_cast<int>(sv);
+    }
   }
   bool empty_body =
     (TYPEOF(body) == RAWSXP && XLENGTH(body) == 0) ||

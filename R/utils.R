@@ -16,10 +16,21 @@ try_capture_stack = function(expr, env = environment()) {
 get_traceback = function(err) {
   # no expanded traceback
   if (inherits(err, "try-error")) {
-    condition = attr(err, "condition")[["call"]]
+    condition = attr(err, "condition", exact = TRUE)
+    if (is.null(condition) || !is.list(condition)) {
+      condition = err
+    }
+    err_msg = condition[["message"]]
+    if (is.null(err_msg)) err_msg = as.character(err)
+    err_call = condition[["call"]]
+    call_msg = if (is.null(err_call)) {
+      character(0)
+    } else {
+      utils::capture.output(print(err_call))
+    }
     list(
-      error = condition[["message"]],
-      call = as.character(condition[["call"]]),
+      error = err_msg,
+      call = call_msg,
       traceback = list()
     )
   } else {
@@ -55,17 +66,19 @@ to_string = function(x) {
   paste(as.character(x), collapse = "\n")
 }
 
-list_named = function(length = 0, names = paste0("V", character(length))) {
+list_named = function(length = 0, names = NULL) {
   if (!(is.numeric(length) && (length(length) == 1) && is.finite(length)))
     stop("invalid 'length' argument - should be finite numeric")
 
-  if (length == 0)
-    names = character(0)
+  if (length < 0 || length != as.integer(length))
+    stop("invalid 'length' argument - should be non-negative integer")
 
+  if (is.null(names)) {
+    names = if (length == 0) character(0) else paste0("V", seq_len(length))
+  }
   if (!is.character(names) || (length(names) != length))
     stop("invalid 'names' argument - should be character of size 'length'")
 
-  if (length > 0) names = paste0('V', as.character(seq_len(length)))
   setNames(vector("list", length), names)
 }
 
@@ -217,6 +230,51 @@ list_named = function(length = 0, names = paste0("V", character(length))) {
     .prune_scan(item$fun, item$origin, state)
   }
   fun2
+}
+
+
+.is_http_token = function(x) {
+  is_string(x) && nzchar(x) && grepl("^[!#$%&'*+.^_`|~0-9A-Za-z-]+$", x, useBytes = TRUE)
+}
+
+assert_http_header_name = function(name, label = "header name") {
+  if (!.is_http_token(name)) {
+    stop(sprintf("invalid HTTP %s", label), call. = FALSE)
+  }
+  invisible(TRUE)
+}
+
+assert_http_header_value = function(value, label = "header value") {
+  if (!is_string(value)) {
+    stop(sprintf("HTTP %s must be a character scalar", label), call. = FALSE)
+  }
+  if (grepl("[\r\n]", value, useBytes = TRUE) || any(charToRaw(value) == as.raw(0))) {
+    stop(sprintf("invalid HTTP %s: control characters are not allowed", label), call. = FALSE)
+  }
+  invisible(TRUE)
+}
+
+.normalize_media_type = function(content_type) {
+  trimws(tolower(sub(";.*$", "", content_type)))
+}
+
+.matches_route_path = function(path, routes, match) {
+  if (length(routes) == 0L) return(FALSE)
+  path_norm = if (nchar(path) > 1L) sub("/+$", "", path) else path
+  for (i in seq_along(routes)) {
+    route = routes[[i]]
+    if (identical(match[[i]], "exact")) {
+      route_norm = if (nchar(route) > 1L) sub("/+$", "", route) else route
+      if (identical(path_norm, route_norm)) return(TRUE)
+    } else {
+      prefix = if (endsWith(route, "/")) route else paste0(route, "/")
+      if (identical(prefix, "/") || identical(path_norm, sub("/+$", "", prefix)) ||
+          startsWith(path, prefix)) {
+        return(TRUE)
+      }
+    }
+  }
+  FALSE
 }
 
 # Normalizes a registered route path the same way PathRouter$prepare_path does.

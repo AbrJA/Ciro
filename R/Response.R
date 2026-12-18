@@ -82,6 +82,17 @@ Response = R6::R6Class(
         checkmate::assert_list(headers, names = "named")
         checkmate::assert_function(encode, null.ok = TRUE)
       }
+      assert_http_header_value(content_type, "content type")
+      if (length(headers) > 0L) {
+        for (nm in names(headers)) {
+          assert_http_header_name(nm)
+        }
+        for (val in headers) {
+          if (is.character(val)) {
+            for (v in val) assert_http_header_value(v)
+          }
+        }
+      }
 
       self$set_content_type(content_type)
       self$body = body
@@ -111,6 +122,7 @@ Response = R6::R6Class(
       if (isTRUE(getOption('Ciro.runtime.asserts', TRUE))) {
         checkmate::assert_string(content_type, pattern = ".*/.*")
       }
+      assert_http_header_value(content_type, "content type")
       self$content_type = content_type
       return(invisible(self))
     },
@@ -121,7 +133,7 @@ Response = R6::R6Class(
       if (isTRUE(getOption('Ciro.runtime.asserts', TRUE))) {
         checkmate::assert_int(code, lower = 100L, upper = 600L)
       }
-      self$status_code = code
+      self$status_code = as.integer(code)
       return(invisible(self))
     },
     #' @description
@@ -189,13 +201,15 @@ Response = R6::R6Class(
         checkmate::assert_string(name)
         checkmate::assert_string(value)
       }
+      assert_http_header_name(name)
+      assert_http_header_value(value)
       if (tolower(name) %in% c("content-type", "content-length")) {
         warning("'Content-Length' and 'Content-Type' are managed by Ciro - ",
                 "use `set_content_type()` to change the response content type.")
         return(invisible(self))
       }
       if (tolower(name) == "set-cookie") {
-        warning("Use 'set_cookie' method instread")
+        warning("Use 'set_cookie' method instead")
         return(invisible(self))
       }
       self$headers[[name]] = value
@@ -222,13 +236,15 @@ Response = R6::R6Class(
         checkmate::assert_string(name)
         checkmate::assert_string(value)
       }
+      assert_http_header_name(name)
+      assert_http_header_value(value)
       if (tolower(name) %in% c("content-type", "content-length")) {
         warning("'Content-Length' and 'Content-Type' are managed by Ciro - ",
                 "use `set_content_type()` to change the response content type.")
         return(invisible(self))
       }
       if (tolower(name) == "set-cookie") {
-        warning("Use 'set_cookie' method instread")
+        warning("Use 'set_cookie' method instead")
         return(invisible(self))
       }
       value = append(self$headers[[name]], value)
@@ -276,11 +292,18 @@ Response = R6::R6Class(
         checkmate::assert_flag(http_only, null.ok = TRUE)
       }
 
-      # FIXME: implement right logic
+      assert_http_header_name(name, "cookie name")
+      assert_http_header_value(value, "cookie value")
+      if (grepl("[;]", value, useBytes = TRUE)) {
+        stop("invalid HTTP cookie value: ';' is not allowed", call. = FALSE)
+      }
+      if (!is.null(domain)) assert_http_header_value(domain, "cookie domain")
+      if (!is.null(path)) assert_http_header_value(path, "cookie path")
+      if (!is.null(expires)) expires = as(expires, "HTTPDate")
       cookie = list(
         name = name,
         value = value,
-        expires = as(expires, "HTTPDate"),
+        expires = expires,
         max_age = max_age,
         domain = domain,
         path = path,
@@ -372,10 +395,15 @@ Response = R6::R6Class(
         cat("\n")
         cat(sprintf("    %s: %s\n", names(self$headers), as.character(self$headers)), sep = "")
       }
-      if (length(self$cookie) > 0L) {
-        cat("  <Cookie>")
+      if (length(self$cookies) > 0L) {
+        cat("  <Cookies>")
         cat("\n")
-        cat(sprintf("    %s: %s\n", names(self$cookie), as.character(self$cookie)), sep = "")
+        cookie_values = vapply(
+          self$cookies,
+          function(x) paste0(x[["name"]], "=", x[["value"]]),
+          character(1)
+        )
+        cat(sprintf("    %s\n", cookie_values), sep = "")
       }
     }
   ),

@@ -200,6 +200,8 @@ run_hybrid_http = function() {
   expect_equal(res$status_code, 404L)
 }
 
-if (identical(Sys.getenv('NOT_CRAN', 'FALSE'), 'TRUE')) {
+if (tolower(Sys.getenv("NOT_CRAN", "FALSE")) == "true" &&
+    requireNamespace("curl", quietly = TRUE) &&
+    requireNamespace("sys", quietly = TRUE)) {
   run_hybrid_http()
 }

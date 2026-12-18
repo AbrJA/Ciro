@@ -151,7 +151,7 @@ trace, off, all.}
     \if{html}{\out{<div class="arguments">}}
     \describe{
       \item{\code{FUN}}{Printer function. Should be a function with 6 formal arguments:
-timestamp, level, logger_name, pid, message.}
+timestamp, level, logger_name, pid, message and \code{...}.}
     }
     \if{html}{\out{</div>}}
   }

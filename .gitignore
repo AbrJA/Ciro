@@ -16,6 +16,8 @@ docs/
 inst/doc
 pkgdown/
 CRAN-SUBMISSION
+*.Rcheck/
+cobertura.xml
 
 # Local development environment
 .Rprofile

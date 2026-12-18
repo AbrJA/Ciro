@@ -9,11 +9,17 @@ update_swagger_ui = function(dest_dir) {
     stop("Need 'curl' package for this function.", call. = FALSE)
   }
   if (missing(dest_dir)) {
-    # dest_dir = "inst/swagger"
-    system.file("swagger", package = packageName())
+    dest_dir = system.file("swagger", package = packageName())
   }
-  releases_url = curl::curl("https://api.github.com/repos/swagger-api/swagger-ui/releases/latest")
-  zipball_url = jsonlite::fromJSON(releases_url)$zipball_url
+  if (!is_string(dest_dir) || !nzchar(dest_dir) || !dir.exists(dest_dir)) {
+    stop("'dest_dir' must be an existing directory", call. = FALSE)
+  }
+  releases_conn = curl::curl("https://api.github.com/repos/swagger-api/swagger-ui/releases/latest")
+  on.exit(try(close(releases_conn), silent = TRUE), add = TRUE)
+  zipball_url = jsonlite::fromJSON(releases_conn)$zipball_url
+  if (!is_string(zipball_url) || !nzchar(zipball_url)) {
+    stop("Unable to find latest Swagger UI release", call. = FALSE)
+  }
   tmp = tempfile()
   on.exit(unlink(tmp), add = TRUE)
   curl::curl_download(zipball_url, tmp, quiet = TRUE)

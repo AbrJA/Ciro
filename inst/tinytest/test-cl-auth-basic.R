@@ -76,6 +76,5 @@ rs = Response$new()
 e = tryCatch(obj$.__enclos_env__$private$extract_credentials(rq, rs),
              error = function(e) e)
 expect_equal(e$response$status_code, 401L)
-# FIXME: should be '401 Invalid Authorization Header: user-password should be vector of 2'
-expect_equal(e$response$body, "401 Invalid Authorization Header: Unable to decode credentials")
+expect_equal(e$response$body, "401 Invalid Authorization Header: user-password should be vector of 2")
 expect_equal(e$response$headers[["WWW-Authenticate"]], "Basic")

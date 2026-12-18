@@ -15,6 +15,8 @@ void str_split(const std::string&, std::vector<std::string>&, const char, bool);
 void str_split(const std::string&, std::vector<std::string>&, const std::string&, bool);
 bool str_starts_with(const std::string&, const std::string&);
 bool str_ends_with(const std::string&, const std::string&);
+bool is_valid_header_token(const std::string&);
+bool has_invalid_header_value_char(const std::string&);
 template <typename T>
 std::string str_join(const std::vector<T>&, const char*);
 std::string str_join(Rcpp::CharacterVector, const char*);

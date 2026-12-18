@@ -37,8 +37,7 @@ AuthMiddleware = R6::R6Class(
       self$id = id
 
       self$process_request = function(request, response) {
-        prefixes_mask = match == "partial"
-        if ((request$path %in% routes[!prefixes_mask]) || any(startsWith(request$path, routes[prefixes_mask]))) {
+        if (.matches_route_path(request$path, routes, match)) {
           return(private$auth_backend$authenticate(request, response))
         }
       }

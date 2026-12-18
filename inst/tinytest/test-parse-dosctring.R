@@ -31,4 +31,4 @@ expect_equal(length(docstring_args), 17L)
 expect_equal(docstring_args[[1]], "description: Calculates Fibonacci number")
 expect_equal(docstring_args[[17]], "          example: 5")
 # should only work with functions
-expect_error(parse_docstring(1))
+expect_error(extract_docstrings_yaml(1))

@@ -61,7 +61,7 @@ routed correctly but use the streaming transport for that prefix.
 \if{html}{\out{<a id="method-BackendNanonext-start"></a>}}
 \if{latex}{\out{\hypertarget{method-BackendNanonext-start}{}}}
 \subsection{\code{BackendNanonext$start()}}{
-  Starts Ciro application from current R session.
+  Starts Ciro application from the current R session.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{BackendNanonext$start(
@@ -80,8 +80,7 @@ routed correctly but use the streaming transport for that prefix.
     \if{html}{\out{<div class="arguments">}}
     \describe{
       \item{\code{app}}{\link{Application} object.}
-      \item{\code{port}}{HTTP port for application. Negative values (such as -1)
-means not to expose plain http.}
+      \item{\code{port}}{HTTP port for application.}
       \item{\code{host}}{Host (interface) to bind to. \code{"127.0.0.1"} by default.}
       \item{\code{tls}}{Path to a PEM-encoded server certificate or a
 \code{nanonext::tls_config()} object. When provided the server serves

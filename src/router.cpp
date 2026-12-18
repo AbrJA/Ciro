@@ -2,11 +2,28 @@
 #include <string>
 #include <vector>
 #include <unordered_map>
+#include <memory>
 #include "fast_env.h"
 
 using namespace Rcpp;
 
 namespace {
+
+SEXP ciro_router_tag() {
+  static SEXP tag = NULL;
+  if (tag == NULL) {
+    tag = Rf_install("CiroRouter");
+    R_PreserveObject(tag);
+  }
+  return tag;
+}
+
+bool is_supported_method(const std::string &method) {
+  return method == "GET" || method == "HEAD" || method == "POST" ||
+         method == "PUT" || method == "DELETE" || method == "OPTIONS" ||
+         method == "PATCH";
+}
+
 
 struct Template {
   std::vector<std::string> segments;
@@ -89,7 +106,14 @@ SEXP cpp_router_build(CharacterVector exact_paths, CharacterVector exact_ids,
                       LogicalVector prefix_is_prefix,
                       CharacterVector tmpl_prefixes, CharacterVector tmpl_templates,
                       CharacterVector tmpl_ids) {
-  CiroRouter *router = new CiroRouter();
+  if (exact_paths.size() != exact_ids.size() ||
+      prefix_paths.size() != prefix_ids.size() ||
+      prefix_paths.size() != prefix_is_prefix.size() ||
+      tmpl_prefixes.size() != tmpl_templates.size() ||
+      tmpl_prefixes.size() != tmpl_ids.size()) {
+    Rcpp::stop("router build inputs have inconsistent lengths.");
+  }
+  std::unique_ptr<CiroRouter> router(new CiroRouter());
 
   for (R_xlen_t i = 0; i < exact_paths.size(); ++i) {
     router->exact[as<std::string>(exact_paths[i])] = as<std::string>(exact_ids[i]);
@@ -117,8 +141,9 @@ SEXP cpp_router_build(CharacterVector exact_paths, CharacterVector exact_ids,
     );
   }
 
-  XPtr<CiroRouter> ptr(router, true);
-  return ptr;
+  SEXP raw = XPtr<CiroRouter>(router.release(), true);
+  R_SetExternalPtrTag(raw, ciro_router_tag());
+  return raw;
 }
 
 static bool router_match_impl(CiroRouter *router, const std::string &path,
@@ -157,16 +182,15 @@ static bool router_match_impl(CiroRouter *router, const std::string &path,
       have_segs = true;
     }
     const std::size_t n = path_segs.size();
-    if (n < k) {
+    if (n != k) {
       continue;
     }
-    const std::size_t offset = n - k;
     bool ok = true;
     for (std::size_t i = 0; i < k; ++i) {
       if (t.is_param[i]) {
         continue;
       }
-      if (path_segs[offset + i] != t.segments[i]) {
+      if (path_segs[i] != t.segments[i]) {
         ok = false;
         break;
       }
@@ -203,6 +227,11 @@ static bool router_match_impl(CiroRouter *router, const std::string &path,
 
 // [[Rcpp::export(rng = false)]]
 List cpp_router_match(SEXP router_ptr, const std::string &path) {
+  if (Rf_isNull(router_ptr) || TYPEOF(router_ptr) != EXTPTRSXP ||
+      R_ExternalPtrTag(router_ptr) != ciro_router_tag() ||
+      R_ExternalPtrAddr(router_ptr) == NULL) {
+    return List::create(_["id"] = R_NilValue, _["parameters"] = R_NilValue);
+  }
   XPtr<CiroRouter> router(router_ptr);
   std::string id;
   List params = List::create();
@@ -226,6 +255,9 @@ bool cpp_router_is_valid(SEXP ptr) {
   if (Rf_isNull(ptr) || TYPEOF(ptr) != EXTPTRSXP) {
     return false;
   }
+  if (R_ExternalPtrTag(ptr) != ciro_router_tag()) {
+    return false;
+  }
   return R_ExternalPtrAddr(ptr) != NULL;
 }
 
@@ -244,6 +276,9 @@ int route_request_handler(SEXP route_ptrs, SEXP request, SEXP handlers,
     return 3;
   }
   std::string method = CHAR(m0);
+  if (!is_supported_method(method)) {
+    return 3;
+  }
   SEXP ptr_sexp = ciro_env_get(route_ptrs, method.c_str());
   if (Rf_isNull(ptr_sexp)) {
     return 3;

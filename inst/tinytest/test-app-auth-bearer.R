@@ -19,7 +19,7 @@ rq = Request$new(path = "/secure")
 rs = app$process_request(rq)
 expect_equal(rs$body, "401 Missing Authorization Header")
 expect_equal(rs$content_type, "text/plain")
-expect_equal(rs$headers, list("WWW-Authenticate" = "Basic"))
+expect_equal(rs$headers, list("WWW-Authenticate" = "Bearer"))
 expect_equal(rs$status_code, 401L)
 
 # Test authorized request with valid token
@@ -38,7 +38,7 @@ rs = app$process_request(rq)
 expect_equal(rs$body, "401 Invalid Token")
 expect_equal(rs$content_type, "text/plain")
 # nolint start
-expect_equal(rs$headers, list("WWW-Authenticate" = "error=\"invalid_token\",error_description=\"Invalid or expired access token\""))
+expect_equal(rs$headers, list("WWW-Authenticate" = "Bearer error=\"invalid_token\", error_description=\"Invalid or expired access token\""))
 # nolint end
 expect_equal(rs$status_code, 401L)
 

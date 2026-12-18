@@ -3,6 +3,12 @@
   1.2.4 (https://github.com/rexyai/RestRserve, GPL-2; original RestRserve
   authors and contributors: Dmitry Selivanov, Artem Klevtsov and David
   Zimmermann; copyright holder: rexy.ai) and named in honor of Ciro Jaimes.
+* Hardening and correctness: reject CRLF/control characters in HTTP headers
+  and cookies, prevent static-directory traversal, enforce full-segment
+  template matching, RFC-compliant Basic/Bearer challenges, fix cookie
+  attributes/multi-value headers/status coercion, harden C++ parsing and
+  bounds handling, and run the `NOT_CRAN` HTTP/worker integration suite in
+  CI.
 * HTTP engine: `BackendNanonext` serves requests with the `nanonext` HTTP
   server (C level, cross-platform Linux/macOS/Windows, TLS and WebSockets).
 * Asynchronous handlers: `Application$new(executor = "mirai" | "mizu" | "sync")`

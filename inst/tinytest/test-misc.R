@@ -38,7 +38,7 @@ expect_equal(from_json(charToRaw("{\"field\": 1}")), list(field = 1))
 
 # Test guess_mime
 txt_file = system.file("DESCRIPTION", package = "Ciro")
-r_file = system.file("fib.R", package = "Ciro")
+r_file = system.file("examples", "hello", "app.R", package = "Ciro")
 html_file = system.file("swagger", "index.html", package = "Ciro")
 js_file = system.file("swagger", "swagger-ui-bundle.js", package = "Ciro")
 css_file = system.file("swagger", "swagger-ui.css", package = "Ciro")
@@ -57,6 +57,7 @@ app = Application$new()
 app$add_get("/say", function(req, res) {
   res$body = req$parameters_query$hello
 })
+expect_equal(app$process_request(Request$new(path = "/say", parameters_query = list(hello = "hi")))$body, "hi")
 
 # Test list_named constructor
 expect_equal(names(list_named()), character(0))

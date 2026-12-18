@@ -1,6 +1,37 @@
 #include <string>
 #include <sstream>
+#include <cmath>
 #include <Rcpp.h>
+#include "utils.h"
+
+static std::string cookie_string(const Rcpp::List& cookie, const char* field) {
+  SEXP x = cookie[field];
+  if (Rf_isNull(x) || TYPEOF(x) != STRSXP || XLENGTH(x) < 1) {
+    Rcpp::stop(std::string("cookie field '") + field + "' must be a character string.");
+  }
+  SEXP c0 = STRING_ELT(x, 0);
+  if (c0 == NA_STRING) {
+    Rcpp::stop(std::string("cookie field '") + field + "' must not be NA.");
+  }
+  std::string value = CHAR(c0);
+  if (has_invalid_header_value_char(value)) {
+    Rcpp::stop(std::string("cookie field '") + field + "' contains invalid character.");
+  }
+  return value;
+}
+
+static bool flag_is_true(const Rcpp::List& cookie, const char* field) {
+  SEXP x = cookie[field];
+  if (Rf_isNull(x)) return false;
+  if (TYPEOF(x) != LGLSXP || XLENGTH(x) != 1) {
+    Rcpp::stop(std::string("cookie field '") + field + "' must be a logical scalar.");
+  }
+  int v = LOGICAL(x)[0];
+  if (v == NA_LOGICAL) {
+    Rcpp::stop(std::string("cookie field '") + field + "' must not be NA.");
+  }
+  return v == TRUE;
+}
 
 // [[Rcpp::export(rng=false)]]
 Rcpp::CharacterVector cpp_format_cookies(Rcpp::ListOf<Rcpp::List> cookies) {
@@ -8,43 +39,68 @@ Rcpp::CharacterVector cpp_format_cookies(Rcpp::ListOf<Rcpp::List> cookies) {
   if (n == 0) {
     return "";
   }
-  std::ostringstream out;
+  std::string out;
+  bool first = true;
   for (std::size_t i = 0; i < n; ++i) {
     Rcpp::List cookie = Rcpp::as<Rcpp::List>(cookies[i]);
-    // raise error
     if (!cookie.containsElementNamed("name") || !cookie.containsElementNamed("value")) {
       Rcpp::stop("cookie object must contain 'name' and 'value' elements.");
     }
-    // add header name
-    out << "Set-Cookie: ";
-    // extract key
-    std::string key = Rcpp::as<std::string>(cookie["name"]);
-    // extract valye
-    std::string val = Rcpp::as<std::string>(cookie["value"]);
-    out << key << '=' << val;
-    // add path if exists
-    if (cookie.containsElementNamed("path")) {
-      std::string path = Rcpp::as<std::string>(cookie["path"]);
-      out << "; Path=" << path;
+    std::string key = cookie_string(cookie, "name");
+    std::string val = cookie_string(cookie, "value");
+    if (!is_valid_header_token(key)) {
+      Rcpp::stop("cookie name contains invalid character.");
     }
-    // add domain if exists
-    if (cookie.containsElementNamed("domain")) {
-      std::string domain = Rcpp::as<std::string>(cookie["domain"]);
-      out << "; Domain=" << domain;
+    if (val.find(';') != std::string::npos) {
+      Rcpp::stop("cookie value contains invalid character.");
     }
-    // add secure flag
-    if (cookie.containsElementNamed("secure")) {
-      out << "; Secure";
+    if (!first) {
+      out += "\r\n";
     }
-    // add HttpOnly flag
-    if (cookie.containsElementNamed("http_only")) {
-      out << "; HttpOnly";
+    first = false;
+    out += "Set-Cookie: ";
+    out += key;
+    out += '=';
+    out += val;
+    if (cookie.containsElementNamed("expires") && !Rf_isNull(cookie["expires"])) {
+      out += "; Expires=";
+      out += cookie_string(cookie, "expires");
     }
-    // can not be '\r\n' at the end
-    if (i < n - 1) {
-      out << "\r\n";
+    if (cookie.containsElementNamed("max_age") && !Rf_isNull(cookie["max_age"])) {
+      SEXP ma = cookie["max_age"];
+      if ((TYPEOF(ma) != INTSXP && TYPEOF(ma) != REALSXP) || XLENGTH(ma) != 1) {
+        Rcpp::stop("cookie field 'max_age' must be a numeric scalar.");
+      }
+      double v = Rf_asReal(ma);
+      if (!std::isfinite(v) || v < 0 || v != std::floor(v)) {
+        Rcpp::stop("cookie field 'max_age' must be a non-negative integer.");
+      }
+      out += "; Max-Age=";
+      out += std::to_string(static_cast<long long>(v));
+    }
+    if (cookie.containsElementNamed("path") && !Rf_isNull(cookie["path"])) {
+      std::string path = cookie_string(cookie, "path");
+      if (path.find(';') != std::string::npos) {
+        Rcpp::stop("cookie field 'path' contains invalid character.");
+      }
+      out += "; Path=";
+      out += path;
+    }
+    if (cookie.containsElementNamed("domain") && !Rf_isNull(cookie["domain"])) {
+      std::string domain = cookie_string(cookie, "domain");
+      if (domain.find(';') != std::string::npos) {
+        Rcpp::stop("cookie field 'domain' contains invalid character.");
+      }
+      out += "; Domain=";
+      out += domain;
+    }
+    if (cookie.containsElementNamed("secure") && flag_is_true(cookie, "secure")) {
+      out += "; Secure";
+    }
+    if (cookie.containsElementNamed("http_only") && flag_is_true(cookie, "http_only")) {
+      out += "; HttpOnly";
     }
   }
 
-  return out.str();
+  return out;
 }

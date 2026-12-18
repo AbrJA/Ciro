@@ -35,7 +35,9 @@ app_ok$add_post("/parse-explicit", function(reqs, ctx) NULL, async = TRUE,
                 parse_body = TRUE, batch = list(max_size = 2L, max_wait_ms = 5L))
 expect_true(priv_ok$handler_parse_body[["3"]])
 
-if (identical(Sys.getenv("NOT_CRAN", "FALSE"), "TRUE")) {
+if (tolower(Sys.getenv("NOT_CRAN", "FALSE")) == "true" &&
+    requireNamespace("curl", quietly = TRUE) &&
+    requireNamespace("sys", quietly = TRUE)) {
   batch_post = function(base, path, bodies, content_type = "application/json") {
     aios = lapply(bodies, function(b) {
       data = if (is.character(b)) b else paste0(b)

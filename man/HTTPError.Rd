@@ -12,7 +12,7 @@ HTTPError
 Most of the time this class is used jointly with \link{raise}. \cr
 For example calling
 \code{raise(HTTPError$bad_request(body = "request is invalid"))} from any place in the user code will
-interrupt request processing and return response with status code = 404 and body = "request is invalid".
+interrupt request processing and return response with status code = 400 and body = "request is invalid".
 
 Class to generate HTTP error responses.
 }
@@ -170,7 +170,7 @@ also the errors format produced by Ciro. Same holds for
   Generate HTTP error response with a given status code and body.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
-    \preformatted{HTTPError$error(status_code, body = NULL, ...)}
+    \preformatted{HTTPError$error(status_code, body, ...)}
     \if{html}{\out{</div>}}
   }
   \subsection{Arguments}{

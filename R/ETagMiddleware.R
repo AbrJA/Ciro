@@ -1,3 +1,28 @@
+.etag_tokens = function(x) {
+  if (is.null(x)) return(character(0))
+  x = as.character(x)
+  x = x[!is.na(x) & nzchar(trimws(x))]
+  if (length(x) == 0L) return(character(0))
+  x = unlist(strsplit(x, ",", fixed = TRUE), use.names = FALSE)
+  x = trimws(x)
+  x = sub("^W/", "", x)
+  x = gsub('^"|"$', "", x)
+  x[!is.na(x) & nzchar(x)]
+}
+
+.etag_parse_date = function(x, time_fmt) {
+  if (is.null(x) || length(x) == 0L) return(NULL)
+  x = x[[1L]]
+  if (is.na(x) || !nzchar(x)) return(NULL)
+  d = tryCatch(as.POSIXlt(
+    x, tryFormats = c(
+      time_fmt, "%FT%TZ", "%Y-%m-%d %H:%M:%OS", "%Y/%m/%d %H:%M:%OS",
+      "%Y-%m-%d %H:%M", "%Y/%m/%d %H:%M", "%Y-%m-%d", "%Y/%m/%d"
+    ), tz = "GMT"
+  ), error = function(e) NULL)
+  if (is.null(d) || is.na(d)) NULL else d
+}
+
 #' @title Creates ETag middleware object
 #'
 #' @description
@@ -14,9 +39,9 @@
 #' [`If-Unmodified-Since`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/If-UnModified-Since),
 #' can be passed to the server as well.
 #'
-#' If the conditions are met (different hash in case of a `If-None-Match` header
-#' or a later file modification in case of a given `If-Modified-Since` header),
-#' the server does not send the requested file but returns a
+#' If the conditions are met (matching hash for `If-None-Match` or an unchanged
+#' file for `If-Modified-Since`), the server does not send the requested body
+#' and returns a
 #' [304](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/304) status
 #' code, indicating, that the data on the requesting device is up-to-date.
 #'
@@ -237,79 +262,62 @@ ETagMiddleware = R6::R6Class(
         }
 
         # Check the path of the request
-        prefixes_mask = match == "partial"
-        if (!((request$path %in% routes[!prefixes_mask]) ||
-              any(startsWith(request$path, routes[prefixes_mask])) &&
-              # response successful
-              response$status_code < 300)) {
+        if (!.matches_route_path(request$path, routes, match) ||
+            is.null(response$status_code) || is.na(response$status_code) ||
+            response$status_code >= 300) {
           return()
         }
 
         time_fmt = "%a, %d %b %Y %H:%M:%S GMT"
+        actual_hash = self$hash_function(response$body)
+        last_modified = self$last_modified_function(response$body)
+        is_get_head = request$method %in% c("GET", "HEAD")
+
+        # If-Match takes precedence over If-Unmodified-Since
+        im = request$get_header("if-match", NULL)
+        im_tokens = .etag_tokens(im)
+        if (length(im_tokens) > 0L && !"*" %in% im_tokens && !actual_hash %in% im_tokens) {
+          response$set_body(NULL)
+          response$set_status_code(412L)
+          response$set_content_type("text/plain")
+          return()
+        }
+
+        # If-Unmodified-Since is ignored when If-Match is present
+        ius = request$get_header("if-unmodified-since", NULL)
+        if (length(im_tokens) == 0L && !is.null(ius)) {
+          ius_date = .etag_parse_date(ius, time_fmt)
+          if (!is.null(ius_date) && !is.na(last_modified) && last_modified > ius_date) {
+            response$set_body(NULL)
+            response$set_status_code(412L)
+            response$set_content_type("text/plain")
+            return()
+          }
+        }
 
         # Check for If-None-Match Header
         inm = request$get_header("if-none-match", NULL)
-        actual_hash = self$hash_function(response$body)
-
-        if (!is.null(inm) && actual_hash %in% inm) {
+        inm_tokens = .etag_tokens(inm)
+        if (length(inm_tokens) > 0L &&
+            ("*" %in% inm_tokens || actual_hash %in% inm_tokens)) {
           response$set_body(NULL)
-          response$set_status_code(304)
+          response$set_status_code(if (is_get_head) 304L else 412L)
           response$set_content_type("text/plain")
           return()
         }
 
-
-        # Check If-Match Header
-        im = request$get_header("if-match", NULL)
-        if (!is.null(im) && !actual_hash %in% im && !"*" %in% im) {
-          response$set_body(NULL)
-          response$set_status_code(412)
-          response$set_content_type("text/plain")
-          return()
-        }
-
-
-        # Check If-Modified-Since Header
+        # If-Modified-Since takes precedence over Last-Modified only when
+        # If-None-Match is not present
         ims = request$get_header("if-modified-since", NULL)
-        last_modified = self$last_modified_function(response$body)
-
-        # INM takes precedence over IMS,
-        # that is if IMS is only checked if INM is NOT GIVEN!
-        if (!is.null(ims) && is.null(inm)) {
-          ims_date = as.POSIXlt(paste(ims, sep = ", "), tryFormats = c(
-            time_fmt, "%FT%TZ", "%Y-%m-%d %H:%M:%OS", "%Y/%m/%d %H:%M:%OS",
-            "%Y-%m-%d %H:%M", "%Y/%m/%d %H:%M", "%Y-%m-%d", "%Y/%m/%d"
-          ), tz = "GMT")
-
-          # if ims_date is after modified date, it should be cached
-          if (last_modified <= ims_date) {
+        if (length(inm_tokens) == 0L && !is.null(ims)) {
+          ims_date = .etag_parse_date(ims, time_fmt)
+          if (!is.null(ims_date) && !is.na(last_modified) && last_modified <= ims_date) {
             response$set_body(NULL)
-            response$set_status_code(304)
+            response$set_status_code(304L)
             response$set_content_type("text/plain")
             return()
           }
         }
-
-
-        # Check If-Unmodified-Since Header
-        ius = request$get_header("if-unmodified-since", NULL)
-
-        if (!is.null(ius) && is.null(inm)) {
-          ius_date = as.POSIXlt(paste(ius, sep = ", "), tryFormats = c(
-            time_fmt, "%FT%TZ", "%Y-%m-%d %H:%M:%OS", "%Y/%m/%d %H:%M:%OS",
-            "%Y-%m-%d %H:%M", "%Y/%m/%d %H:%M", "%Y-%m-%d", "%Y/%m/%d"
-          ), tz = "GMT")
-
-          # if ius_date is after modified date, it triggers
-          if (last_modified > ius_date) {
-            response$set_body(NULL)
-            response$set_status_code(412)
-            response$set_content_type("text/plain")
-            return()
-          }
-        }
-
-
 
         # No Caching... Add Last Modified and ETag header
         response$set_header("Last-Modified", format(last_modified, time_fmt))

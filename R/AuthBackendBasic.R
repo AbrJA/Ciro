@@ -63,10 +63,7 @@ AuthBackendBasic = R6::R6Class(
       if (isTRUE(res)) {
         return(TRUE)
       } else {
-        raise(self$HTTPError$unauthorized(
-          body = "401 Invalid Username/Password",
-          headers = list("WWW-Authenticate" = "Basic"))
-        )
+        raise(private$unauthorized("401 Invalid Username/Password"))
       }
     }
   ),
@@ -74,33 +71,29 @@ AuthBackendBasic = R6::R6Class(
     extract_credentials = function(request, response) {
       token = super$parse_auth_token_from_request(request, response)
       #-------------------------------------------------------
-      token = try(rawToChar(base64enc::base64decode(token)), silent = TRUE)
-      if (inherits(token, "try-error")) {
-        raise(self$HTTPError$unauthorized(
-          body = "401 Invalid Authorization Header: Unable to decode credentials",
-          headers = list("WWW-Authenticate" = "Basic"))
-        )
+      if (!grepl("^[A-Za-z0-9+/]*={0,2}$", token, useBytes = TRUE) ||
+          (nchar(token, type = "bytes") %% 4L) != 0L) {
+        raise(private$unauthorized("401 Invalid Authorization Header: Unable to decode credentials"))
+      }
+      decoded = tryCatch(base64enc::base64decode(token), error = function(e) NULL)
+      if (is.null(decoded) || any(decoded == as.raw(0))) {
+        raise(private$unauthorized("401 Invalid Authorization Header: Unable to decode credentials"))
+      }
+      token = tryCatch(rawToChar(decoded), error = function(e) NULL)
+      if (is.null(token)) {
+        raise(private$unauthorized("401 Invalid Authorization Header: Unable to decode credentials"))
       }
       #-------------------------------------------------------
-      result = try({
-        result = strsplit(token, ":", fixed = TRUE, useBytes = TRUE)[[1]]
-        if (length(result) != 2) {
-          raise(self$HTTPError$unauthorized(
-            body = "401 Invalid Authorization Header: user-password should be vector of 2",
-            headers = list("WWW-Authenticate" = "Basic"))
-          )
-        }
-        list(user = result[[1]], password = result[[2]])
-      }, silent = TRUE)
-      #-------------------------------------------------------
-      if (inherits(result, "try-error")) {
-        raise(self$HTTPError$unauthorized(
-          body = "401 Invalid Authorization Header: Unable to decode credentials",
-          headers = list("WWW-Authenticate" = "Basic"))
-        )
+      colon = regexpr(":", token, fixed = TRUE, useBytes = TRUE)[[1L]]
+      if (colon < 1L) {
+        raise(private$unauthorized(
+          "401 Invalid Authorization Header: user-password should be vector of 2"
+        ))
       }
-      #-------------------------------------------------------
-      result
+      list(
+        user = substr(token, 1L, colon - 1L),
+        password = substr(token, colon + 1L, nchar(token))
+      )
     }
   )
 )

@@ -50,7 +50,7 @@ expect_warning(r$set_header("Content-type", "custom/type"), "managed by Ciro")
 expect_null(r$get_header("Content-type"))
 expect_warning(r$set_header("Content-length", "0"), "managed by Ciro")
 expect_null(r$get_header("Content-length"))
-expect_warning(r$set_header("Set-cookie", "param=value"), "Use 'set_cookie' method instread")
+expect_warning(r$set_header("Set-cookie", "param=value"), "Use 'set_cookie' method instead")
 expect_null(r$get_header("Set-cookie"))
 
 # Test delete_header method
@@ -71,7 +71,7 @@ expect_warning(r$append_header("Content-type", "custom/type"), "managed by Ciro"
 expect_null(r$get_header("Content-type"))
 expect_warning(r$append_header("Content-length", "0"), "managed by Ciro")
 expect_null(r$get_header("Content-length"))
-expect_warning(r$append_header("Set-cookie", "param=value"), "Use 'set_cookie' method instread")
+expect_warning(r$append_header("Set-cookie", "param=value"), "Use 'set_cookie' method instead")
 expect_null(r$get_header("Set-cookie"))
 
 # Test set_status_code method

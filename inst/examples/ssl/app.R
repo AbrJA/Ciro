@@ -33,19 +33,15 @@ app$add_get(
 # generate self-signed key and cert
 ssl_files = file.path("cert", c("server.key", "server.cert"))
 if (any(!file.exists(ssl_files))) {
-  system("./get-ssl-cert.sh", wait = TRUE)
+  system("sh ./get-ssl-cert.sh", wait = TRUE)
 }
 
 # serve HTTPS with a server certificate (see ?Ciro::BackendNanonext)
 backend = BackendNanonext$new()
 backend$start(
   app,
-  # port <= 0 means not allow plain http interface
-  port = -1,
-  https.port = 8443,
-  port = 6313,
-  # you may need also put public keys (CA certs) provided by Certificate Authority (CA)
-  # "tls.ca" = normalizePath("cert/server.ca"),
-  tls.key = normalizePath("cert/server.key"),
-  tls.cert = normalizePath("cert/server.cert")
+  port = 8443,
+  tls = nanonext::tls_config(
+    server = c(normalizePath("cert/server.cert"), normalizePath("cert/server.key"))
+  )
 )

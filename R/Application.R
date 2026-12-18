@@ -1380,28 +1380,29 @@ Application = R6::R6Class(
       checkmate::assert_string(url_path, min.chars = 1L, pattern = "^/")
       checkmate::assert_string(file_path)
       checkmate::assert_string(content_type, null.ok = TRUE)
-      # FIXME: seems not required in contructor
       checkmate::assert(
         checkmate::check_file_exists(file_path, access = "r"),
         checkmate::check_directory_exists(file_path, access = "r"),
         combine = "or"
       )
-      # FIXME: need to expand?
-      # file_path = path.expand(file_path)
-      file_path = normalizePath(file_path) # absolute path
+      file_path = normalizePath(file_path, winslash = "/", mustWork = TRUE)
       url_nchars = nchar(url_path) # prevent calc every time
       if (dir.exists(file_path)) {
         # file_path is a DIRECTORY
+        root_prefix = if (identical(file_path, "/")) "/" else paste0(sub("/+$", "", file_path), "/")
         handler = function(request, response) {
           fl = substr(request$path, url_nchars + 1L, nchar(request$path))
           fl = file.path(file_path, fl)
           if (!file.exists(fl) || dir.exists(fl)) {
             raise(self$HTTPError$not_found())
-          } else {
-            response$body = c(file = fl)
-            response$content_type = guess_mime(fl, content_type)
-            response$status_code = 200L
           }
+          real = normalizePath(fl, winslash = "/", mustWork = TRUE)
+          if (!identical(real, file_path) && !startsWith(real, root_prefix)) {
+            raise(self$HTTPError$not_found())
+          }
+          response$body = c(file = real)
+          response$content_type = guess_mime(real, content_type)
+          response$status_code = 200L
         }
         attr(handler, "match") = "partial"
       } else {
@@ -1529,7 +1530,7 @@ Application = R6::R6Class(
         return(TRUE)
       }
       for (g in guards) {
-        if (isFALSE(g(request, response))) {
+        if (!isTRUE(g(request, response))) {
           return(FALSE)
         }
       }
@@ -1541,7 +1542,7 @@ Application = R6::R6Class(
       force(guards)
       function(request, response) {
         for (g in guards) {
-          if (isFALSE(g(request, response))) {
+          if (!isTRUE(g(request, response))) {
             return(invisible(NULL))
           }
         }

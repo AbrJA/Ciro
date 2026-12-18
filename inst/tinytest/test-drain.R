@@ -38,7 +38,9 @@ expect_true("shutdown_timeout" %in% names(formals(serve)))
 expect_true("shutdown_timeout" %in% names(formals(BackendNanonext$public_methods$start)))
 expect_false(Ciro:::cpp_shutdown_requested())
 
-if (identical(Sys.getenv("NOT_CRAN", "FALSE"), "TRUE")) {
+if (tolower(Sys.getenv("NOT_CRAN", "FALSE")) == "true" &&
+    requireNamespace("curl", quietly = TRUE) &&
+    requireNamespace("sys", quietly = TRUE)) {
   # 1. Background worker drains in-flight async requests on SIGTERM and
   #    rejects new requests with 503 until it exits.
   drain_test_background = function() {
