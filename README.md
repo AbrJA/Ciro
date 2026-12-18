@@ -8,22 +8,57 @@ Named in honor of **Ciro Jaimes**.
 <!-- badges: end -->
 
 [Ciro](https://github.com/AbrJA/ciro) is an R web API framework for building
-**high-performance** and **robust** microservices and app backends:
+**high-performance** and **robust** microservices and backends. It combines a
+C-level HTTP engine with compiled C++ dispatch, native asynchronous workers,
+non-blocking I/O and a small, expressive R API:
 
 - Requests are served by the [nanonext](https://github.com/shikokuchuo/nanonext)
-  HTTP server (C level, keep-alive, cross-platform Linux/macOS/Windows, TLS and
-  streaming; WebSockets are supported at the nanonext layer but Ciro does not
-  yet expose a WebSocket route API).
-- Heavy handlers run asynchronously in background workers:
-  [mirai](https://github.com/shikokuchuo/mirai) daemons (no `fork()`, safe with
-  OpenBLAS/data.table/torch, can scale to remote machines) or a local
-  [mizu](https://github.com/shikokuchuo/mizu) pool (shared memory, ultra-low
-  dispatch latency).
-- State is shared with zero copies through
-  [mori](https://github.com/shikokuchuo/mori) shared memory.
-- JSON is (de)serialized with [yyjsonr](https://github.com/coolbutuseless/yyjsonr).
+  HTTP/1.1 server (C/NNG, keep-alive, TLS, cross-platform Linux/macOS/Windows).
 - Routing, request parsing and response assembly run in compiled C++ (Rcpp);
-  handlers still receive the familiar `Request` / `Response` R6 objects.
+  handlers receive familiar `Request` / `Response` R6 objects.
+- Heavy handlers run asynchronously on [mirai](https://github.com/shikokuchuo/mirai)
+  daemons or a local [mizu](https://github.com/shikokuchuo/mizu) shared-memory
+  pool, with optional **micro-batching** for vectorized workloads.
+- Non-blocking outbound HTTP (`defer = TRUE`), native chunked streaming
+  (SSE/NDJSON), shared state through [mori](https://github.com/shikokuchuo/mori),
+  fast JSON via [yyjsonr](https://github.com/coolbutuseless/yyjsonr), and
+  production serving with nginx, graceful drain, metrics and worker lifecycle
+  hooks.
+
+## Contents
+
+- [Installation](#installation)
+- [Quick start](#quick-start)
+- [Features](#features)
+- [Handlers and responses](#handlers-and-responses)
+- [Asynchronous handlers](#asynchronous-handlers)
+- [Micro-batching for async routes](#micro-batching-for-async-routes)
+- [Non-blocking outbound HTTP (deferred handlers)](#non-blocking-outbound-http-deferred-handlers)
+- [Streaming responses (SSE / NDJSON)](#streaming-responses-sse--ndjson)
+- [Serving and deployment](#serving-and-deployment)
+- [Backpressure, timeouts, limits and metrics](#backpressure-timeouts-limits-and-metrics)
+- [Worker-local state and lifecycle hooks](#worker-local-state-and-lifecycle-hooks)
+- [Performance](#performance)
+- [Ecosystem patterns](#ecosystem-patterns)
+- [Learn Ciro](#learn-ciro)
+- [Contributing](#contributing)
+- [Acknowledgements](#acknowledgements)
+- [Known limitations](#known-limitations)
+- [Related projects](#related-projects)
+
+## Installation
+
+Ciro is not on CRAN yet; install it from GitHub:
+
+```r
+# with pak
+pak::pak("AbrJA/ciro")
+
+# or with remotes
+remotes::install_github("AbrJA/ciro")
+```
+
+Requires R >= 4.3.
 
 ## Quick start
 
@@ -40,24 +75,12 @@ app$add_post("/addone", function(.req, .res) {
   .res$json(list(x = .req$body$x + 1L))
 })
 
-# Development / single process (uses the built-in nanonext backend):
+# Development / single process (built-in nanonext backend):
 app$run(port = 8080)
 
-# Production / multiple processes behind nginx:
+# Production / multiple worker processes behind nginx:
 # serve(app, port = 8080, workers = 4)
 ```
-
-`serve(app, port = 8080)` and `app$run(port = 8080)` are the public entry
-points; `BackendNanonext` remains exported as a lower-level API for direct
-control of the server lifecycle in a single process.
-
-Response helpers: `.res$json(x, status = 200L)` sets
-`Content-Type: application/json` and serializes `x` (lists, data frames,
-vectors); `.res$text(x, status = 200L)` sets a text body. In general a `list`
-body is serialized as JSON only when the response content type is
-`application/json` (set it at the app level with
-`Application$new(content_type = "application/json")` or per response with
-`.res$set_content_type()` / `.res$json()`).
 
 Test it with `curl`:
 
@@ -68,15 +91,73 @@ curl -H "Content-Type: application/json" -d '{"x":10}' localhost:8080/addone
 # {"x":11}
 ```
 
-### Asynchronous handlers
+`app$run(port = ...)` and `serve(app, port = ...)` are the public entry points;
+`BackendNanonext` remains exported as a lower-level API for direct control of
+the server lifecycle in a single process.
 
-Heavy handlers run in background workers without blocking the server. Mark
-routes with `async = TRUE` (or set the executor for the whole app):
+Use `.req` and `.res` as handler argument names to get IDE autocompletion in
+RStudio/Positron. `.res$json(x, status = 200L)` sets
+`Content-Type: application/json` and serializes `x` (lists, data frames,
+vectors); `.res$text(x, status = 200L)` sets a text body. A plain `list` body is
+serialized as JSON only when the response content type is `application/json`
+(set it with `Application$new(content_type = "application/json")` or per
+response with `.res$set_content_type()` / `.res$json()`).
+
+## Features
+
+- **HTTP engine**: nanonext/NNG HTTP/1.1 server with keep-alive, TLS and
+  chunked streaming; hybrid transport keeps synchronous routes on a regular
+  keep-alive handler and C++ fast path while async/deferred/streaming routes
+  use nanonext's streaming handler.
+- **Execution modes**: synchronous handlers, `mirai` daemons, `mizu`
+  shared-memory pool, deferred event-loop promises, micro-batching for
+  vectorized async workloads and native SSE/NDJSON streaming.
+- **Performance**: C++ router, request parser and response assembly;
+  single-call sync fast path; pooled `Request`/`Response` objects; cached
+  `yyjsonr` options; direct completion hooks for `mirai`/`mizu`.
+- **Production**: multi-process `serve()` with generated nginx configuration,
+  graceful drain on `SIGTERM`/`SIGINT`, per-route timeouts (`504`),
+  backpressure (`503` + `Retry-After`), body/stream limits (`413`/`503`),
+  Prometheus/JSON metrics and per-worker metrics aggregation, parent-to-worker
+  message bus for hot shared-state updates, and a Docker production recipe.
+- **Application toolkit**: middlewares, CORS, ETag caching, basic/bearer
+  authentication, static files, multipart/form-data, cookies, OpenAPI spec
+  exposure with Swagger/Redoc/RapiDoc helpers, worker-local state and lifecycle
+  hooks (`worker_setup`, `on_worker_start`, `on_shutdown`).
+- **Cross-platform**: Linux, macOS and Windows (no `fork()` required), tested
+  in CI across all three platforms.
+
+## Handlers and responses
+
+Routes are registered with `add_get()`, `add_post()` or the generic
+`add_route(path, method, handler, ...)`. A handler takes two arguments: a
+`Request` and a `Response`. It mutates the response in place or returns a
+`Response`; errors can be raised with `stop()` or `raise(HTTPError$...)`:
+
+```r
+app$add_get("/users/{id}", function(.req, .res) {
+  id = .req$parameters_path[["id"]]
+  if (!nzchar(id)) raise(HTTPError$bad_request(body = "missing id"))
+  .res$json(list(id = id), status = 200L)
+}, match = "regex")
+```
+
+Common extras already built in: middlewares (`Middleware$new()`,
+`append_middleware()`), CORS (`CORSMiddleware`), ETag caching, basic/token
+authentication (`AuthBackendBasic`, `AuthBackendBearer`), static files
+(`add_static()`), OpenAPI (`add_openapi()`) and Swagger/Redoc/RapiDoc helpers.
+See [inst/examples](https://github.com/AbrJA/ciro/tree/main/inst/examples) for
+runnable applications.
+
+## Asynchronous handlers
+
+Heavy handlers run in background workers without blocking the server. Mark a
+route with `async = TRUE` or set the executor for the whole application:
 
 ```r
 app = Application$new(executor = "mirai", n_workers = 4)
 
-# register a big object once - workers read it from shared memory (zero-copy)
+# Register a big object once; workers read it from shared memory (zero-copy).
 app$share("model", trained_model)
 
 app$add_post("/predict", function(.req, .res) {
@@ -84,34 +165,35 @@ app$add_post("/predict", function(.req, .res) {
   .res$json(list(score = predict(model, .req$body)))
 }, async = TRUE)
 
-# Heavy JSON bodies can be decoded in the worker instead of the coordinator:
+# Decode large JSON bodies in the worker instead of the coordinator:
 app$add_post("/predict-lazy", function(.req, .res) {
   model = .req$context$shared[["model"]]
   .res$json(list(score = predict(model, .req$body)))
 }, async = TRUE, parse_body = FALSE, timeout = 5)
 ```
 
-Use `executor = "mizu"` for the fastest local dispatch, or `"sync"` (and
-`async = FALSE` per route) for cheap endpoints that should answer inline.
-Shared objects registered with `app$share()` are available through
-`.req$context$shared` in synchronous handlers, asynchronous workers and
-`serve()` worker processes.
+- `executor = "sync"` (default) runs handlers inline for cheap endpoints.
+- `executor = "mirai"` runs handlers on separate processes (no `fork()`; safe
+  with OpenBLAS/data.table/torch; scales to local or remote daemons).
+- `executor = "mizu"` runs handlers on a local shared-memory pool with
+  ultra-low dispatch latency and native task cancellation.
 
-With `parse_body = FALSE` on an `async = TRUE` route the coordinator does not
-decode the request body (for example JSON); it passes the raw body to the
-worker, which decodes it there with the default content handlers before
-calling the handler. This keeps parsing off the event loop that serves
-`/ping` and `/health`; request middlewares see the raw body for those routes.
-Custom decoders registered on `EncodeDecodeMiddleware$ContentHandlers` are not
-propagated for `parse_body = FALSE` (the worker uses the default content
-handlers).
+Shared objects registered with `app$share()` are available through
+`.req$context$shared` in synchronous handlers, async workers and `serve()`
+worker processes.
+
+With `parse_body = FALSE` the coordinator passes the raw request body to the
+worker, which decodes it there with the default content handlers. This keeps
+JSON parsing off the event loop that serves `/ping` and `/health`; request
+middlewares see the raw body for such routes. Custom decoders registered on
+`EncodeDecodeMiddleware$ContentHandlers` are not propagated for
+`parse_body = FALSE` (the worker uses the default content handlers).
 
 **Hybrid transport**: in an application with an async executor (or any
 `async = TRUE` / `stream = TRUE` route), routes marked `async = FALSE` are
 still served through the regular HTTP/1.1 keep-alive handler and the C++
-synchronous fast path - only asynchronous and streaming routes use
-nanonext's chunked streaming handler. This is the recommended production
-shape:
+synchronous fast path. Only async, deferred and streaming routes use
+nanonext's streaming handler. This is the recommended production shape:
 
 ```r
 app = Application$new(executor = "mizu", n_workers = 2)
@@ -125,14 +207,14 @@ app$add_post("/predict", function(.req, .res) {
 }, async = TRUE)
 ```
 
-`serve()` generates matching per-location nginx configuration: the streaming
+`serve()` generates matching per-location nginx configuration: streaming
 routes get dedicated `HTTP/1.0 + Connection: close` locations without proxy
-buffering while the rest of the application keeps the upstream keepalive
-pool. Regex-template streaming routes are covered by their static prefix;
-a catch-all pattern (for example a template whose first segment is a
-parameter) falls back to streaming mode for the whole server.
+buffering, while the rest of the application keeps the upstream keepalive
+pool. Regex-template streaming routes are covered by their static prefix; a
+catch-all pattern (for example a template whose first segment is a parameter)
+falls back to streaming mode for the whole server.
 
-### Micro-batching for async routes
+## Micro-batching for async routes
 
 For vectorized work (ML inference, batch SQL, DataFrame transforms) a single
 `predict()` call on a small batch can be far cheaper than one call per request.
@@ -148,20 +230,19 @@ app = Application$new(
 app$share("model", trained_model)
 
 app$add_post("/predict_batch", function(.reqs, .ctx) {
-  # .reqs: ordered list of request bodies (decoded; with parse_body = FALSE
-  # JSON is decoded in the worker before the handler runs)
+  # .reqs: ordered list of request bodies (decoded in the worker by default)
   # .ctx: list(shared = ..., worker = ..., content_type = ...)
   X <- do.call(rbind, .reqs)
   preds <- predict(.ctx$shared[["model"]], X)
   as.list(preds)   # one response element per request, same order
-}, async = TRUE, timeout = 5, parse_body = FALSE,
+}, async = TRUE, timeout = 5,
    batch = list(max_size = 32L, max_wait_ms = 5L))
 ```
 
 - **Handler contract**: `function(.reqs, .ctx)`. Return a list or atomic vector
-  of length `length(.reqs)`. Each element answers one HTTP request:
-  a plain value uses `200` and the app/route content type (`batch$content_type`
-  overrides it), a [Response]/[HTTPError] gives a per-element status/headers,
+  of length `length(.reqs)`. Each element answers one HTTP request: a plain
+  value uses `200` and the app/route content type (`batch$content_type`
+  overrides it), a `Response`/`HTTPError` gives a per-element status/headers,
   and an error condition gives that element a `500` without failing the rest.
   A length mismatch or an uncaught handler exception returns `500` for the
   whole batch. Streaming responses are not supported in batch handlers.
@@ -171,8 +252,8 @@ app$add_post("/predict_batch", function(.reqs, .ctx) {
   timeout is the earliest remaining request deadline; queued items that expire
   before the batch flushes receive `504` directly. Timeout cancels the batch
   task once (`mirai`/`mizu` native cancellation) and late results are ignored.
-- **Transport**: batch routes are asynchronous streaming-handler routes (kept
-  in hybrid nginx locations alongside other async routes), while `/ping` and
+- **Transport**: batch routes are async streaming-handler routes (kept in
+  hybrid nginx locations alongside other async routes), while `/ping` and
   other synchronous routes keep the C++ keep-alive fast path. On graceful
   drain any partial pending batch is flushed immediately before waiting for
   in-flight batches.
@@ -182,12 +263,12 @@ app$add_post("/predict_batch", function(.reqs, .ctx) {
   `FALSE` (pass `parse_body = TRUE` explicitly to decode bodies in the
   coordinator instead of the worker).
 
-### Non-blocking outbound HTTP (deferred handlers)
+## Non-blocking outbound HTTP (deferred handlers)
 
 For endpoints that mostly wait on an external API, webhook or microservice,
 register the route with `defer = TRUE` and return a promise. The handler runs
 on the server's event loop (no `mirai`/`mizu` worker is occupied while
-waiting) and `nanonext::ncurl_aio()` performs the outbound request in NNG's C
+waiting); `nanonext::ncurl_aio()` performs the outbound request in NNG's C
 threads:
 
 ```r
@@ -204,7 +285,7 @@ app$add_get("/proxy", function(.req, .res) {
 `ciro_fetch(url, .req = .req, ...)` is a convenience wrapper around
 `nanonext::ncurl_aio()` that returns a promise directly and inherits the route
 timeout from `.req$context$timeout_ms` (milliseconds). The explicit form remains
-available when you need custom promise composition:
+available for custom promise composition:
 
 ```r
 promises::then(
@@ -213,21 +294,21 @@ promises::then(
 )
 ```
 
-The handler receives per-request `Request`/`Response` objects (safe to use
-from promise callbacks) and may either update that response or resolve to a
-new [Response]. Deferred routes are served through nanonext's streaming
-handler (chunked response, connection closed after the promise resolves)
-while synchronous routes keep the regular keep-alive handler. Use
-`defer = TRUE` with `nanonext::ncurl_aio()` or `curl::new_pool()`/promises for
-fan-out I/O; heavy CPU work still belongs in `async = TRUE` workers. Deferred
-handlers cannot be combined with `async = TRUE` or `stream = TRUE`.
+The handler receives per-request `Request`/`Response` objects (safe to use from
+promise callbacks) and may either update that response or resolve to a new
+`Response`. Deferred routes use nanonext's streaming handler (chunked response,
+connection closed after the promise resolves) while synchronous routes keep the
+regular keep-alive handler. Use `defer = TRUE` with `nanonext::ncurl_aio()` or
+`curl::new_pool()`/promises for fan-out I/O; heavy CPU work still belongs in
+`async = TRUE` workers. Deferred handlers cannot be combined with
+`async = TRUE` or `stream = TRUE`.
 
-### Streaming responses (SSE / NDJSON)
+## Streaming responses (SSE / NDJSON)
 
 Register a route with `stream = TRUE` and mark the response with
 `.res$set_stream(producer)`. The producer receives a `Stream` object, pushes
 chunks with `stream$send()` (character or raw) and finishes with
-`stream$close()` - HTTP headers are sent with the first chunk:
+`stream$close()`; HTTP headers are sent with the first chunk:
 
 ```r
 app$add_get("/events", function(.req, .res) {
@@ -245,31 +326,27 @@ app$add_get("/events", function(.req, .res) {
 }, stream = TRUE)
 ```
 
-Chunks are delivered as they are sent (chunked transfer-encoding). Producers
-can emit data immediately and/or schedule later sends (`later::later()`,
-timers); there is no implicit close when the producer returns, so it must
-call `stream$close()`. If the client disconnects, the next `stream$send()`
-returns `FALSE`, marks the stream as closed and runs `on_close()` handlers -
-periodic producers should check `stream$closed`. If the producer throws
-before the first chunk the client gets a regular 500 response; afterwards
-the stream is terminated. For NDJSON use
-`content_type = "application/x-ndjson"` and send `paste0(to_json(x), "\n")`
-per event.
+Chunks are delivered as they are sent (chunked transfer-encoding). Producers can
+emit data immediately and/or schedule later sends (`later::later()`, timers);
+there is no implicit close when the producer returns, so it must call
+`stream$close()`. If the client disconnects, the next `stream$send()` returns
+`FALSE`, marks the stream closed and runs `on_close()` handlers; periodic
+producers should check `stream$closed`. If the producer throws before the first
+chunk the client receives a regular 500 response; afterwards the stream is
+terminated. For NDJSON use `content_type = "application/x-ndjson"` and send
+`paste0(to_json(x), "\n")` per event.
 
-Streaming routes always execute synchronously on the server's event loop
-(they are never dispatched to background workers; combining `stream = TRUE`
-with `async = TRUE` is an error). Only routes registered as `stream = TRUE`,
-plus async and deferred routes, use nanonext's streaming handler (chunked
-encoding, no HTTP keep-alive; `serve()` generates matching per-location nginx
-configuration); the rest of a hybrid application keeps the regular
-HTTP/1.1 keep-alive handler and C++ fast path. Only a catch-all streaming
-route pattern (for example a template whose first segment is a parameter)
-falls back to using the streaming handler for the whole server.
+Streaming routes always execute synchronously on the server's event loop and
+cannot be combined with `async = TRUE`. Only `stream = TRUE`, async and
+deferred routes use nanonext's streaming handler (chunked encoding, no HTTP
+keep-alive); the rest of a hybrid application keeps the regular keep-alive
+handler and C++ fast path. A catch-all streaming route pattern falls back to
+streaming mode for the whole server.
 
-### Serving with multiple workers
+## Serving and deployment
 
-`serve()` starts several worker processes - each with its own HTTP server -
-and writes an nginx configuration for a single public port. This is the R
+`serve()` starts several worker processes, each with its own HTTP server, and
+writes an nginx configuration for a single public port. This is the R
 equivalent of `gunicorn -w N` / `uvicorn --workers N` and it is how request
 parsing, routing and responses scale across CPU cores:
 
@@ -280,19 +357,19 @@ serve(app, port = 8080, workers = 4)
 ```
 
 Without nginx the workers listen on `port + 1`, `port + 2`, ... and their
-process ids are exposed through the returned `CiroServe` handle
-(`$pids`, `$stop()`). In blocking mode (`background = FALSE`) the workers
-are supervised and restarted if they crash.
+process ids are exposed through the returned `CiroServe` handle (`$pids`,
+`$stop()`). In blocking mode (`background = FALSE`) the workers are supervised
+and restarted if they crash.
 
 `SIGTERM`/`SIGINT` triggers a graceful drain: the server stops accepting new
 clients, workers answer new requests with `503 Service Unavailable`, and
-in-flight asynchronous/deferred requests are allowed to finish for up to
-`shutdown_timeout` seconds (default `30`) before active streams are closed and
-the process exits. The generated nginx configuration sets
-`worker_shutdown_timeout` from the same value, and `handle$stop()` sends
-`SIGTERM` to the workers and waits for them to exit (use
-`handle$stop(signal = 9L)` to terminate immediately). The production
-entrypoint traps `SIGTERM` and drains nginx and the workers in parallel within
+in-flight asynchronous/deferred requests (including partial micro-batches) are
+allowed to finish for up to `shutdown_timeout` seconds (default `30`) before
+active streams are closed and the process exits. The generated nginx
+configuration sets `worker_shutdown_timeout` from the same value, and
+`handle$stop()` sends `SIGTERM` to the workers and waits for them to exit (use
+`handle$stop(signal = 9L)` to terminate immediately). The production entrypoint
+traps `SIGTERM` and drains nginx and the workers in parallel within
 `DRAIN_TIMEOUT` seconds.
 
 A production-ready Docker recipe (`r-minimal` + nginx + several workers,
@@ -329,20 +406,23 @@ up by new requests/tasks. In blocking mode (`background = FALSE`) the handle is
 internal to `serve()`, so call `serve(background = TRUE)` when you need to
 broadcast or reload at runtime.
 
-### Backpressure, timeouts and metrics
+## Backpressure, timeouts, limits and metrics
 
 Asynchronous and deferred work shares a configurable in-flight cap
-(`max_in_flight`) and per-route timeouts (`timeout` in seconds; the
-application-level default can be set in `Application$new()`):
+(`max_in_flight`), per-route timeouts (`timeout` in seconds; the application
+default can be set in `Application$new()`), body/stream limits and lightweight
+metrics:
 
 ```r
 app = Application$new(
   executor = "mizu", n_workers = 4,
   max_in_flight = 64,   # fast-fail above this with 503 + Retry-After: 1
-  timeout = 10          # default task/deferred timeout -> 504 Gateway Timeout
+  timeout = 10,         # default task/deferred timeout -> 504 Gateway Timeout
+  max_body = 1024 * 1024, # 413 Payload Too Large above this
+  max_streams = 32      # 503 + Retry-After above this
 )
 
-# override the timeout for a specific async or deferred route
+# Override the timeout for a specific async or deferred route:
 app$add_get("/predict", function(.req, .res) {
   .res$json(list(ok = TRUE))
 }, async = TRUE, timeout = 5)
@@ -354,7 +434,7 @@ app$add_get("/proxy", function(.req, .res) {
   )
 }, defer = TRUE, timeout = 5)
 
-app$add_metrics("/metrics")            # Prometheus text (default) or format = "json"
+app$add_metrics("/metrics")  # Prometheus text (default) or format = "json"
 ```
 
 - **Backpressure**: when `max_in_flight` is reached, new `async`/`defer`
@@ -364,26 +444,27 @@ app$add_metrics("/metrics")            # Prometheus text (default) or format = "
   `503`. Synchronous and streaming routes are not counted against the cap.
 - **Timeouts**: tasks and deferred promises exceeding their timeout are
   finalized with `504 Gateway Timeout`; late worker results or promise
-  settlements are ignored (never double-sent). Timed-out `mizu` tasks are
-  cancelled when supported. For deferred handlers, `.req$context$timeout_ms`
-  carries the timeout in milliseconds so it can be passed directly to
-  `nanonext::ncurl_aio()`; outbound NNG timeouts are also reported as `504`.
+  settlements are ignored (never double-sent). Timeouts cancel `mirai` and
+  `mizu` tasks through their native APIs. For deferred handlers,
+  `.req$context$timeout_ms` carries the timeout in milliseconds so it can be
+  passed directly to `nanonext::ncurl_aio()` (or used through `ciro_fetch()`);
+  outbound NNG timeouts are also reported as `504`.
 - **Metrics**: `app$metrics()` returns a named list with `in_flight`,
   `queue_depth`, `rejected_503`, `timeouts_504`, `status_4xx` and `status_5xx`
-  counters updated on the hot path (the `in_flight` counter is the same one
-  used by graceful drain). `app$add_metrics(path, format = "prometheus")`
-  exposes them as a synchronous endpoint (`format = "json"` is also
-  available). In `serve()` deployments counters are per worker process; the
-  background `CiroServe` handle aggregates them on demand over a dedicated
-  per-worker IPC socket without going through nginx:
-  `handle$metrics(timeout = 1)` returns `list(total = ..., workers = ...)`.
+  counters updated on the hot path (the `in_flight` counter is shared with
+  graceful drain). `app$add_metrics(path, format = "prometheus")` exposes them
+  as a synchronous endpoint (`format = "json"` is also available). In `serve()`
+  deployments counters are per worker process; the background `CiroServe`
+  handle aggregates them on demand over a dedicated per-worker IPC socket
+  without going through nginx: `handle$metrics(timeout = 1)` returns
+  `list(total = ..., workers = ...)`.
 - **Request/stream limits**: `Application$new(max_body = ...)` rejects bodies
   larger than the limit with `413 Payload Too Large` before parsing;
   `max_streams = ...` rejects extra concurrent streaming responses with `503`
-  and `Retry-After: 1`. Binary payloads (`application/octet-stream`) are
-  passed through raw without decoding.
+  and `Retry-After: 1`. Binary payloads (`application/octet-stream`) are passed
+  through raw without decoding.
 
-### Worker-local state and lifecycle hooks
+## Worker-local state and lifecycle hooks
 
 `app$share()` is for read-only objects shared across every worker through
 `mori` (models, lookup tables). For resources that must be private to each
@@ -433,150 +514,103 @@ Lifecycle semantics per process:
   before serving.
 
 The state object is never serialized per request; handlers mutate it in place
-(return an environment for mutable state). Register setup/hooks before
-starting workers or calling `serve()` so every worker gets the same contract.
-
-### Autocomplete
-
-Using the convenient `.req` / `.res` names for handler arguments enables
-autocompletion in RStudio/Positron.
-
-## Features
-
-- Concise and intuitive syntax inspired by Express / Flask / RestRserve
-- Compiled hot path: C++ router (exact hash + template matching), request
-  parsing (URI/query/headers/forms/cookies/multipart), response assembly and
-  a single-call synchronous dispatch fast path
-- Keep-alive HTTP/1.1 server in C (nanonext/NNG) with TLS and chunked
-  streaming
-- Native chunked streaming responses for Server-Sent Events and NDJSON
-  (`stream = TRUE`, `Response$set_stream()`, `Stream`)
-- Deferred event-loop handlers for non-blocking outbound I/O (`defer = TRUE`,
-  `nanonext::ncurl_aio()` + promises) and a parent-to-workers pub/sub bus for
-  hot shared-state reload and cache invalidation (`CiroServe$update_shared()`,
-  `$broadcast()`, `Application$on_message()`)
-- Asynchronous handlers on `mirai` daemons or a `mizu` pool, with a simple
-  per-route `async` flag and a strategy-style `executor` choice
-- Micro-batching for async routes (`batch = list(max_size, max_wait_ms)`),
-  with worker-side body decoding (`parse_body = FALSE`) and per-element fan-out
-- Zero-copy shared state with `mori` (`app$share()`)
-- Fast JSON with `yyjsonr` (raw-to-raw for responses)
-- Middlewares, CORS, ETag caching, basic/token authentication
-- Meaningful HTTP errors (`raise(HTTPError$...)`)
-- OpenAPI exposure plus Swagger/Redoc/RapiDoc UI helpers
-- Multi-process serving (`serve()`) with an nginx configuration generator
-  and graceful shutdown/drain on `SIGTERM`/`SIGINT`
-- Backpressure (`max_in_flight` -> `503` + `Retry-After`), per-route
-  timeouts (`timeout` -> `504`), and lightweight per-process metrics
-  (`Application$metrics()`, `add_metrics()` Prometheus/JSON endpoint)
-- Worker-local lifecycle: `worker_setup()` (per-worker state exposed as
-  `.req$context$worker`), `on_worker_start()`, `on_shutdown()`
-- Request body and stream limits (`max_body` -> `413`, `max_streams` -> `503`)
-  and aggregated metrics in `serve()` (`CiroServe$metrics()`)
-- Natively supported on Linux, macOS and Windows (no `fork()` required)
+(return an environment for mutable state). Register setup/hooks before starting
+workers or calling `serve()` so every worker gets the same contract.
 
 ## Performance
 
-Measured with `inst/bench.R` on a 16-core Linux machine (`oha -z 5s -c 64`,
-100% successful requests). These numbers are indicative - always benchmark
-your own endpoints and machine:
+Measured with `inst/bench.R` on a 16-core Linux machine (`oha` with `-z 2s`–`5s`, `-c 64`,
+100% successful requests). These numbers are indicative - always benchmark your
+own endpoints and machine:
 
 | Scenario | Requests/second |
 |---|---|
-| Synchronous lightweight route, plain text (one process) | ~19,000 |
-| Synchronous JSON route (one process) | ~10,550 |
-| Async handler, 4 `mirai` workers (light route, one process) | ~1,535 |
-| Async handler, 4 `mizu` workers (light route, one process) | ~1,385 |
-| Async handler, 4 workers, 10 ms handler (4 workers = 400 ceiling) | ~380-395 |
+| Synchronous lightweight route, plain text (one process) | ~18,000-19,000 |
+| Synchronous JSON route (one process) | ~10,000-10,900 |
+| Async handler, 4 `mirai` workers (light route, one process) | ~1,400-1,500 |
+| Async handler, 4 `mizu` workers (light route, one process) | ~1,200-1,400 |
+| Async handler, 4 workers, 10 ms handler (400 req/s ceiling) | ~380-410 |
+| Micro-batched handler, 10 ms per batch (max 32), 4 workers | ~1,500-1,650 |
 | Raw nanonext regular handler (HTTP engine ceiling) | ~43,000 |
 | Raw nanonext stream handler (engine ceiling) | ~8,800 |
 
 The in-process pipeline (sync, single request at a time) takes ~19 us for a
-plain text route and ~53 us for a JSON route. For reference, `plumber`
-measured ~765 req/s and `httpuv` ~1.4K req/s on the same machine. Public
-`Rserve` tables (~40K) are not directly comparable: some measure its raw HTTP
-hook/minimal server without framework overhead (and others its binary RPC
-protocol); the raw nanonext HTTP ceiling above is the relevant HTTP
-comparison for Ciro.
-Memory: ~100-150 MB per worker (the full R + nanonext + mirai/mizu stack
-preloaded).
+plain text route and ~53 us for a JSON route. For reference, `plumber` measured
+~765 req/s and `httpuv` ~1.4K req/s on the same machine. Public `Rserve` tables
+(~40K) are not directly comparable: some measure its raw HTTP hook/minimal
+server without framework overhead (and others its binary RPC protocol); the raw
+nanonext HTTP ceiling above is the relevant HTTP comparison for Ciro. Memory:
+~100-150 MB per worker (the full R + nanonext + mirai/mizu stack preloaded).
 
 Run the benchmark yourself (the HTTP part needs
 [`oha`](https://github.com/hatoo/oha) on the PATH):
 
 ```sh
 Rscript inst/bench.R --duration 5 --concurrency 64 --workers 4
-# add a POST /batch upload of 1 MiB (default) or another size:
-Rscript inst/bench.R --duration 5 --batch-mb 1
+# Include a POST /batch upload benchmark (1 MiB by default):
+Rscript inst/bench.R --duration 5 --concurrency 64 --workers 4 --batch-mb 1
 ```
 
-`POST /batch` measures upload throughput. Note that nanonext/NNG's HTTP server
-currently rejects request bodies larger than 1 MiB with `400 Bad Request`
-before reaching Ciro (see Known limitations); `--batch-mb > 1` only shows that
-failure. In-process, task dispatch is much cheaper on `mizu` (~10 us blocking
-round trip vs ~225 us for `mirai`, and ~2x faster Ciro `process_task` pipeline),
-but HTTP async routes are dominated by request parsing, the streaming handler
-and the coordinator event loop (~1 ms per request on both executors), so they
-deliver similar HTTP throughput on light routes. `mizu` is most useful for
-local fine-grained tasks and `mori`-shared data (including cancellation on
-timeout); `mirai` remains the choice for remote/distributed daemons and larger
-ecosystem integrations.
+`/predict_batch` benchmarks a 10 ms vectorized batch handler (`max_size = 32`,
+`max_wait_ms = 5`); it is reported for `mirai` and `mizu` and shows the gain
+over `/work` (10 ms per request). `POST /batch` measures upload throughput:
+nanonext/NNG's HTTP server rejects request bodies larger than 1 MiB with
+`400 Bad Request` before reaching Ciro (see Known limitations), so
+`--batch-mb > 1` only shows that failure. Use `--batch-mb 0` to skip the upload
+column and `--no-http` for the in-process pipeline only.
+
+In-process, task dispatch is much cheaper on `mizu` (~10 us blocking round trip
+vs ~225 us for `mirai`, and ~2x faster Ciro `process_task` pipeline), but HTTP
+async routes are dominated by request parsing, the streaming handler and the
+coordinator event loop (~1 ms per request on both executors), so they deliver
+similar HTTP throughput on light routes. `mizu` is most useful for local
+fine-grained tasks and `mori`-shared data (including cancellation on timeout);
+`mirai` remains the choice for remote/distributed daemons and larger ecosystem
+integrations.
 
 **Deployment rule of thumb**: keep lightweight routes (healthchecks, cached
 JSON lookups) synchronous and send heavy work (ML inference, SQL, handlers
-taking more than a few ms) to `async = TRUE` workers; in R, IPC processes
-cannot match an in-process event loop for trivial async routes, while heavy
-routes scale linearly with workers (4 workers with a 10 ms handler reach
-~393 req/s, close to the 400 req/s ceiling). Hybrid transport keeps both
-worlds in one application without paying the streaming penalty on light
-routes.
+taking more than a few ms) to `async = TRUE` workers; for batched vectorized
+inference use `batch = list(max_size, max_wait_ms)`. In R, IPC processes cannot
+match an in-process event loop for trivial async routes, while heavy routes
+scale with workers (4 workers with a 10 ms handler reach ~400 req/s, close to
+the 400 req/s ceiling); micro-batching amortizes the per-task overhead across
+requests. Hybrid transport keeps both worlds in one application without paying
+the streaming penalty on light routes.
 
-For synchronous routes with the default middleware the request path is a
-single C++ dispatch (`src/fast_path.cpp`, `src/request_parse.cpp`): pooled
-request parsing, routing, middleware fast paths, handler invocation and wire
-response assembly. Custom middleware, asynchronous handlers, debug/trace
-logging, expanded tracebacks, shared state, cookies/files and streaming fall
-back to the appropriate R/streaming pipeline. `yyjsonr` option objects are
-cached instead of rebuilt per response. Asynchronous tasks reuse pooled
-`Request`/`Response` objects in workers and the coordinator, transfer plain
-data lists converted in C++, and hook worker completion directly (mirai via
-nanonext promise contexts, mizu via its promise waiter) with a
-`promises::then()` fallback.
+For synchronous routes with the default middleware the hot path is a single C++
+dispatch (`src/fast_path.cpp`, `src/request_parse.cpp`): pooled request parsing,
+routing, middleware fast path, handler invocation and wire response assembly.
+Custom middleware, async/deferred/streaming routes, debug/trace logging,
+expanded tracebacks, shared state, cookies/files fall back to the appropriate
+R/streaming pipeline. `yyjsonr` options are cached per type; async tasks reuse
+pooled `Request`/`Response` objects, transfer plain data lists converted in C++,
+and hook completion directly (mirai via nanonext promise contexts, mizu via its
+promise waiter) with a `promises::then()` fallback.
 
 ## Ecosystem patterns
 
-Ciro keeps its core dependency set small; these optional packages compose
-well when an application needs more:
+Ciro keeps its core dependency set small; these optional packages compose well
+when an application needs more:
 
-- **Outbound HTTP I/O**: `nanonext::ncurl_aio()` with deferred handlers
-  (`defer = TRUE`, above) or `curl::new_pool()`/`curl::multi_run()` for
-  HTTP/2 multiplexing and connection reuse without occupying workers.
-- **Background queues**: `crew` (elastic `mirai` pools/profiles) or
-  `redux` + `rrq` (persistent Redis queues surviving restarts and shared
-  across machines) can be called from handlers; Ciro's strategy-style
-  executors remain simple local `mirai`/`mizu` pools.
+- **Outbound HTTP I/O**: `ciro_fetch()` / `nanonext::ncurl_aio()` with deferred
+  handlers (`defer = TRUE`, above) or `curl::new_pool()`/`curl::multi_run()`
+  for HTTP/2 multiplexing and connection reuse without occupying workers.
+- **Background queues**: `crew` (elastic `mirai` pools/profiles) or `redux` +
+  `rrq` (persistent Redis queues surviving restarts and shared across machines)
+  can be called from handlers; Ciro's strategy-style executors remain simple
+  local `mirai`/`mizu` pools.
 - **Shared data**: `mori` shared memory is built in for `app$share()`; use
   `duckdb`/Parquet for read-only analytics/feature lookups and `pool` for
-  per-worker DBI connection pooling (open connections lazily inside handlers
-  or worker-local state so each worker process keeps its own pool).
-
-## Installation
-
-Ciro is not on CRAN yet; install it from GitHub:
-
-```r
-# with pak
-pak::pak("AbrJA/ciro")
-
-# or with remotes
-remotes::install_github("AbrJA/ciro")
-```
-
-Requires R >= 4.3.
+  per-worker DBI connection pooling (open connections inside `worker_setup()` so
+  each worker process keeps its own pool and closes it in `on_shutdown()`).
 
 ## Learn Ciro
 
 - Quick start and articles: https://github.com/AbrJA/ciro
+- Vignettes: `vignette("Ciro")`, `vignette("Authentication")`,
+  `vignette("ContentHandlers")`, `vignette("Logging")`,
+  `vignette("Middleware")`
 - Runnable examples: [inst/examples](https://github.com/AbrJA/ciro/tree/main/inst/examples)
 
 ## Contributing
@@ -603,11 +637,12 @@ Guidelines for filing issues / pull requests:
 
 - For the `mirai`/`mizu` executors, handler closures are serialized to worker
   processes: they must not rely on variables of the server global environment.
-  Use `Application$share()` (shared memory via mori) for large or shared state.
+  Use `Application$share()` (shared memory via mori) for large or shared state
+  and `worker_setup()` for per-worker mutable resources.
 - The synchronous executor runs handlers on the server thread: use the
   asynchronous executors for CPU-heavy work.
-- Asynchronous applications and applications with streaming routes are
-  served through nanonext's streaming handler: those responses use chunked
+- Asynchronous applications and applications with streaming routes are served
+  through nanonext's streaming handler: those responses use chunked
   transfer-encoding (no `Content-Length`) and cannot keep the HTTP/1.1
   connection alive. Pure synchronous applications use regular responses with
   keep-alive.
@@ -619,14 +654,18 @@ Guidelines for filing issues / pull requests:
 - Streaming handlers execute on the server's event loop: background workers
   (`mirai`/`mizu`) return a single response, so they cannot stream partial
   chunks (e.g. token-by-token model output computed inside a worker).
+- WebSockets are supported at the nanonext layer but Ciro does not yet expose a
+  public WebSocket route API.
 - `Request` and `Response` objects are pooled per request in the synchronous
   server path (and reused across tasks in workers): copy the values you need
-  before scheduling `later()` callbacks or keeping references across
-  requests. Deferred handlers (`defer = TRUE`) receive dedicated per-request
-  objects instead.
+  before scheduling `later()` callbacks or keeping references across requests.
+  Deferred handlers (`defer = TRUE`) receive dedicated per-request objects
+  instead.
 - Deferred handlers and the `serve()` message bus rely on the `later` event
   loop (`serve(background = FALSE)` does not expose the handle for
   `$broadcast()`/`$update_shared()`). The message bus is local to one host.
+  `serve(background = TRUE)` also does not supervise or rolling-restart workers
+  itself; use the blocking mode or an external process supervisor for that.
 - A single public port for `serve()` requires nginx; transparent multi-process
   binding (SO_REUSEPORT) is not exposed by nanonext yet.
 
