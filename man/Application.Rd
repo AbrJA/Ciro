@@ -156,6 +156,9 @@ asynchronous handlers (\code{mirai} daemons or \code{mizu} pool size).}
     \item \href{#method-Application-add_swagger_ui}{\code{Application$add_swagger_ui()}}
     \item \href{#method-Application-append_middleware}{\code{Application$append_middleware()}}
     \item \href{#method-Application-on_message}{\code{Application$on_message()}}
+    \item \href{#method-Application-worker_setup}{\code{Application$worker_setup()}}
+    \item \href{#method-Application-on_worker_start}{\code{Application$on_worker_start()}}
+    \item \href{#method-Application-on_shutdown}{\code{Application$on_shutdown()}}
     \item \href{#method-Application-process_request}{\code{Application$process_request()}}
     \item \href{#method-Application-process_task}{\code{Application$process_task()}}
     \item \href{#method-Application-finalize_task}{\code{Application$finalize_task()}}
@@ -183,6 +186,8 @@ asynchronous handlers (\code{mirai} daemons or \code{mizu} pool size).}
   n_workers = 1L,
   max_in_flight = NULL,
   timeout = NULL,
+  max_body = NULL,
+  max_streams = NULL,
   ...
 )}
     \if{html}{\out{</div>}}
@@ -222,6 +227,13 @@ results are ignored. Individual routes can override this with
 timeout in milliseconds is also available as
 \code{request$context$timeout_ms} so it can be passed to
 \code{nanonext::ncurl_aio(..., timeout = ...)}.}
+      \item{\code{max_body}}{Maximum accepted request body size in bytes. Larger
+requests are rejected with \verb{413 Payload Too Large} before parsing.
+\code{NULL} (default) disables the limit.}
+      \item{\code{max_streams}}{Maximum number of concurrent streaming responses
+(\code{stream = TRUE}). Additional stream requests are rejected with
+\verb{503 Service Unavailable} and \code{Retry-After: 1}. \code{NULL} (default)
+disables the limit.}
       \item{\code{...}}{Not used at the moment.}
     }
     \if{html}{\out{</div>}}
@@ -498,6 +510,89 @@ event loop.
     \if{html}{\out{<div class="arguments">}}
     \describe{
       \item{\code{fun}}{Function taking one argument (the broadcast message).}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    \code{self} invisibly.
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-Application-worker_setup"></a>}}
+\if{latex}{\out{\hypertarget{method-Application-worker_setup}{}}}
+\subsection{\code{Application$worker_setup()}}{
+  Registers the worker-local setup callback. It runs once per worker
+process (each \code{serve()} worker, each \code{mirai} daemon, each \code{mizu} worker
+process, and the process running the server event loop) before the
+first request or task is handled in that process. The returned object
+(typically an environment containing per-worker resources such as a DBI
+connection pool or a model cache) is kept by reference in a persistent
+worker context and exposed to handlers as \code{request$context$worker}.
+Use \code{Application$share()} for read-only objects shared across workers
+and \code{worker_setup()} for resources that must be separate per worker.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{Application$worker_setup(fun)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{fun}}{Zero-argument function returning the worker-local state.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    \code{self} invisibly.
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-Application-on_worker_start"></a>}}
+\if{latex}{\out{\hypertarget{method-Application-on_worker_start}{}}}
+\subsection{\code{Application$on_worker_start()}}{
+  Registers a callback run once per worker process after \code{worker_setup()}
+and before the first request or task in that process (for example to
+warm caches or validate connections). The function may take zero
+arguments or a single argument receiving the worker state returned by
+\code{worker_setup()}.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{Application$on_worker_start(fun)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{fun}}{Function taking zero or one argument (\code{state}).}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    \code{self} invisibly.
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-Application-on_shutdown"></a>}}
+\if{latex}{\out{\hypertarget{method-Application-on_shutdown}{}}}
+\subsection{\code{Application$on_shutdown()}}{
+  Registers a callback run when a worker process shuts down. In \code{serve()}
+workers and the server event-loop process it runs explicitly during
+graceful shutdown; in \code{mirai} daemons and \code{mizu} workers it runs as a
+best-effort \code{onexit} finalizer when the process exits. The function may
+take zero arguments or a single argument receiving the worker state
+returned by \code{worker_setup()}.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{Application$on_shutdown(fun)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{fun}}{Function taking zero or one argument (\code{state}).}
     }
     \if{html}{\out{</div>}}
   }

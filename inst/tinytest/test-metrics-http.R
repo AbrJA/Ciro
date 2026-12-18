@@ -6,7 +6,9 @@ run_metrics_http = function() {
     content_type = "text/plain",
     executor = "mizu",
     n_workers = 2L,
-    max_in_flight = 1L
+    max_in_flight = 1L,
+    max_body = 1024L,
+    max_streams = 1L
   )
   app$logger$set_log_level("off")
   app$add_metrics("/metrics", format = "json")
@@ -43,6 +45,16 @@ run_metrics_http = function() {
       }, 0.25)
     })
   }, defer = TRUE, timeout = 0.8)
+  app$add_post("/upload", function(request, response) {
+    response$set_body(paste0("len:", length(request$body)))
+  }, async = FALSE)
+  app$add_get("/stream", function(request, response) {
+    response$set_content_type("text/event-stream")
+    response$set_stream(function(stream) {
+      stream$send("data: hi\n\n")
+      later::later(function() try(stream$close(), silent = TRUE), 0.35)
+    })
+  }, stream = TRUE)
 
   proc = BackendNanonext$new()$start(
     app, http_port = port, host = "127.0.0.1",
@@ -85,6 +97,25 @@ run_metrics_http = function() {
   res = curl::curl_fetch_memory(paste0(base, "/err"))
   expect_equal(res$status_code, 500L)
 
+  # max_body: small POST passes, oversized POST is rejected with 413
+  small = curl::curl_fetch_memory(
+    paste0(base, "/upload"),
+    handle = curl::new_handle(
+      postfields = strrep("a", 100L),
+      httpheader = "Content-Type: application/octet-stream"
+    )
+  )
+  expect_equal(small$status_code, 200L)
+  expect_equal(rawToChar(small$content), "len:100")
+  big = curl::curl_fetch_memory(
+    paste0(base, "/upload"),
+    handle = curl::new_handle(
+      postfields = strrep("a", 2048L),
+      httpheader = "Content-Type: application/octet-stream"
+    )
+  )
+  expect_equal(big$status_code, 413L)
+
   # async task timeout -> 504, late worker result ignored
   t0 = Sys.time()
   res = curl::curl_fetch_memory(paste0(base, "/slow"))
@@ -93,7 +124,7 @@ run_metrics_http = function() {
   expect_true(elapsed < 1.0)
   m = get_metrics()
   expect_equal(as.integer(m$timeouts_504), 1L)
-  expect_equal(as.integer(m$status_4xx), 1L)
+  expect_equal(as.integer(m$status_4xx), 2L)
   expect_equal(as.integer(m$status_5xx), 2L)
   expect_equal(as.integer(m$in_flight), 0L)
   Sys.sleep(0.5)
@@ -148,6 +179,19 @@ run_metrics_http = function() {
   expect_equal(as.integer(m$rejected_503), 2L)
   expect_equal(as.integer(m$status_5xx), 5L)
   expect_equal(as.integer(m$timeouts_504), 2L)
+
+  # max_streams = 1: second concurrent stream is rejected with 503 + Retry-After
+  aio_stream = nanonext::ncurl_aio(paste0(base, "/stream"), response = TRUE)
+  Sys.sleep(0.08)
+  res = curl::curl_fetch_memory(paste0(base, "/stream"))
+  expect_equal(res$status_code, 503L)
+  expect_true(grepl("retry-after: 1", rawToChar(res$headers), ignore.case = TRUE))
+  nanonext::call_aio(aio_stream)
+  expect_equal(as.integer(aio_stream$status), 200L)
+  expect_true(grepl("data: hi", paste(aio_stream$data, collapse = ""), fixed = TRUE))
+  m = get_metrics()
+  expect_equal(as.integer(m$rejected_503), 3L)
+  expect_equal(as.integer(m$status_5xx), 6L)
 
   # Prometheus format endpoint parses into text exposition lines
   app_prom = Application$new(content_type = "text/plain")

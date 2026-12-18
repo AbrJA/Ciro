@@ -26,6 +26,8 @@ proxy, and provides \verb{$stop()}.
 
     \item{\code{bus_url}}{Parent-to-workers message bus URL (if available).}
 
+    \item{\code{metrics_urls}}{Per-worker metrics IPC endpoints (internal).}
+
     \item{\code{shared}}{Environment retaining shared objects sent to workers.}
   }
   \if{html}{\out{</div>}}
@@ -36,6 +38,7 @@ proxy, and provides \verb{$stop()}.
     \item \href{#method-CiroServe-initialize}{\code{CiroServe$new()}}
     \item \href{#method-CiroServe-broadcast}{\code{CiroServe$broadcast()}}
     \item \href{#method-CiroServe-update_shared}{\code{CiroServe$update_shared()}}
+    \item \href{#method-CiroServe-metrics}{\code{CiroServe$metrics()}}
     \item \href{#method-CiroServe-stop}{\code{CiroServe$stop()}}
     \item \href{#method-CiroServe-print}{\code{CiroServe$print()}}
     \item \href{#method-CiroServe-clone}{\code{CiroServe$clone()}}
@@ -56,7 +59,8 @@ proxy, and provides \verb{$stop()}.
   dir = NULL,
   public_port = NULL,
   bus = NULL,
-  bus_url = NULL
+  bus_url = NULL,
+  metrics_urls = NULL
 )}
     \if{html}{\out{</div>}}
   }
@@ -71,6 +75,7 @@ proxy, and provides \verb{$stop()}.
       \item{\code{public_port}}{Public port.}
       \item{\code{bus}}{Publisher socket for the worker message bus.}
       \item{\code{bus_url}}{Message bus URL.}
+      \item{\code{metrics_urls}}{Per-worker metrics IPC endpoints.}
     }
     \if{html}{\out{</div>}}
   }
@@ -124,6 +129,32 @@ alive by the handle for the lifetime of the server.
   }
   \subsection{Returns}{
     \code{self} invisibly.
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-CiroServe-metrics"></a>}}
+\if{latex}{\out{\hypertarget{method-CiroServe-metrics}{}}}
+\subsection{\code{CiroServe$metrics()}}{
+  Queries the current metrics counters from every worker process over
+the internal IPC channel and returns the aggregate plus per-worker
+snapshots. Each worker is queried with a timeout; unavailable workers
+are reported in their \code{error} field.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{CiroServe$metrics(timeout = 1)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{timeout}}{Seconds to wait for each worker. Default \code{1}.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    List with \code{total} (sum of counters) and \code{workers} (per-worker
+entries with \code{port}, \code{pid}, \code{metrics} and \code{error}).
   }
 }
 

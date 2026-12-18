@@ -13,13 +13,20 @@ serve_worker = function(spec_file) {
     writeLines(as.character(Sys.getpid()), spec$pid_file)
   }
   app = if (!is.null(spec$app_file)) readRDS(spec$app_file) else spec$app
-  on.exit(try(app$stop_workers(), silent = TRUE), add = TRUE)
+  on.exit({
+    try(app$stop_workers(), silent = TRUE)
+    try(app$.__enclos_env__$private$shutdown_worker_context(), silent = TRUE)
+  }, add = TRUE)
   if (!is.null(spec$log_level)) {
     try(app$logger$set_log_level(spec$log_level), silent = TRUE)
   }
   if (!is.null(spec$bus_url)) {
     bus_sub = .start_worker_bus(app, spec$bus_url)
     on.exit(if (!is.null(bus_sub)) try(close(bus_sub), silent = TRUE), add = TRUE)
+  }
+  if (!is.null(spec$metrics_url)) {
+    metrics_sock = .start_worker_metrics(app, spec$metrics_url, spec$port)
+    on.exit(if (!is.null(metrics_sock)) try(close(metrics_sock), silent = TRUE), add = TRUE)
   }
   backend = spec$backend
   args = c(
@@ -71,6 +78,49 @@ serve_worker = function(spec_file) {
   }
   arm()
   return(sub)
+}
+
+# Exposes the worker's metrics over a dedicated REQ/REP IPC socket queried by
+# CiroServe$metrics() in the parent process (no nginx involvement).
+.start_worker_metrics = function(app, metrics_url, worker_port) {
+  rep = tryCatch(nanonext::socket("rep", listen = metrics_url), error = function(e) NULL)
+  if (is.null(rep)) {
+    return(NULL)
+  }
+  arm = function() {
+    aio = tryCatch(nanonext::recv_aio(rep), error = function(e) NULL)
+    if (is.null(aio)) {
+      return(invisible(NULL))
+    }
+    promises::then(
+      promises::as.promise(aio),
+      onFulfilled = function(value) {
+        try(
+          nanonext::send(
+            rep,
+            list(port = worker_port, pid = Sys.getpid(), metrics = app$metrics())
+          ),
+          silent = TRUE
+        )
+        arm()
+        invisible(NULL)
+      },
+      onRejected = function(error) {
+        arm()
+        invisible(NULL)
+      }
+    )
+    invisible(NULL)
+  }
+  arm()
+  rep
+}
+
+.query_worker_metrics = function(url, timeout_ms) {
+  sock = nanonext::socket("req", dial = url)
+  on.exit(try(close(sock), silent = TRUE), add = TRUE)
+  nanonext::send(sock, "metrics", block = timeout_ms)
+  nanonext::recv(sock, block = timeout_ms)
 }
 
 # Builds the nginx configuration for serve(). Synchronous (and hybrid sync
@@ -263,12 +313,20 @@ serve = function(app, port = 8080L, workers = 2L, n_workers = 1L,
   if (is.null(bus_sock)) {
     bus_url = NULL
   }
+  metrics_urls = vapply(
+    seq_len(workers),
+    function(i) paste0("ipc://", tempfile(sprintf("ciro-metrics-%d-", i))),
+    character(1)
+  )
   cleanup_bus = function() {
     if (!is.null(bus_sock)) {
       try(close(bus_sock), silent = TRUE)
     }
     if (!is.null(bus_url)) {
       unlink(sub("^ipc://", "", bus_url))
+    }
+    for (u in metrics_urls) {
+      unlink(sub("^ipc://", "", u))
     }
     invisible(NULL)
   }
@@ -289,6 +347,7 @@ serve = function(app, port = 8080L, workers = 2L, n_workers = 1L,
       backend = backend,
       extra = extra,
       bus_url = bus_url,
+      metrics_url = metrics_urls[[i]],
       shutdown_timeout = shutdown_timeout,
       pid_file = pid_files[i]
     )
@@ -379,7 +438,8 @@ serve = function(app, port = 8080L, workers = 2L, n_workers = 1L,
 
   handle = CiroServe$new(pids = pids, ports = worker_ports, nginx_pid = nginx_pid,
                          config = nginx_conf, dir = config_dir,
-                         public_port = port, bus = bus_sock, bus_url = bus_url)
+                         public_port = port, bus = bus_sock, bus_url = bus_url,
+                         metrics_urls = metrics_urls)
   if (isTRUE(background)) {
     return(invisible(handle))
   }
@@ -466,6 +526,8 @@ CiroServe = R6::R6Class(
     bus = NULL,
     #' @field bus_url Parent-to-workers message bus URL (if available).
     bus_url = NULL,
+    #' @field metrics_urls Per-worker metrics IPC endpoints (internal).
+    metrics_urls = NULL,
     #' @field shared Environment retaining shared objects sent to workers.
     shared = NULL,
     #' @description
@@ -478,8 +540,10 @@ CiroServe = R6::R6Class(
     #' @param public_port Public port.
     #' @param bus Publisher socket for the worker message bus.
     #' @param bus_url Message bus URL.
+    #' @param metrics_urls Per-worker metrics IPC endpoints.
     initialize = function(pids, ports, nginx_pid = NULL, config = NULL, dir = NULL,
-                          public_port = NULL, bus = NULL, bus_url = NULL) {
+                          public_port = NULL, bus = NULL, bus_url = NULL,
+                          metrics_urls = NULL) {
       self$pids = pids
       self$ports = ports
       self$nginx_pid = nginx_pid
@@ -488,6 +552,7 @@ CiroServe = R6::R6Class(
       self$public_port = public_port
       self$bus = bus
       self$bus_url = bus_url
+      self$metrics_urls = metrics_urls
       self$shared = new.env(parent = emptyenv())
     },
     #' @description
@@ -529,6 +594,55 @@ CiroServe = R6::R6Class(
       return(invisible(self))
     },
     #' @description
+    #' Queries the current metrics counters from every worker process over
+    #' the internal IPC channel and returns the aggregate plus per-worker
+    #' snapshots. Each worker is queried with a timeout; unavailable workers
+    #' are reported in their `error` field.
+    #' @param timeout Seconds to wait for each worker. Default `1`.
+    #' @return List with `total` (sum of counters) and `workers` (per-worker
+    #'   entries with `port`, `pid`, `metrics` and `error`).
+    metrics = function(timeout = 1) {
+      checkmate::assert_number(timeout, lower = 0)
+      timeout_ms = as.integer(round(timeout * 1000))
+      keys = c("in_flight", "queue_depth", "rejected_503",
+               "timeouts_504", "status_4xx", "status_5xx")
+      total = setNames(as.list(rep(0L, length(keys))), keys)
+      workers_out = vector("list", length(self$ports))
+      for (i in seq_along(self$ports)) {
+        entry = list(port = self$ports[[i]], pid = NA_integer_,
+                     metrics = NULL, error = NULL)
+        url = if (!is.null(self$metrics_urls)) self$metrics_urls[[i]] else NA_character_
+        if (!is.na(url)) {
+          res = tryCatch(
+            .query_worker_metrics(url, timeout_ms),
+            error = function(e) e
+          )
+          if (inherits(res, "error") || inherits(res, "errorValue")) {
+            entry$error = if (inherits(res, "error")) {
+              conditionMessage(res)
+            } else {
+              "worker metrics query failed"
+            }
+          } else if (is.list(res) && is.list(res$metrics)) {
+            entry$pid = res$pid
+            entry$metrics = res$metrics
+            for (k in keys) {
+              v = res$metrics[[k]]
+              if (!is.null(v) && !is.na(v)) {
+                total[[k]] = total[[k]] + as.integer(v)
+              }
+            }
+          } else {
+            entry$error = "invalid metrics response"
+          }
+        } else {
+          entry$error = "metrics endpoint unavailable"
+        }
+        workers_out[[i]] = entry
+      }
+      list(total = total, workers = workers_out)
+    },
+    #' @description
     #' Stops nginx and all worker processes. By default sends `signal` (15 =
     #' SIGTERM) and waits up to `timeout` seconds for the workers to exit so
     #' their graceful drain can finish (`signal = 15L` asks workers to drain
@@ -563,6 +677,13 @@ CiroServe = R6::R6Class(
       }
       if (!is.null(self$bus_url) && startsWith(self$bus_url, "ipc://")) {
         unlink(sub("^ipc://", "", self$bus_url))
+      }
+      if (!is.null(self$metrics_urls)) {
+        for (u in self$metrics_urls) {
+          if (startsWith(u, "ipc://")) {
+            unlink(sub("^ipc://", "", u))
+          }
+        }
       }
       return(invisible(self))
     },

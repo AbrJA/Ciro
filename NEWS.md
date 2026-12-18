@@ -25,6 +25,29 @@
 * `serve()` starts several worker processes (one HTTP server each) behind a
   generated nginx configuration - the R equivalent of `gunicorn -w N` /
   `uvicorn --workers N`, for horizontal scaling across CPU cores.
+* Worker lifecycle and local state: `Application$worker_setup()` returns a
+  worker-local state object (for example a DBI pool) exposed by reference as
+  `request$context$worker`; `on_worker_start()` and `on_shutdown()` hooks run
+  once per worker process. `mizu` tasks (fresh environment per task) look up a
+  persistent namespace context keyed by application/version and inject the
+  state into each Request; `mirai` daemons initialize through
+  `mirai::everywhere()`; `serve()` workers initialize their own context and
+  run shutdown hooks during graceful drain. Shutdown hooks in background
+  async workers run as `onexit` finalizers.
+* Request and stream limits: `Application$new(max_body = ...)` rejects
+  oversized bodies with `413 Payload Too Large` before parsing;
+  `max_streams = ...` rejects extra concurrent streaming responses with `503`
+  + `Retry-After: 1`. `application/octet-stream` is passed through raw
+  (identity encode/decode) for binary payloads.
+* Aggregated serve() metrics: each worker answers metrics queries over a
+  dedicated IPC REQ/REP socket; `CiroServe$metrics()` returns
+  `list(total = ..., workers = ...)` without routing through nginx.
+* Executor adapters (`R/executor.R`) isolate mirai/mizu worker management,
+  submission, cancellation, synchronous resolution, capacity errors and
+  `.when_task_done()` completion hooks behind a capability descriptor
+  (`submit`, `cancel`, `when_done`, `timeout`, `shared_memory`), with a
+  `promises::then()` fallback.
+* `inst/bench.R` adds a `POST /batch` payload benchmark (`--batch-mb`).
 * Backpressure, timeouts and metrics:
   * `Application$new(max_in_flight = ...)` caps concurrent `async`/`defer`
     requests; above the cap new requests fail fast with

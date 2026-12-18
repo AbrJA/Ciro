@@ -116,6 +116,22 @@ BackendNanonext = R6::R6Class(
       app_priv = app$.__enclos_env__$private
       metrics = app_priv$metrics_env
       private$metrics = metrics
+      worker_state = if (!isTRUE(background)) {
+        app_priv$ensure_coordinator_worker_state()
+      } else {
+        NULL
+      }
+      max_body = app_priv$max_body
+      max_streams = app_priv$max_streams
+      private$max_streams = max_streams
+      payload_too_large_response = function() {
+        app_priv$task_error_to_response(app$HTTPError$payload_too_large(), NULL)
+      }
+      service_unavailable_response = function() {
+        resp = app_priv$task_error_to_response(app$HTTPError$service_unavailable(), NULL)
+        resp$headers[["Retry-After"]] = "1"
+        resp
+      }
       app_priv$rebuild_route_ptrs()
       release_response_fn = app_priv$release_response
       stream_not_declared = function(request) {
@@ -199,6 +215,9 @@ BackendNanonext = R6::R6Class(
           metrics$rejected_503 = metrics$rejected_503 + 1L
           return(private$send_response(conn, draining_response))
         }
+        if (!is.null(max_body) && length(req$body) > max_body) {
+          return(private$send_response(conn, payload_too_large_response()))
+        }
         request = set_request_fn(req)
         if (length(shared_env) > 0L) {
           request$context$shared = as.list(shared_env)
@@ -235,8 +254,8 @@ BackendNanonext = R6::R6Class(
             }
             task_state$done = TRUE
             task_state$timer = NULL
-            if (identical(result$executor, "mizu")) {
-              try(mizu::mizu_cancel(result$task), silent = TRUE)
+            if (isTRUE(.executor_capabilities(result$executor)$cancel)) {
+              try(.executor_cancel(result$executor, result$task), silent = TRUE)
             }
             response = try(app_priv$timeout_task(result), silent = TRUE)
             if (inherits(response, "try-error")) {
@@ -357,11 +376,6 @@ BackendNanonext = R6::R6Class(
       headers_to_split = private$headers_to_split
       apply_error_fn = app_priv$apply_error
       sync_handler_fn = function(req) {
-        if (isTRUE(state$draining)) {
-          metrics$rejected_503 = metrics$rejected_503 + 1L
-          metrics$status_5xx = metrics$status_5xx + 1L
-          return(draining_error())
-        }
         record_wire = function(wire) {
           if (is.list(wire) && !is.null(wire$status)) {
             status = wire$status
@@ -372,6 +386,19 @@ BackendNanonext = R6::R6Class(
             }
           }
           wire
+        }
+        if (isTRUE(state$draining)) {
+          metrics$rejected_503 = metrics$rejected_503 + 1L
+          metrics$status_5xx = metrics$status_5xx + 1L
+          return(draining_error())
+        }
+        if (!is.null(max_body) && length(req$body) > max_body) {
+          resp = payload_too_large_response()
+          wire = cpp_wire_response(resp)
+          if (is.null(wire)) {
+            wire = convert_response_fn(resp)
+          }
+          return(record_wire(wire))
         }
         if (is.null(request_pool)) {
           request_pool <<- Request$new()
@@ -395,7 +422,7 @@ BackendNanonext = R6::R6Class(
         }
         response = app_priv$response
         res = tryCatch(
-          cpp_http_sync(req, request, response, app, app_priv, headers_to_split),
+          cpp_http_sync(req, request, response, app, app_priv, headers_to_split, worker_state),
           error = function(e) {
             apply_error_fn(e, request, response)
             -1L
@@ -526,6 +553,7 @@ BackendNanonext = R6::R6Class(
       cpp_install_shutdown_handler()
       on.exit(try(cpp_uninstall_shutdown_handler(), silent = TRUE), add = TRUE)
       on.exit(try(server$close(), silent = TRUE), add = TRUE)
+      on.exit(try(app_priv$shutdown_worker_context(), silent = TRUE), add = TRUE)
       drain_deadline = NA_real_
       repeat {
         later::run_now(0.05)
@@ -641,6 +669,8 @@ BackendNanonext = R6::R6Class(
     headers_to_split = NULL,
     request_pool = NULL,
     streams = NULL,
+    stream_count = 0L,
+    max_streams = NULL,
     metrics = NULL,
     record_status = function(status) {
       metrics = private$metrics
@@ -685,6 +715,18 @@ BackendNanonext = R6::R6Class(
       if (is.null(response$stream)) {
         private$send_response(conn, response)
       } else {
+        max_streams = private$max_streams
+        if (!is.null(max_streams) && private$stream_count >= max_streams) {
+          if (!is.null(private$metrics)) {
+            private$metrics$rejected_503 = private$metrics$rejected_503 + 1L
+          }
+          resp = app$.__enclos_env__$private$task_error_to_response(
+            app$HTTPError$service_unavailable(), NULL
+          )
+          resp$headers[["Retry-After"]] = "1"
+          private$send_response(conn, resp)
+          return(invisible())
+        }
         private$start_stream(conn, response, app, request)
       }
       invisible()
@@ -720,9 +762,13 @@ BackendNanonext = R6::R6Class(
       stream = Stream$new(conn = conn, status = wire$status, headers = wire$headers)
       key = as.character(stream$id)
       private$streams[[key]] = stream
+      private$stream_count = private$stream_count + 1L
       stream$on_close(function() {
         if (exists(key, envir = private$streams, inherits = FALSE)) {
           rm(list = key, envir = private$streams)
+          if (private$stream_count > 0L) {
+            private$stream_count = private$stream_count - 1L
+          }
         }
         invisible(NULL)
       })

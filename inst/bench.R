@@ -4,7 +4,7 @@
 #
 # Usage:
 #   Rscript inst/bench.R [--duration 5] [--concurrency 64] [--workers 4]
-#                        [--pipeline 10000] [--no-http]
+#                        [--pipeline 10000] [--batch-mb 1] [--no-http]
 #
 # HTTP benchmarks require `oha` (https://github.com/hatoo/oha) on PATH.
 
@@ -23,6 +23,7 @@ duration = as.numeric(arg_value("--duration", 5))
 concurrency = as.integer(arg_value("--concurrency", 64))
 workers = as.integer(arg_value("--workers", 4))
 n_pipeline = as.integer(arg_value("--pipeline", 10000))
+batch_mb = as.numeric(arg_value("--batch-mb", 1))
 skip_http = "--no-http" %in% args || !nzchar(Sys.which("oha"))
 
 new_bench_app = function(executor = "sync", n_workers = 1L) {
@@ -42,6 +43,11 @@ new_bench_app = function(executor = "sync", n_workers = 1L) {
   app$add_get("/json", function(request, response) {
     response$set_content_type("application/json")
     response$set_body(list(a = 1:10, ok = TRUE))
+  })
+  app$add_post("/batch", function(request, response) {
+    body = request$body
+    n = if (is.raw(body)) length(body) else nchar(body, type = "bytes")
+    response$set_body(as.character(n))
   })
   app
 }
@@ -85,10 +91,22 @@ wait_ready = function(port, timeout = 30) {
   }
 }
 
-measure_rps = function(url, duration, concurrency) {
+measure_rps = function(url, duration, concurrency, method = "GET",
+                       body_file = NULL, content_type = NULL) {
+  oha_args = c("--no-tui", "-z", paste0(duration, "s"), "-c", concurrency)
+  if (!identical(method, "GET")) {
+    oha_args = c(oha_args, "-m", method)
+  }
+  if (!is.null(content_type)) {
+    oha_args = c(oha_args, "-T", content_type)
+  }
+  if (!is.null(body_file)) {
+    oha_args = c(oha_args, "-D", body_file)
+  }
+  oha_args = c(oha_args, url)
   out = suppressWarnings(system2(
     "oha",
-    c("--no-tui", "-z", paste0(duration, "s"), "-c", concurrency, url),
+    oha_args,
     stdout = TRUE,
     stderr = TRUE
   ))
@@ -110,7 +128,7 @@ measure_rps = function(url, duration, concurrency) {
   )
 }
 
-run_executor = function(executor, port) {
+run_executor = function(executor, port, batch_file = NULL) {
   app = new_bench_app(executor, workers)
   proc = BackendNanonext$new()$start(
     app,
@@ -121,11 +139,18 @@ run_executor = function(executor, port) {
   on.exit(try(proc$kill(15L), silent = TRUE), add = TRUE)
   wait_ready(port)
   base = sprintf("http://127.0.0.1:%d", port)
-  list(
+  res = list(
     hello = measure_rps(paste0(base, "/hello"), duration, concurrency),
     json = measure_rps(paste0(base, "/json"), duration, concurrency),
     work = measure_rps(paste0(base, "/work"), duration, concurrency)
   )
+  if (!is.null(batch_file)) {
+    res$batch = measure_rps(
+      paste0(base, "/batch"), duration, concurrency,
+      method = "POST", body_file = batch_file, content_type = "application/octet-stream"
+    )
+  }
+  res
 }
 
 cat(sprintf(
@@ -142,6 +167,17 @@ cat("\n")
 if (skip_http) {
   cat("HTTP benchmark skipped (install `oha` on PATH or remove --no-http to run it).\n")
 } else {
+  batch_file = NULL
+  if (is.finite(batch_mb) && batch_mb > 0) {
+    if (batch_mb > 1) {
+      warning(
+        "nanonext/NNG HTTP server rejects request bodies larger than 1 MiB ",
+        "with 400 Bad Request; --batch-mb > 1 will not reach Ciro handlers"
+      )
+    }
+    batch_file = tempfile("ciro-bench-batch-", fileext = ".bin")
+    writeBin(as.raw(rep(97L, round(batch_mb * 1024^2))), batch_file)
+  }
   specs = list(
     list(executor = "sync", port = 3111L),
     list(executor = "mirai", port = 3112L),
@@ -150,7 +186,7 @@ if (skip_http) {
   results = list()
   for (spec in specs) {
     cat(sprintf("Running HTTP benchmark: %s ...\n", spec$executor))
-    results[[spec$executor]] = run_executor(spec$executor, spec$port)
+    results[[spec$executor]] = run_executor(spec$executor, spec$port, batch_file)
   }
   cat(sprintf(
     "\nHTTP throughput (oha -z %ss -c %d):\n",
@@ -159,14 +195,29 @@ if (skip_http) {
   format_result = function(x) {
     sprintf("%.1f (%.0f%% ok)", x$rps, x$success)
   }
-  cat(sprintf("%-8s %22s %22s %22s\n", "executor", "/hello req/s", "/json req/s", "/work 10ms req/s"))
-  for (nm in names(results)) {
-    cat(sprintf(
-      "%-8s %22s %22s %22s\n",
-      nm,
-      format_result(results[[nm]]$hello),
-      format_result(results[[nm]]$json),
-      format_result(results[[nm]]$work)
-    ))
+  if (!is.null(batch_file)) {
+    batch_label = sprintf("/batch %gMB req/s", batch_mb)
+    cat(sprintf("%-8s %22s %22s %22s %22s\n", "executor", "/hello req/s", "/json req/s", "/work 10ms req/s", batch_label))
+    for (nm in names(results)) {
+      cat(sprintf(
+        "%-8s %22s %22s %22s %22s\n",
+        nm,
+        format_result(results[[nm]]$hello),
+        format_result(results[[nm]]$json),
+        format_result(results[[nm]]$work),
+        format_result(results[[nm]]$batch)
+      ))
+    }
+  } else {
+    cat(sprintf("%-8s %22s %22s %22s\n", "executor", "/hello req/s", "/json req/s", "/work 10ms req/s"))
+    for (nm in names(results)) {
+      cat(sprintf(
+        "%-8s %22s %22s %22s\n",
+        nm,
+        format_result(results[[nm]]$hello),
+        format_result(results[[nm]]$json),
+        format_result(results[[nm]]$work)
+      ))
+    }
   }
 }

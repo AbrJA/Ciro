@@ -291,7 +291,68 @@ app$add_metrics("/metrics")            # Prometheus text (default) or format = "
   counters updated on the hot path (the `in_flight` counter is the same one
   used by graceful drain). `app$add_metrics(path, format = "prometheus")`
   exposes them as a synchronous endpoint (`format = "json"` is also
-  available). In `serve()` deployments counters are per worker process.
+  available). In `serve()` deployments counters are per worker process; the
+  background `CiroServe` handle aggregates them on demand over a dedicated
+  per-worker IPC socket without going through nginx:
+  `handle$metrics(timeout = 1)` returns `list(total = ..., workers = ...)`.
+- **Request/stream limits**: `Application$new(max_body = ...)` rejects bodies
+  larger than the limit with `413 Payload Too Large` before parsing;
+  `max_streams = ...` rejects extra concurrent streaming responses with `503`
+  and `Retry-After: 1`. Binary payloads (`application/octet-stream`) are
+  passed through raw without decoding.
+
+### Worker-local state and lifecycle hooks
+
+`app$share()` is for read-only objects shared across every worker through
+`mori` (models, lookup tables). For resources that must be private to each
+worker process - a DBI connection pool, a worker-local cache, a Python client -
+use `worker_setup()`: it runs once per worker process and its return value is
+kept by reference in a persistent worker context exposed to handlers as
+`request$context$worker`:
+
+```r
+app$worker_setup(function() {
+  st = new.env(parent = emptyenv())
+  st$pool = pool::dbPool(DBI::dbConnect(RSQLite::SQLite(), "app.db"))
+  st$hits = 0L
+  st
+})
+
+app$on_worker_start(function(state) {
+  DBI::dbGetQuery(state$pool, "select 1")  # warm/validate before first request
+})
+
+app$on_shutdown(function(state) {
+  try(pool::poolClose(state$pool), silent = TRUE)
+})
+
+app$add_get("/items", function(request, response) {
+  st = request$context$worker
+  st$hits = st$hits + 1L
+  response$set_body(DBI::dbGetQuery(st$pool, "select * from items"))
+}, async = FALSE)
+```
+
+Lifecycle semantics per process:
+
+- `serve()` workers: each worker process runs `worker_setup()` and
+  `on_worker_start()` before accepting requests; `on_shutdown()` runs during
+  graceful shutdown after the worker drains and stops its async workers.
+- `mirai` daemons: setup and start hooks run once per daemon (eagerly through
+  `mirai::everywhere()` when workers are prepared); shutdown hooks run as
+  `onexit` finalizers when the daemon exits.
+- `mizu` workers: every task evaluates in a fresh environment, so the returned
+  state is stored in a persistent namespace environment keyed by application +
+  lifecycle version and injected by reference into `request$context$worker` on
+  each task; setup/start hooks run once per `mizu` worker process on its first
+  task, and shutdown hooks run as `onexit` finalizers when the pool stops.
+- The process running the server event loop (useful for synchronous, deferred
+  and streaming routes and middlewares) has its own worker context initialized
+  before serving.
+
+The state object is never serialized per request; handlers mutate it in place
+(return an environment for mutable state). Register setup/hooks before
+starting workers or calling `serve()` so every worker gets the same contract.
 
 ### Autocomplete
 
@@ -323,6 +384,10 @@ autocompletion in RStudio/Positron.
 - Backpressure (`max_in_flight` -> `503` + `Retry-After`), per-route
   timeouts (`timeout` -> `504`), and lightweight per-process metrics
   (`Application$metrics()`, `add_metrics()` Prometheus/JSON endpoint)
+- Worker-local lifecycle: `worker_setup()` (per-worker state exposed as
+  `request$context$worker`), `on_worker_start()`, `on_shutdown()`
+- Request body and stream limits (`max_body` -> `413`, `max_streams` -> `503`)
+  and aggregated metrics in `serve()` (`CiroServe$metrics()`)
 - Natively supported on Linux, macOS and Windows (no `fork()` required)
 
 ## Performance
@@ -354,7 +419,21 @@ Run the benchmark yourself (the HTTP part needs
 
 ```sh
 Rscript inst/bench.R --duration 5 --concurrency 64 --workers 4
+# add a POST /batch upload of 1 MiB (default) or another size:
+Rscript inst/bench.R --duration 5 --batch-mb 1
 ```
+
+`POST /batch` measures upload throughput. Note that nanonext/NNG's HTTP server
+currently rejects request bodies larger than 1 MiB with `400 Bad Request`
+before reaching Ciro (see Known limitations); `--batch-mb > 1` only shows that
+failure. In-process, task dispatch is much cheaper on `mizu` (~10 us blocking
+round trip vs ~225 us for `mirai`, and ~2x faster Ciro `process_task` pipeline),
+but HTTP async routes are dominated by request parsing, the streaming handler
+and the coordinator event loop (~1 ms per request on both executors), so they
+deliver similar HTTP throughput on light routes. `mizu` is most useful for
+local fine-grained tasks and `mori`-shared data (including cancellation on
+timeout); `mirai` remains the choice for remote/distributed daemons and larger
+ecosystem integrations.
 
 **Deployment rule of thumb**: keep lightweight routes (healthchecks, cached
 JSON lookups) synchronous and send heavy work (ML inference, SQL, handlers
@@ -445,6 +524,11 @@ Guidelines for filing issues / pull requests:
   transfer-encoding (no `Content-Length`) and cannot keep the HTTP/1.1
   connection alive. Pure synchronous applications use regular responses with
   keep-alive.
+- nanonext/NNG's HTTP server rejects request bodies larger than 1 MiB with
+  `400 Bad Request` before Ciro sees them. `max_body` (`413 Payload Too Large`)
+  works for limits up to 1 MiB; nginx's default `client_max_body_size 1m`
+  matches this limit. Larger uploads require streaming request bodies or a
+  nanonext/NNG option that is not exposed today.
 - Streaming handlers execute on the server's event loop: background workers
   (`mirai`/`mizu`) return a single response, so they cannot stream partial
   chunks (e.g. token-by-token model output computed inside a worker).

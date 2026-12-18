@@ -122,6 +122,7 @@ ContentHandlersFactory = R6::R6Class(
       self$set_encode("text/css", to_string)
       self$set_encode("application/javascript", to_string)
       self$set_encode("image/png", identity)
+      self$set_encode("application/octet-stream", identity)
 
 
       # set default decoders
@@ -144,6 +145,7 @@ ContentHandlersFactory = R6::R6Class(
         }
         return(x)
       })
+      self$set_decode("application/octet-stream", identity)
       return(invisible(self))
     }
   ),

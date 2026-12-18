@@ -135,7 +135,7 @@ app_m$add_get("/slow", function(request, response) {
   response$set_body("ok")
 }, async = TRUE)
 priv_m = app_m$.__enclos_env__$private
-priv_m$mizu_pool = mizu::mizu_pool(
+priv_m$exec_state$mizu_pool = mizu::mizu_pool(
   n_workers = 1L, injection_cap = 2L, per_worker_cap = 2L, result_slots = 64L
 )
 tasks_m = list()

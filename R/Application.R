@@ -164,10 +164,18 @@ Application = R6::R6Class(
     #'   timeout in milliseconds is also available as
     #'   `request$context$timeout_ms` so it can be passed to
     #'   `nanonext::ncurl_aio(..., timeout = ...)`.
+    #' @param max_body Maximum accepted request body size in bytes. Larger
+    #'   requests are rejected with `413 Payload Too Large` before parsing.
+    #'   `NULL` (default) disables the limit.
+    #' @param max_streams Maximum number of concurrent streaming responses
+    #'   (`stream = TRUE`). Additional stream requests are rejected with
+    #'   `503 Service Unavailable` and `Retry-After: 1`. `NULL` (default)
+    #'   disables the limit.
     #' @param ... Not used at the moment.
     initialize = function(middleware = list(EncodeDecodeMiddleware$new()), content_type = "text/plain",
                           executor = c("sync", "mirai", "mizu"), n_workers = 1L,
-                          max_in_flight = NULL, timeout = NULL, ...) {
+                          max_in_flight = NULL, timeout = NULL,
+                          max_body = NULL, max_streams = NULL, ...) {
       default_mw = missing(middleware)
       private$routes = new.env(parent = emptyenv())
       private$route_ptrs = new.env(parent = emptyenv())
@@ -177,7 +185,11 @@ Application = R6::R6Class(
       private$handler_timeout = new.env(parent = emptyenv())
       private$max_in_flight = checkmate::assert_int(max_in_flight, lower = 1L, null.ok = TRUE)
       checkmate::assert_number(timeout, lower = 0, finite = TRUE, null.ok = TRUE)
+      checkmate::assert_number(max_body, lower = 0, finite = TRUE, null.ok = TRUE)
+      checkmate::assert_int(max_streams, lower = 1L, null.ok = TRUE)
       private$timeout = timeout
+      private$max_body = max_body
+      private$max_streams = max_streams
       private$metrics_env = new.env(parent = emptyenv())
       m = private$metrics_env
       m$in_flight = 0L
@@ -189,13 +201,17 @@ Application = R6::R6Class(
 
       self$executor = match.arg(executor)
       private$default_workers = checkmate::assert_int(n_workers, lower = 1L)
-      private$mizu_pool = NULL
+      private$exec_state = new.env(parent = emptyenv())
+      private$exec_state$mizu_pool = NULL
+      private$exec_state$mirai_ready = FALSE
+      private$exec_state$daemons_prepared = FALSE
+      private$worker_id = uuid::UUIDgenerate()
+      private$worker_ctx_version = 0L
       private$async_request_pool = list()
       private$async_response_pool = list()
       private$stream_routes = list()
       private$bus_callbacks = list()
       private$bus_socket = NULL
-      private$mirai_ready = FALSE
 
       self$async_enabled = !identical(self$executor, "sync")
       self$stream_enabled = FALSE
@@ -486,6 +502,59 @@ Application = R6::R6Class(
       return(invisible(self))
     },
     #' @description
+    #' Registers the worker-local setup callback. It runs once per worker
+    #' process (each `serve()` worker, each `mirai` daemon, each `mizu` worker
+    #' process, and the process running the server event loop) before the
+    #' first request or task is handled in that process. The returned object
+    #' (typically an environment containing per-worker resources such as a DBI
+    #' connection pool or a model cache) is kept by reference in a persistent
+    #' worker context and exposed to handlers as `request$context$worker`.
+    #' Use `Application$share()` for read-only objects shared across workers
+    #' and `worker_setup()` for resources that must be separate per worker.
+    #' @param fun Zero-argument function returning the worker-local state.
+    #' @return `self` invisibly.
+    worker_setup = function(fun) {
+      checkmate::assert_function(fun, nargs = 0L)
+      private$worker_setup_fun = fun
+      private$refresh_worker_lifecycle()
+      return(invisible(self))
+    },
+    #' @description
+    #' Registers a callback run once per worker process after `worker_setup()`
+    #' and before the first request or task in that process (for example to
+    #' warm caches or validate connections). The function may take zero
+    #' arguments or a single argument receiving the worker state returned by
+    #' `worker_setup()`.
+    #' @param fun Function taking zero or one argument (`state`).
+    #' @return `self` invisibly.
+    on_worker_start = function(fun) {
+      checkmate::assert_function(fun)
+      if (length(formals(fun)) > 1L) {
+        stop("on_worker_start callback must take zero or one argument (worker state)")
+      }
+      private$worker_start_hooks = c(private$worker_start_hooks, list(fun))
+      private$refresh_worker_lifecycle()
+      return(invisible(self))
+    },
+    #' @description
+    #' Registers a callback run when a worker process shuts down. In `serve()`
+    #' workers and the server event-loop process it runs explicitly during
+    #' graceful shutdown; in `mirai` daemons and `mizu` workers it runs as a
+    #' best-effort `onexit` finalizer when the process exits. The function may
+    #' take zero arguments or a single argument receiving the worker state
+    #' returned by `worker_setup()`.
+    #' @param fun Function taking zero or one argument (`state`).
+    #' @return `self` invisibly.
+    on_shutdown = function(fun) {
+      checkmate::assert_function(fun)
+      if (length(formals(fun)) > 1L) {
+        stop("on_shutdown callback must take zero or one argument (worker state)")
+      }
+      private$worker_shutdown_hooks = c(private$worker_shutdown_hooks, list(fun))
+      private$refresh_worker_lifecycle()
+      return(invisible(self))
+    },
+    #' @description
     #' Process incoming request and generate [Response] object.
     #'
     #' When the matched handler is asynchronous (see `executor` / `async`
@@ -505,6 +574,14 @@ Application = R6::R6Class(
         request = private$request
         request$set_id()
         on.exit(private$request$reset())
+      }
+
+      if (isTRUE(private$worker_lifecycle_enabled) &&
+          !exists("worker", envir = request$context, inherits = FALSE)) {
+        worker_state = private$ensure_coordinator_worker_state()
+        if (!is.null(worker_state)) {
+          request$context$worker = worker_state
+        }
       }
 
       response = private$response
@@ -928,17 +1005,9 @@ Application = R6::R6Class(
       }
       checkmate::assert_int(n, lower = 1L)
       private$default_workers = n
-      if (self$executor == "mirai") {
-        mirai::daemons(n)
-        private$daemons_prepared = FALSE
-        private$mirai_ready = FALSE
-        self$logger$info("", context = sprintf("started %d mirai daemon(s)", n))
-      } else if (self$executor == "mizu") {
-        if (!is.null(private$mizu_pool)) {
-          mizu::mizu_pool_stop(private$mizu_pool)
-        }
-        private$mizu_pool = mizu::mizu_pool(n_workers = n)
-        self$logger$info("", context = sprintf("started mizu pool with %d worker(s)", n))
+      if (!identical(self$executor, "sync")) {
+        adapter = .get_executor_adapter(self$executor)
+        adapter$start_workers(private$exec_state, self, private, n)
       }
       return(invisible(self))
     },
@@ -950,15 +1019,9 @@ Application = R6::R6Class(
     #'   and workers finish on their own. Default `5`.
     stop_workers = function(timeout = 5) {
       checkmate::assert_number(timeout, lower = 0)
-      if (self$executor == "mirai") {
-        try(mirai::daemons(0), silent = TRUE)
-        private$daemons_prepared = FALSE
-        private$mirai_ready = FALSE
-      } else if (self$executor == "mizu") {
-        if (!is.null(private$mizu_pool)) {
-          mizu::mizu_pool_stop(private$mizu_pool, timeout = timeout)
-          private$mizu_pool = NULL
-        }
+      if (!identical(self$executor, "sync")) {
+        adapter = .get_executor_adapter(self$executor)
+        try(adapter$stop_workers(private$exec_state, timeout = timeout), silent = TRUE)
       }
       return(invisible(self))
     },
@@ -1024,14 +1087,23 @@ Application = R6::R6Class(
     response = NULL,
     request = NULL,
     default_workers = NULL,
-    mizu_pool = NULL,
-    daemons_prepared = FALSE,
+    exec_state = NULL,
+    max_body = NULL,
+    max_streams = NULL,
+    worker_id = NULL,
+    worker_ctx_version = 0L,
+    worker_setup_fun = NULL,
+    worker_start_hooks = list(),
+    worker_shutdown_hooks = list(),
+    worker_lifecycle_enabled = FALSE,
+    worker_ctx_cache = NULL,
+    coordinator_worker_state = NULL,
+    coordinator_worker_ready = FALSE,
     async_request_pool = NULL,
     async_response_pool = NULL,
     stream_routes = NULL,
     bus_callbacks = NULL,
     bus_socket = NULL,
-    mirai_ready = FALSE,
     #------------------------------------------------------------------------
     supported_methods = c("GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"),
     #------------------------------------------------------------------------
@@ -1147,6 +1219,66 @@ Application = R6::R6Class(
       return(isTRUE(private$handler_async[[handler_id]]))
     },
     #------------------------------------------------------------------------
+    refresh_worker_lifecycle = function() {
+      private$worker_lifecycle_enabled = !is.null(private$worker_setup_fun) ||
+        length(private$worker_start_hooks) > 0L ||
+        length(private$worker_shutdown_hooks) > 0L
+      private$worker_ctx_version = private$worker_ctx_version + 1L
+      private$worker_ctx_cache = NULL
+      private$coordinator_worker_state = NULL
+      private$coordinator_worker_ready = FALSE
+      invisible(NULL)
+    },
+    #------------------------------------------------------------------------
+    get_worker_ctx = function() {
+      if (!isTRUE(private$worker_lifecycle_enabled)) {
+        return(NULL)
+      }
+      ctx = private$worker_ctx_cache
+      if (is.null(ctx) || !file.exists(ctx[[2L]])) {
+        boot = list(
+          setup = private$worker_setup_fun,
+          start_hooks = private$worker_start_hooks,
+          shutdown_hooks = private$worker_shutdown_hooks
+        )
+        file = file.path(
+          tempdir(),
+          sprintf("ciro-worker-%s-%d.rds", private$worker_id, private$worker_ctx_version)
+        )
+        saveRDS(boot, file)
+        key = paste0(private$worker_id, ":", private$worker_ctx_version)
+        private$worker_ctx_cache = c(key, file)
+        ctx = private$worker_ctx_cache
+      }
+      ctx
+    },
+    #------------------------------------------------------------------------
+    ensure_coordinator_worker_state = function() {
+      if (!isTRUE(private$worker_lifecycle_enabled)) {
+        return(NULL)
+      }
+      if (isTRUE(private$coordinator_worker_ready)) {
+        return(private$coordinator_worker_state)
+      }
+      ctx = private$get_worker_ctx()
+      wctx = .worker_context_ensure(ctx[[1L]], ctx[[2L]])
+      private$coordinator_worker_state = wctx$state
+      private$coordinator_worker_ready = TRUE
+      private$coordinator_worker_state
+    },
+    #------------------------------------------------------------------------
+    shutdown_worker_context = function() {
+      if (!isTRUE(private$worker_lifecycle_enabled)) {
+        return(invisible(NULL))
+      }
+      ctx = private$worker_ctx_cache
+      if (!is.null(ctx)) {
+        .worker_context_shutdown(ctx[[1L]])
+      }
+      private$coordinator_worker_ready = FALSE
+      invisible(NULL)
+    },
+    #------------------------------------------------------------------------
     route_timeout = function(handler_id) {
       t = private$handler_timeout[[handler_id]]
       if (!is.null(t) && !is.na(t)) {
@@ -1250,6 +1382,7 @@ Application = R6::R6Class(
         # handler-level async = TRUE forces mirai when executor is "sync"
         executor = "mirai"
       }
+      adapter = .get_executor_adapter(executor)
       if (length(self$shared) > 0L && is.null(request$context$shared)) {
         request$context$shared = as.list(self$shared)
       }
@@ -1272,36 +1405,23 @@ Application = R6::R6Class(
 
       req_data = cpp_request_to_data(request)
       res_data = cpp_response_to_data(response)
-
-      if (executor == "mirai") {
-        task = mirai::mirai(
-          .worker_expr,
-          .args = list(FUN = FUN, req_data = req_data, res_data = res_data)
-        )
-      } else {
-        # mizu evaluates expressions in a fresh environment (worker globals +
-        # task arguments only), so pass the language object as a value.
-        # .timeout = 0 makes a full injection ring fail immediately instead
-        # of blocking the server event loop.
-        task = tryCatch(
-          do.call(
-            mizu::mizu_submit,
-            list(
-              private$mizu_pool,
-              Ciro:::.worker_expr,
-              FUN = FUN, req_data = req_data, res_data = res_data,
-              .timeout = 0
-            )
-          ),
-          error = function(e) e
-        )
-        if (inherits(task, "error")) {
-          if (inherits(task, c("mizu_error_submit_timeout", "mizu_error_slots_exhausted"))) {
-            private$service_unavailable(request, response)
-            return(NULL)
-          }
-          stop(task)
+      worker_ctx = private$get_worker_ctx()
+      args = list(
+        FUN = FUN,
+        req_data = req_data,
+        res_data = res_data,
+        worker_ctx = worker_ctx
+      )
+      task = tryCatch(
+        adapter$submit(private$exec_state, Ciro:::.worker_expr, args),
+        error = function(e) e
+      )
+      if (inherits(task, "error")) {
+        if (isTRUE(adapter$capacity_error(task))) {
+          private$service_unavailable(request, response)
+          return(NULL)
         }
+        stop(task)
       }
       task_request = private$acquire_task_request(req_data)
       private$metrics_enter()
@@ -1325,53 +1445,17 @@ Application = R6::R6Class(
     },
     #------------------------------------------------------------------------
     ensure_workers = function(executor = self$executor) {
-      if (executor == "mirai") {
-        if (!isTRUE(private$mirai_ready)) {
-          st = try(mirai::status(), silent = TRUE)
-          if (inherits(st, "try-error") || is.null(st$daemons) || identical(st$daemons, 0L)) {
-            mirai::daemons(private$default_workers)
-            private$daemons_prepared = FALSE
-            self$logger$info("", context = sprintf("started %d mirai daemon(s)", private$default_workers))
-          }
-          if (!isTRUE(private$daemons_prepared)) {
-            mirai::everywhere(library(Ciro))
-            private$daemons_prepared = TRUE
-          }
-          private$mirai_ready = TRUE
-        }
-      } else if (executor == "mizu") {
-        if (is.null(private$mizu_pool)) {
-          private$mizu_pool = mizu::mizu_pool(n_workers = private$default_workers)
-          self$logger$info("", context = sprintf("started mizu pool with %d worker(s)", private$default_workers))
-        }
+      if (identical(executor, "sync")) {
+        return(invisible(TRUE))
       }
+      adapter = .get_executor_adapter(executor)
+      adapter$ensure_workers(private$exec_state, self, private)
       return(invisible(TRUE))
     },
     #------------------------------------------------------------------------
     resolve_task = function(task_obj) {
-      task = task_obj$task
-      if (task_obj$executor == "mirai") {
-        # resolve via NNG's own wait thread (blocking). Used only when
-        # resolving synchronously (tests / user calls) - the server resolves
-        # asynchronously through the task promise
-        nanonext::call_aio(task$data)
-        while (nanonext::.unresolved(task$data)) {
-          later::run_now(0)
-        }
-        value = task$data
-        if (inherits(value, "unresolvedValue")) {
-          nanonext::call_aio_(task)
-          value = task$data
-        }
-        return(value)
-      }
-      repeat {
-        value = try(mizu::mizu_collect(task, timeout = 0), silent = TRUE)
-        if (!inherits(value, "mizu_timeout")) {
-          return(value)
-        }
-        later::run_now(0)
-      }
+      adapter = .get_executor_adapter(task_obj$executor)
+      adapter$resolve(private$exec_state, task_obj$task)
     },
     #------------------------------------------------------------------------
     acquire_task_request = function(req_data) {
@@ -1411,9 +1495,16 @@ Application = R6::R6Class(
       timeout = private$route_timeout(handler_id)
       deadline = NULL
       FUN = private$handlers[[handler_id]]
+      worker_state = NULL
+      if (exists("worker", envir = request$context, inherits = FALSE)) {
+        worker_state = get("worker", envir = request$context, inherits = FALSE)
+      }
       # Per-request objects: the handler may hold references to them from
       # promise callbacks after process_request() returns.
       def_request = private$acquire_task_request(cpp_request_to_data(request))
+      if (!is.null(worker_state)) {
+        def_request$context$worker = worker_state
+      }
       if (!is.null(timeout)) {
         def_request$context$timeout = timeout
         def_request$context$timeout_ms = as.integer(round(timeout * 1000))

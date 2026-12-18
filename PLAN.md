@@ -125,6 +125,29 @@ conservando la API pública actual: `Application$new()`, `add_get/add_post/...`,
       `rejected_503`, `timeouts_504`, `status_4xx`, `status_5xx`) y endpoint
       `app$add_metrics()` (Prometheus/JSON). Tests: `test-metrics.R` (unit) y
       `test-metrics-http.R` (integracion HTTP con timeouts, cap y metricas).
+- [x] `worker_setup()` + hooks de ciclo de vida (`on_worker_start`,
+      `on_shutdown`): estado worker-local por referencia en
+      `request$context$worker` (DB pools, caches), separado de `app$share()`
+      (mori compartido). En `mizu` el estado vive en un entorno persistente del
+      namespace indexado por app/version e se inyecta en cada tarea (entorno
+      fresco); en `mirai` se inicializa con `mirai::everywhere()`; en `serve()`
+      cada worker inicializa su contexto y ejecuta hooks de cierre en el
+      apagado ordenado. Tests: `test-worker-lifecycle.R`.
+- [x] Limites de request/streams (`max_body` -> 413, `max_streams` -> 503) y
+      metricas agregadas en `serve()` via IPC REQ/REP por worker
+      (`CiroServe$metrics()`); soporte binario `application/octet-stream` raw.
+- [x] Refactor de contrato de executor (`R/executor.R`): adaptadores
+      `mirai`/`mizu` con capacidades (`submit`, `cancel`, `when_done`,
+      `timeout_support`, `shared_memory`), errores de capacidad y hooks de
+      finalizacion aislados; `Application`/`Backend` sin ramas por executor.
+- [x] Revision de rendimiento de mizu: `.when_task_done` no tiene polling de
+      1 ms (latencia de notificacion ~146 us media, ~155 us p95; directo
+      145 us vs 246 us de mirai); el transporte mizu es ~10 us vs ~225 us
+      bloqueante, pero en HTTP asincrono domina el overhead fijo de ~1 ms del
+      streaming handler/event loop (~1.1-1.3K req/s ambos). Payload 1MB via
+      `/batch` en bench.R (mizu ~320 vs mirai ~415 req/s, limitado por el
+      coordinador); NNG rechaza cuerpos > 1 MiB con 400 antes de Ciro
+      (documentado en Known limitations).
 
 ## Cambios por archivo
 

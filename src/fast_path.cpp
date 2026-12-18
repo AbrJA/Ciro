@@ -219,11 +219,17 @@ SEXP cpp_sync_dispatch(SEXP request, SEXP response, SEXP self, SEXP priv) {
 //   NULL = fast conditions not met (caller runs the regular R pipeline)
 // [[Rcpp::export(rng = false)]]
 SEXP cpp_http_sync(SEXP req, SEXP request, SEXP response, SEXP self,
-                   SEXP priv, SEXP headers_to_split) {
+                   SEXP priv, SEXP headers_to_split, SEXP worker_state) {
   if (!fast_conditions_ok(self, priv)) {
     return R_NilValue;
   }
   cpp_set_request(request, req, headers_to_split);
+  if (!Rf_isNull(worker_state)) {
+    SEXP ctx = ciro_env_get(request, "context");
+    if (Rf_isEnvironment(ctx)) {
+      ciro_env_set(ctx, "worker", worker_state);
+    }
+  }
   int st = dispatch_core(request, response, self, priv);
   if (st == 2 || st == 3 || st == 4 || st == 6 || st == 7) {
     return ciro_int_code(st);
@@ -318,19 +324,29 @@ void cpp_fill_response_from_data(SEXP response, SEXP data) {
   fill_context_env(response, data);
 }
 
-static SEXP env_to_list_data(SEXP env) {
+static SEXP env_to_list_data(SEXP env, bool skip_worker = false) {
   if (!Rf_isEnvironment(env)) {
     return Rf_allocVector(VECSXP, 0);
   }
   SEXP names = PROTECT(R_lsInternal3(env, TRUE, FALSE));
   R_xlen_t n = XLENGTH(names);
-  SEXP out = PROTECT(Rf_allocVector(VECSXP, n));
-  SEXP out_names = PROTECT(Rf_allocVector(STRSXP, n));
+  R_xlen_t m = 0;
   for (R_xlen_t i = 0; i < n; ++i) {
     SEXP nm = STRING_ELT(names, i);
     if (nm == NA_STRING) continue;
-    SET_STRING_ELT(out_names, i, nm);
-    SET_VECTOR_ELT(out, i, ciro_env_get(env, CHAR(nm)));
+    if (skip_worker && strcmp(CHAR(nm), "worker") == 0) continue;
+    ++m;
+  }
+  SEXP out = PROTECT(Rf_allocVector(VECSXP, m));
+  SEXP out_names = PROTECT(Rf_allocVector(STRSXP, m));
+  R_xlen_t j = 0;
+  for (R_xlen_t i = 0; i < n; ++i) {
+    SEXP nm = STRING_ELT(names, i);
+    if (nm == NA_STRING) continue;
+    if (skip_worker && strcmp(CHAR(nm), "worker") == 0) continue;
+    SET_STRING_ELT(out_names, j, nm);
+    SET_VECTOR_ELT(out, j, ciro_env_get(env, CHAR(nm)));
+    ++j;
   }
   Rf_setAttrib(out, R_NamesSymbol, out_names);
   UNPROTECT(3);
@@ -339,7 +355,7 @@ static SEXP env_to_list_data(SEXP env) {
 
 // [[Rcpp::export(rng = false)]]
 SEXP cpp_request_to_data(SEXP request) {
-  SEXP ctx = PROTECT(env_to_list_data(ciro_env_get(request, "context")));
+  SEXP ctx = PROTECT(env_to_list_data(ciro_env_get(request, "context"), true));
   List out = List::create(
     _["path"] = ciro_env_get(request, "path"),
     _["method"] = ciro_env_get(request, "method"),
