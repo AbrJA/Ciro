@@ -123,6 +123,7 @@ run_executor = function(executor, port) {
   base = sprintf("http://127.0.0.1:%d", port)
   list(
     hello = measure_rps(paste0(base, "/hello"), duration, concurrency),
+    json = measure_rps(paste0(base, "/json"), duration, concurrency),
     work = measure_rps(paste0(base, "/work"), duration, concurrency)
   )
 }
@@ -158,12 +159,13 @@ if (skip_http) {
   format_result = function(x) {
     sprintf("%.1f (%.0f%% ok)", x$rps, x$success)
   }
-  cat(sprintf("%-8s %22s %22s\n", "executor", "/hello req/s", "/work 10ms req/s"))
+  cat(sprintf("%-8s %22s %22s %22s\n", "executor", "/hello req/s", "/json req/s", "/work 10ms req/s"))
   for (nm in names(results)) {
     cat(sprintf(
-      "%-8s %22s %22s\n",
+      "%-8s %22s %22s %22s\n",
       nm,
       format_result(results[[nm]]$hello),
+      format_result(results[[nm]]$json),
       format_result(results[[nm]]$work)
     ))
   }

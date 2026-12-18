@@ -5,6 +5,8 @@ A self-contained deployment recipe for Ciro:
 - `r-minimal` 4.6.0 base image (musl, small footprint)
 - R dependencies installed with `installr -d` (the r-minimal idiom: temporary
   C/C++ toolchain, `-t` build deps, `-a` runtime deps)
+- `-O2` Makevars for packaged C/C++ code (r-minimal's Makeconf otherwise
+  compiles packages without optimization - see Notes)
 - Ciro installed from the local source tree
 - `nginx` in front of N Ciro worker processes (`Ciro::serve()` generates the
   matching configuration at startup)
@@ -34,7 +36,8 @@ docker run --rm --network host -e WORKERS=4 -e CIRO_EXECUTOR=mizu ciro-prod
 # or with compose
 docker compose -f examples/production/docker-compose.yml up --build
 
-curl localhost:8080/health
+curl localhost:8080/ping      # plain text
+curl localhost:8080/health    # JSON
 curl -X POST localhost:8080/predict
 ```
 
@@ -52,25 +55,37 @@ Environment variables:
 ## What the experiment shows
 
 Measured on a 16-core Linux host with `oha -z 5s -c 64` (all runs 100%
-successful, container with `--network host`; `/health` returns JSON):
+successful, container with `--network host`):
 
 | Scenario | Requests/second |
 |---|---|
-| sync app, 4 workers + nginx (`/health`, JSON) | ~8,070 (0 nginx errors) |
-| sync app, one worker direct (`/health`, JSON) | ~2,660 |
-| async (mizu) app, 4 workers + nginx (`/health`, sync route, JSON) | ~3,960 |
-| async (mizu) app, 4 workers + nginx (`/predict`, 5 ms handler) | ~653 |
-| async (mizu) app, one worker direct (`/predict`, 5 ms) | ~183 |
+| sync app, 4 workers + nginx (`/ping`, plain text) | ~20,100 (0 nginx errors) |
+| sync app, one worker direct (`/ping`, plain text) | ~8,190 |
+| sync app, 4 workers + nginx (`/health`, JSON) | ~14,200 |
+| sync app, one worker direct (`/health`, JSON) | ~5,150 |
+| async (mizu) app, 4 workers + nginx (`/health`, sync route, JSON) | ~5,590 |
+| async (mizu) app, 4 workers + nginx (`/ping`, sync route, plain text) | ~7,150 |
+| async (mizu) app, 4 workers + nginx (`/predict`, 5 ms handler) | ~650 |
+| async (mizu) app, one worker direct (`/predict`, 5 ms) | ~184 |
 | image size | ~225 MB |
-| memory (4 workers + nginx, jemalloc) | ~0.9 GiB sync / ~1.4 GiB mizu |
+| memory (4 workers + nginx, jemalloc) | ~1.0 GiB sync / ~1.5 GiB mizu |
 
 Observations:
 
-1. **`r-minimal` (musl) is ~2x slower than the host glibc R build**: the JSON
-   `/health` route handles ~2.66K req/s per worker in the container vs ~5.8K
-   on the host (the host plain-text benchmark reaches ~18.7K req/s per
-   process without JSON encoding).
-2. **Keep-alive only works for synchronous applications.** Async handlers use
+1. **`r-minimal` compiles packages at `-O0` by default**: its `Makeconf` sets
+   `CFLAGS/CXXFLAGS = -D__MUSL__ $(LTO)` with an empty `LTO`. The Dockerfile
+   now writes a `Makevars` with `-O2` *before* `installr`, so nanonext, Rcpp,
+   yyjsonr and Ciro's C++ fast path are optimized. Even so, musl is ~2x
+   slower than the host glibc R build for equivalent routes (plain text
+   `/ping`: ~8.2K req/s per worker here vs ~19-20K on the host; JSON
+   `/health`: ~5.1K vs ~10.6K on the host).
+2. **Apples-to-apples comparison**: the plain-text route reaches ~20.1K
+   req/s through nginx with 4 workers (exceeding the host single-process
+   figure), while the JSON route reaches ~14.2K req/s. An earlier 8.1K
+   reading was the JSON route before caching `yyjsonr` option objects (which
+   were rebuilt per response at ~50 us each); JSON encoding is now ~61 us in
+   the in-process pipeline.
+3. **Keep-alive only works for synchronous applications.** Async handlers use
    nanonext streaming responses, which hijack the connection: chunked
    encoding, no HTTP keep-alive. nginx therefore opens a new upstream
    connection per request in async mode; `serve()` generates the matching
@@ -78,13 +93,17 @@ Observations:
    keepalive pool). Ciro also sends `Connection: close` in streaming
    responses so HTTP/1.1 clients do not reuse the closed sockets. Native
    deferred responses in nanonext would remove this limitation.
-3. **nginx is not the bottleneck for the sync mode**: ~8.1K req/s through
-   nginx with 4 workers, where each worker alone handles ~2.66K req/s.
-4. **`/predict` (5 ms)**: ~653 req/s through nginx with 4 processes x 1 mizu
+4. **nginx is not the bottleneck for the sync mode**: tuning
+   `worker_processes`, `multi_accept`, client keepalive and upstream
+   `keepalive`/`proxy_socket_keepalive` changed throughput by only ~3%
+   (20.5K -> 21.0K in isolation). The generated config now uses the tuned
+   settings; sync mode serves ~20.1K req/s through nginx vs ~8.2K per
+   standalone worker.
+5. **`/predict` (5 ms)**: ~650 req/s through nginx with 4 processes x 1 mizu
    worker each (theoretical ceiling 4 / 5 ms = 800 req/s). Each worker
-   process reaches ~183 req/s alone; raise `INPROC_WORKERS` to add compute
+   process reaches ~184 req/s alone; raise `INPROC_WORKERS` to add compute
    workers per process.
-5. Servers running with `serve(background = FALSE)` are supervised and
+6. Servers running with `serve(background = FALSE)` are supervised and
    restart crashed workers; `Ctrl+C` (SIGINT) stops nginx and all workers.
 
 ## How the proxy configuration is generated
@@ -95,14 +114,21 @@ and `serve()` writes `CONFIG_DIR/nginx.conf` adapted to the application:
 
 ```nginx
 # synchronous application: pooled keep-alive upstream connections
+worker_processes auto;
+events { worker_connections 8192; multi_accept on; }
 http {
+  access_log off;
+  keepalive_timeout 65;
+  keepalive_requests 100000;
   proxy_http_version 1.1;
   proxy_set_header Connection "";
+  proxy_set_header Host $host;
+  proxy_socket_keepalive on;
   upstream ciro_backend {
     least_conn;
     server 127.0.0.1:8081 max_fails=0;
     ...
-    keepalive 128;
+    keepalive 256;
   }
   server {
     listen 0.0.0.0:8080;
@@ -113,7 +139,12 @@ http {
 
 ```nginx
 # asynchronous application: new upstream connection per request
+worker_processes auto;
+events { worker_connections 8192; multi_accept on; }
 http {
+  access_log off;
+  keepalive_timeout 65;
+  keepalive_requests 100000;
   proxy_set_header Host $host;
   proxy_buffering off;
   proxy_request_buffering off;
@@ -139,8 +170,14 @@ $CONFIG_DIR/nginx.conf -g 'daemon off;'`.
 ## Notes
 
 - On a normal host installation (glibc R), a single synchronous worker
-  process reaches ~18.7K req/s for a plain text route (~5.8K for JSON);
-  keep `WORKERS` equal to the available CPU cores.
+  process reaches ~19.2K req/s for a plain text route (~10.6K for a JSON
+  route); keep `WORKERS` equal to the available CPU cores.
+- Keep light routes synchronous (`async = FALSE`, the default) and reserve
+  `async = TRUE` for handlers taking more than a few milliseconds; R worker
+  processes cannot beat the in-process event loop on empty async routes.
+- The `Makevars` created in the Dockerfile enables `-O2` for C/C++ packages:
+  r-minimal's `Makeconf` sets `CFLAGS = -D__MUSL__ $(LTO)` with an empty
+  `LTO`. Keep this if you install additional packages in the image.
 - `/dev/shm` is used by mori shared memory for `app$share()` state; with
   Docker's default 64 MB raise `--shm-size` when sharing large models (see
   `docker-compose.yml`).

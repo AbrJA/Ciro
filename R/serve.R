@@ -199,24 +199,27 @@ serve = function(app, port = 8080L, workers = 2L, n_workers = 1L,
     upstream = paste(
       c("upstream ciro_backend {", "  least_conn;",
         sprintf("  server 127.0.0.1:%d max_fails=0;", worker_ports),
-        "  keepalive 128;", "}"),
+        "  keepalive 256;", "}"),
       collapse = "\n"
     )
     http_opts = c(
       "  proxy_http_version 1.1;",
       "  proxy_set_header Connection \"\";",
-      "  proxy_set_header Host $host;"
+      "  proxy_set_header Host $host;",
+      "  proxy_socket_keepalive on;"
     )
     location_opts = character(0)
   }
   nginx_conf = file.path(config_dir, "nginx.conf")
   writeLines(c(
-    "worker_processes 1;",
+    "worker_processes auto;",
     sprintf("error_log %s;", file.path(config_dir, "nginx-error.log")),
     sprintf("pid %s;", file.path(config_dir, "nginx.pid")),
-    "events { worker_connections 8192; }",
+    "events { worker_connections 8192; multi_accept on; }",
     "http {",
     "  access_log off;",
+    "  keepalive_timeout 65;",
+    "  keepalive_requests 100000;",
     sprintf("  client_body_temp_path %s;", file.path(config_dir, "client_body")),
     http_opts,
     paste0("  ", gsub("\n", "\n  ", upstream)),

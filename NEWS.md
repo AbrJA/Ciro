@@ -98,6 +98,19 @@
   promise chain per request. Async throughput improved from ~470-560 req/s
   to ~1.4-1.6K req/s on light routes (~380-395 req/s for a 10 ms handler
   with 4 workers, close to the 400 req/s ceiling).
+* Performance: `yyjsonr` write/read option objects are cached instead of
+  being rebuilt on every encode/decode call (~50 us saved per JSON response);
+  the in-process JSON pipeline dropped from ~117 us to ~61 us and JSON HTTP
+  throughput from ~5.8K to ~10.6K req/s on the benchmark machine.
+* `serve()`'s generated nginx configuration uses `worker_processes auto`,
+  `multi_accept`, client keepalive tuning (`keepalive_timeout`,
+  `keepalive_requests`) and an upstream keepalive pool of 256 connections
+  with `proxy_socket_keepalive` for synchronous applications.
+* Production Docker example: r-minimal's Makeconf compiles packaged C/C++
+  code without optimization (`CFLAGS = -D__MUSL__ $(LTO)` with an empty LTO),
+  so the image now sets `-O2` Makevars for all packages; added a plain-text
+  `/ping` route and refreshed measurements (4 workers + nginx: ~20.1K req/s
+  plain text, ~14.2K req/s JSON; mizu `/predict` 5 ms ~650 req/s).
 * Performance: runtime asserts and expanded tracebacks are opt-in
   (`options(Ciro.runtime.asserts = TRUE)` /
   `options(Ciro.runtime.traceback = TRUE)`); the request object is pooled in

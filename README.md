@@ -178,15 +178,16 @@ your own endpoints and machine:
 
 | Scenario | Requests/second |
 |---|---|
-| Synchronous lightweight route, plain text (one process) | ~18,700 |
-| Async handler, 4 `mirai` workers (light route, one process) | ~1,550 |
-| Async handler, 4 `mizu` workers (light route, one process) | ~1,440 |
+| Synchronous lightweight route, plain text (one process) | ~19,200 |
+| Synchronous JSON route (one process) | ~10,600 |
+| Async handler, 4 `mirai` workers (light route, one process) | ~1,535 |
+| Async handler, 4 `mizu` workers (light route, one process) | ~1,375 |
 | Async handler, 4 workers, 10 ms handler (4 workers = 400 ceiling) | ~380-395 |
 | Raw nanonext regular handler (HTTP engine ceiling) | ~43,000 |
 | Raw nanonext stream handler (engine ceiling) | ~8,800 |
 
-The in-process pipeline (sync, single request at a time) takes ~21 us for a
-plain text route and ~117 us for a JSON route. For reference, `plumber`
+The in-process pipeline (sync, single request at a time) takes ~22 us for a
+plain text route and ~61 us for a JSON route. For reference, `plumber`
 measured ~765 req/s and `httpuv` ~1.4K req/s on the same machine; `Rserve`
 numbers in public tables (~40K) refer to its binary RPC protocol rather than
 HTTP (the raw nanonext HTTP ceiling above is the relevant HTTP comparison).
@@ -200,12 +201,20 @@ Run the benchmark yourself (the HTTP part needs
 Rscript inst/bench.R --duration 5 --concurrency 64 --workers 4
 ```
 
+**Deployment rule of thumb**: keep lightweight routes (healthchecks, cached
+JSON lookups) synchronous and send heavy work (ML inference, SQL, handlers
+taking more than a few ms) to `async = TRUE` workers; in R, IPC processes
+cannot match an in-process event loop for trivial async routes, while heavy
+routes scale linearly with workers (4 workers with a 10 ms handler reach
+~394 req/s, close to the 400 req/s ceiling).
+
 For synchronous applications with the default middleware the request path is
 a single C++ dispatch (`src/fast_path.cpp`, `src/request_parse.cpp`): pooled
 request parsing, routing, middleware fast paths, handler invocation and wire
 response assembly. Custom middleware, asynchronous applications, debug/trace
 logging, expanded tracebacks, shared state, cookies/files and streaming
-automatically use the regular R pipeline. Asynchronous tasks reuse pooled
+automatically use the regular R pipeline. `yyjsonr` option objects are cached
+instead of rebuilt per response. Asynchronous tasks reuse pooled
 `Request`/`Response` objects in workers and the coordinator, transfer plain
 data lists converted in C++, and hook worker completion directly (mirai via
 nanonext promise contexts, mizu via its promise waiter) with a

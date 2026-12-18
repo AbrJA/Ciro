@@ -24,6 +24,12 @@ app$add_get("/health", function(request, response) {
   response$set_body(list(status = "ok"))
 }, async = FALSE)
 
+# lightweight plain-text route (recommended for healthchecks / fast paths)
+app$add_get("/ping", function(request, response) {
+  response$set_content_type("text/plain")
+  response$set_body("pong")
+}, async = FALSE)
+
 app$add_post("/predict", function(request, response) {
   model = request$context$shared[["model"]]
   Sys.sleep(0.005)

@@ -334,3 +334,30 @@ sin perder los caminos lentos/correctos de la API.
   en `src/fast_env.h`; fallbacks explicitos a promises y al pipeline R.
 - `inst/bench.R` mide pipeline y HTTP con success rate; docs y numeros
   actualizados en README, NEWS y este PLAN.
+
+
+## Investigacion de contenedor (r-minimal + nginx) y JSON
+
+- La comparacion inicial 18.7K (host, texto plano) vs 8.07K (contenedor,
+  `/health` JSON) no era equivalente. Analisis:
+  1. `r-minimal` define `CFLAGS/CXXFLAGS = -D__MUSL__ $(LTO)` con `LTO`
+     vacio: todos los packages C/C++ (nanonext, Rcpp, yyjsonr, Ciro) se
+     compilaban sin `-O2`. Corregido en `examples/production/Dockerfile` con
+     `R_MAKEVARS_USER` y un `Makevars` con `-O2` para C/C++ antes de
+     `installr`.
+  2. `to_json_raw`/`to_json`/`from_json` recreaban `yyjsonr::opts_write_json`
+     (~49us) en cada request. Cacheado por `auto_unbox` en `R/json.R`:
+     pipeline JSON 117us -> 61us; HTTP JSON host 5.8K -> 10.6K req/s.
+  3. `serve()` genera nginx con `worker_processes auto`, `multi_accept`,
+     `keepalive_timeout 65`, `keepalive_requests 100000`,
+     `proxy_socket_keepalive on` y `keepalive 256` upstream para apps sync.
+     Las variantes de nginx dieron solo ~3% (no era el cuello).
+- Resultado en contenedor (100% ok, 0 errores nginx, oha -z 5s -c 64):
+  * sync `/ping` (texto): 20.1K via nginx, 8.19K por worker directo.
+  * sync `/health` (JSON): 14.2K via nginx (antes 8.07K), 5.15K por worker.
+  * mizu `/health` (ruta sync, JSON): 5.59K; `/ping` 7.15K.
+  * mizu `/predict` (5 ms): 650 via nginx, 184 por worker directo.
+  * imagen 225 MB; memoria ~1.0 GiB sync / ~1.5 GiB mizu.
+- Regla de produccion confirmada: rutas ligeras sync (incluyendo JSON rapido
+  con options cacheadas); rutas pesadas async; los workers IPC en R no
+  compiten con un event loop in-process en rutas vacias (sin hilos en R).

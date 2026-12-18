@@ -10,8 +10,20 @@
 # listed in -a.
 FROM ghcr.io/r-hub/r-minimal/r-minimal:4.6.0
 
+# r-minimal's Makeconf sets CFLAGS/CXXFLAGS to "-D__MUSL__ $(LTO)" with an
+# empty LTO, i.e. packaged C/C++ code would be compiled without optimization.
+# Enable -O2 for every package (nanonext, Rcpp, yyjsonr, Ciro's fast path...).
+ENV R_MAKEVARS_USER=/root/.R/Makevars
+RUN mkdir -p /root/.R && printf '%s\n' \
+    'CFLAGS=-O2 -D__MUSL__' \
+    'CXXFLAGS=-O2 -D__MUSL__' \
+    'CXX11FLAGS=-O2 -D__MUSL__' \
+    'CXX14FLAGS=-O2 -D__MUSL__' \
+    'CXX17FLAGS=-O2 -D__MUSL__' \
+    'CXX20FLAGS=-O2 -D__MUSL__' > /root/.R/Makevars
+
 # R dependencies of Ciro (yyjsonr needs zlib at build and run time; the
-# C++-backed packages need the libstdc++ runtime)
+# C++-backed libraries need the libstdc++ runtime)
 RUN installr -d \
     -t "zlib-dev linux-headers" \
     -a "libstdc++ libgcc zlib" \
