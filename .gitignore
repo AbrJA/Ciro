@@ -16,4 +16,12 @@ docs/
 inst/doc
 pkgdown/
 CRAN-SUBMISSION
-/.uvr/library/
+
+# Local development environment
+.Rprofile
+.vscode/
+.uvr/
+uvr.toml
+uvr.lock
+PLAN.md
+examples/simple/

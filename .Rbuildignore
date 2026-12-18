@@ -20,4 +20,5 @@ cran-comments.md
 ^uvr\.lock$
 ^\.uvr$
 ^\.vscode$
+^\.Rprofile$
 ^PLAN\.md$
