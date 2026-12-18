@@ -21,6 +21,12 @@ proxy, and provides \verb{$stop()}.
     \item{\code{dir}}{Directory with the generated files.}
 
     \item{\code{public_port}}{Public port.}
+
+    \item{\code{bus}}{Publisher socket for the worker message bus (internal).}
+
+    \item{\code{bus_url}}{Parent-to-workers message bus URL (if available).}
+
+    \item{\code{shared}}{Environment retaining shared objects sent to workers.}
   }
   \if{html}{\out{</div>}}
 }
@@ -28,6 +34,8 @@ proxy, and provides \verb{$stop()}.
 \subsection{Public methods}{
   \itemize{
     \item \href{#method-CiroServe-initialize}{\code{CiroServe$new()}}
+    \item \href{#method-CiroServe-broadcast}{\code{CiroServe$broadcast()}}
+    \item \href{#method-CiroServe-update_shared}{\code{CiroServe$update_shared()}}
     \item \href{#method-CiroServe-stop}{\code{CiroServe$stop()}}
     \item \href{#method-CiroServe-print}{\code{CiroServe$print()}}
     \item \href{#method-CiroServe-clone}{\code{CiroServe$clone()}}
@@ -46,7 +54,9 @@ proxy, and provides \verb{$stop()}.
   nginx_pid = NULL,
   config = NULL,
   dir = NULL,
-  public_port = NULL
+  public_port = NULL,
+  bus = NULL,
+  bus_url = NULL
 )}
     \if{html}{\out{</div>}}
   }
@@ -59,8 +69,61 @@ proxy, and provides \verb{$stop()}.
       \item{\code{config}}{nginx configuration path.}
       \item{\code{dir}}{Working directory.}
       \item{\code{public_port}}{Public port.}
+      \item{\code{bus}}{Publisher socket for the worker message bus.}
+      \item{\code{bus_url}}{Message bus URL.}
     }
     \if{html}{\out{</div>}}
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-CiroServe-broadcast"></a>}}
+\if{latex}{\out{\hypertarget{method-CiroServe-broadcast}{}}}
+\subsection{\code{CiroServe$broadcast()}}{
+  Broadcasts an R object to every worker process. Workers invoke the
+callbacks registered with \code{Application$on_message()}. Only available
+when the handle was returned by \code{serve(background = TRUE)}.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{CiroServe$broadcast(message)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{message}}{Object to broadcast.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    \code{self} invisibly.
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-CiroServe-update_shared"></a>}}
+\if{latex}{\out{\hypertarget{method-CiroServe-update_shared}{}}}
+\subsection{\code{CiroServe$update_shared()}}{
+  Publishes a new shared object to every worker process (hot reload).
+The object is converted to shared memory (\code{mori}) and sent over the
+bus; workers replace \code{app$shared[[name]]} so subsequent requests see
+the new object without restarting. Shared-memory references are kept
+alive by the handle for the lifetime of the server.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{CiroServe$update_shared(name, object)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{name}}{Shared object name.}
+      \item{\code{object}}{New object.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    \code{self} invisibly.
   }
 }
 

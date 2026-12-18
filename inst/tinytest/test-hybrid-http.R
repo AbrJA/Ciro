@@ -7,9 +7,21 @@ run_hybrid_http = function() {
   dir.create(tmp_dir, recursive = TRUE)
   on.exit(unlink(tmp_dir, recursive = TRUE), add = TRUE)
 
+  worker_url = sprintf("http://127.0.0.1:%d", port + 1L)
   app = Application$new(content_type = "application/json", executor = "mizu", n_workers = 1L)
   app$logger$set_log_level("off")
   app$share("model", list(name = "demo-model"))
+  worker_box = new.env(parent = emptyenv())
+  worker_box$label = "initial"
+  app$on_message(function(message) {
+    if (identical(message$type, "set_label")) {
+      worker_box$label = message$value
+    }
+  })
+  app$add_get("/label", function(request, response) {
+    response$set_content_type("text/plain")
+    response$set_body(worker_box$label)
+  }, async = FALSE)
   app$add_get("/ping", function(request, response) {
     response$set_content_type("text/plain")
     response$set_body("pong")
@@ -39,6 +51,16 @@ run_hybrid_http = function() {
     })
   }, stream = TRUE)
   app$add_get("/err", function(request, response) stop("boom"))
+  # deferred handler: outbound non-blocking HTTP to the same worker's /ping
+  app$add_get("/defer", function(request, response) {
+    promises::then(
+      promises::as.promise(nanonext::ncurl_aio(paste0(worker_url, "/ping"), timeout = 5000L)),
+      function(value) {
+        response$set_content_type("text/plain")
+        response$set_body(paste0("proxied:", value$data))
+      }
+    )
+  }, defer = TRUE)
 
   # serve() with background=TRUE returns after workers are ready and writes
   # the nginx configuration even when nginx is not started.
@@ -59,10 +81,10 @@ run_hybrid_http = function() {
   expect_true(grepl("keepalive 256;", conf_txt, fixed = TRUE))
   expect_true(grepl("location = /echo {", conf_txt, fixed = TRUE))
   expect_true(grepl("location = /sse {", conf_txt, fixed = TRUE))
+  expect_true(grepl("location = /defer {", conf_txt, fixed = TRUE))
   expect_true(grepl("location /items/ {", conf_txt, fixed = TRUE))
   expect_true(grepl("proxy_http_version 1.0;", conf_txt, fixed = TRUE))
 
-  worker_url = sprintf("http://127.0.0.1:%d", port + 1L)
   deadline = Sys.time() + 20
   ready = FALSE
   while (Sys.time() < deadline) {
@@ -126,11 +148,47 @@ run_hybrid_http = function() {
   expect_true(grepl("data: hello", rawToChar(res$content), fixed = TRUE))
   expect_true(grepl("chunked", rawToChar(res$headers), ignore.case = TRUE))
 
+  # deferred handler resolved via ncurl_aio on the event loop
+  res = curl::curl_fetch_memory(paste0(worker_url, "/defer"))
+  expect_equal(res$status_code, 200L)
+  expect_equal(rawToChar(res$content), "proxied:pong")
+
   # async error and recovery
   res = curl::curl_fetch_memory(paste0(worker_url, "/err"))
   expect_equal(res$status_code, 500L)
   res = curl::curl_fetch_memory(paste0(worker_url, "/ping"))
   expect_equal(res$status_code, 200L)
+
+  # parent-to-workers bus: broadcast triggers on_message callbacks in workers
+  Sys.sleep(0.5)
+  expect_equal(rawToChar(curl::curl_fetch_memory(paste0(worker_url, "/label"))$content), "initial")
+  handle$broadcast(list(type = "set_label", value = "from-parent"))
+  deadline = Sys.time() + 10
+  label_ok = FALSE
+  while (Sys.time() < deadline) {
+    r = tryCatch(curl::curl_fetch_memory(paste0(worker_url, "/label")), error = function(e) NULL)
+    if (!is.null(r) && r$status_code == 200L && identical(rawToChar(r$content), "from-parent")) {
+      label_ok = TRUE
+      break
+    }
+    Sys.sleep(0.1)
+  }
+  expect_true(label_ok)
+
+  # hot shared-state reload propagates to worker processes
+  handle$update_shared("model", list(name = "updated-model"))
+  deadline = Sys.time() + 10
+  shared_ok = FALSE
+  while (Sys.time() < deadline) {
+    r = tryCatch(curl::curl_fetch_memory(paste0(worker_url, "/shared")), error = function(e) NULL)
+    if (!is.null(r) && r$status_code == 200L &&
+        identical(yyjsonr::read_json_raw(r$content)$name, "updated-model")) {
+      shared_ok = TRUE
+      break
+    }
+    Sys.sleep(0.1)
+  }
+  expect_true(shared_ok)
 
   # unmatched path/method on the regular fallback handler (Ciro returns 404
   # when the method has routes registered but not for this path)

@@ -392,6 +392,33 @@ sin perder los caminos lentos/correctos de la API.
 - Limpieza: se elimino el reuso in-place de headers del Request (se usa
   `parse_headers_fast` directo; menos riesgo COW por ~3% de throughput) y se
   acotaron objetos C++ antes de `Rf_eval` para evitar leaks con errores R.
-- Tests: 1177 unitarios + integracion real `test-hybrid-http.R` (serve
+- Tests: 1212 unitarios + integracion real `test-hybrid-http.R` (serve
   background con mizu: rutas sync keep-alive, async POST, regex, stream,
-  shared, 404, errores) y specs/nginx config; 1276 con NOT_CRAN.
+  shared, 404, errores) y specs/nginx config; 1317 con NOT_CRAN.
+
+
+## Handlers diferidos (ncurl_aio) y bus de workers
+
+- `defer = TRUE` en `add_route`: el handler corre en el event loop del
+  servidor y devuelve una promesa (p. ej. `nanonext::ncurl_aio()` con
+  `promises::then()`), sin ocupar workers mirai/mizu. Recibe Request/Response
+  propios por request (desde pools), se registra en `stream_routes` (transporte
+  streaming + location nginx hibrida automatica), y `finalize_deferred()` corre
+  middlewares de respuesta, errores/rechazos y libera pools. `dispatch_core`
+  devuelve codigo 7 para que las rutas defer no pasen por el fast path C++;
+  reglas: no combinar con `async=TRUE` ni `stream=TRUE`. Tests unitarios
+  (`test-deferred.R`: exito, JSON middleware, errores, rechazo, Response
+  directo, middleware custom, solicitudes intercaladas aisladas, nginx) e
+  integracion real (`/defer` con `ncurl_aio` llamando a `/ping` del mismo
+  worker a traves del event loop).
+- Bus pub/sub de `serve()` sobre IPC de nanonext: `Application$on_message()`
+  (callbacks en workers), `CiroServe$broadcast()` y
+  `CiroServe$update_shared()` (recarga en caliente con `mori::share()` y
+  referencias retenidas por el handle). Workers se suscriben en
+  `serve_worker` antes de arrancar el backend y consumen mensajes con
+  `recv_aio` + promesas recursivas en el event loop; `stop()` cierra el socket
+  y limpia el IPC. Tests unitarios (`test-bus.R`) e integracion real en
+  `test-hybrid-http.R` (broadcast -> callback en worker, update_shared ->
+  /shared ve el modelo nuevo).
+- Documentado en README (secciones de handlers diferidos, hot reload y
+  patrones de ecosistema: crew, redux/rrq, duckdb, pool, curl pool).

@@ -111,13 +111,15 @@ static bool env_string_equals(SEXP env, const char *name, const char *value) {
 // handler. Errors in R code propagate to the caller's tryCatch wrapper.
 // Returns 0 (response needs no middleware), 1 (response middleware needed),
 // 2 (not found), 3 (method not allowed), 4 (fall back to R pipeline) or
-// 6 (matched route is asynchronous/streaming: use the streaming transport).
+// 6 (matched route is asynchronous: use the streaming transport) or
+// 7 (matched route is a deferred/event-loop handler).
 static int dispatch_core(SEXP request, SEXP response, SEXP self, SEXP priv) {
   SEXP route_ptrs = ciro_env_get(priv, "route_ptrs");
   SEXP handlers_env = ciro_env_get(priv, "handlers");
   SEXP handler_fun = R_NilValue;
   int rstatus;
   bool is_async_handler = false;
+  bool is_deferred_handler = false;
   {
     // keep C++ objects scoped before any Rf_eval (R errors longjmp)
     std::string matched_id;
@@ -125,11 +127,17 @@ static int dispatch_core(SEXP request, SEXP response, SEXP self, SEXP priv) {
                                     &handler_fun, &matched_id);
     if (rstatus == 0) {
       SEXP async_env = ciro_env_get(priv, "handler_async");
-      SEXP af = ciro_env_get(async_env, matched_id.c_str());
+      SEXP af = Rf_isEnvironment(async_env)
+        ? ciro_env_get(async_env, matched_id.c_str()) : R_NilValue;
       if (Rf_isNull(af)) {
         is_async_handler = !env_string_equals(self, "executor", "sync");
       } else {
         is_async_handler = ciro_is_true(af);
+      }
+      if (!is_async_handler) {
+        SEXP defer_env = ciro_env_get(priv, "handler_defer");
+        is_deferred_handler = Rf_isEnvironment(defer_env) &&
+          ciro_is_true(ciro_env_get(defer_env, matched_id.c_str()));
       }
     }
   }
@@ -138,6 +146,9 @@ static int dispatch_core(SEXP request, SEXP response, SEXP self, SEXP priv) {
   }
   if (is_async_handler) {
     return 6;
+  }
+  if (is_deferred_handler) {
+    return 7;
   }
   SEXP mw_fun = R_NilValue;
   if (cpp_request_needs_middleware(request)) {
@@ -203,7 +214,8 @@ SEXP cpp_sync_dispatch(SEXP request, SEXP response, SEXP self, SEXP priv) {
 //   1 = response middleware still needed (R fallback)
 //   2 = not found, 3 = method not allowed, 4 = rebuild routers,
 //   5 = wire conversion needs the R fallback (cookies/files/stream/etc.),
-//   6 = matched route is asynchronous/streaming
+//   6 = matched route is asynchronous (streaming transport)
+//   7 = matched route is a deferred/event-loop handler
 //   NULL = fast conditions not met (caller runs the regular R pipeline)
 // [[Rcpp::export(rng = false)]]
 SEXP cpp_http_sync(SEXP req, SEXP request, SEXP response, SEXP self,
@@ -213,7 +225,7 @@ SEXP cpp_http_sync(SEXP req, SEXP request, SEXP response, SEXP self,
   }
   cpp_set_request(request, req, headers_to_split);
   int st = dispatch_core(request, response, self, priv);
-  if (st == 2 || st == 3 || st == 4 || st == 6) {
+  if (st == 2 || st == 3 || st == 4 || st == 6 || st == 7) {
     return ciro_int_code(st);
   }
   if (st == 1) {

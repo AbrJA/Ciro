@@ -126,13 +126,13 @@ BackendNanonext = R6::R6Class(
         app$logger$error("",
           context = list(
             request_id = request$id,
-            message = "asynchronous or streaming route reached the synchronous HTTP transport"
+            message = "asynchronous, deferred or streaming route reached the synchronous HTTP transport"
           )
         )
         list(
           status = 500L,
           headers = c("Content-Type" = "text/plain; charset=utf-8"),
-          body = "500 Internal Server Error (async route on synchronous transport)"
+          body = "500 Internal Server Error (async/deferred route on synchronous transport)"
         )
       }
 
@@ -196,6 +196,29 @@ BackendNanonext = R6::R6Class(
           )
           return(invisible())
         }
+        if (inherits(result, "CiroDeferred")) {
+          promises::then(
+            result$promise,
+            onFulfilled = function(value) {
+              response = try(app$finalize_deferred(result, value), silent = TRUE)
+              if (inherits(response, "try-error")) {
+                response = app$HTTPError$internal_server_error()
+              }
+              on.exit(release_response_fn(response), add = TRUE)
+              private$dispatch_response(conn, response, app, result$request)
+            },
+            onRejected = function(error) {
+              response = try(app$finalize_deferred(result, error), silent = TRUE)
+              if (inherits(response, "try-error")) {
+                response = app$HTTPError$internal_server_error()
+              }
+              on.exit(release_response_fn(response), add = TRUE)
+              private$dispatch_response(conn, response, app, result$request)
+            }
+          )
+          return(invisible())
+        }
+        on.exit(release_response_fn(result), add = TRUE)
         private$dispatch_response(conn, result, app, request)
         invisible()
       }
@@ -218,7 +241,7 @@ BackendNanonext = R6::R6Class(
           cpp_set_request(request, req, headers_to_split)
           request$context$shared = as.list(shared_env)
           response = process_request_fn(request)
-          if (inherits(response, "CiroTask")) {
+          if (inherits(response, c("CiroTask", "CiroDeferred"))) {
             return(async_misrouted(request))
           }
           wire = cpp_wire_response(response)
@@ -244,7 +267,7 @@ BackendNanonext = R6::R6Class(
         if (is.null(res) || (is.integer(res) && res == 4L)) {
           cpp_set_request(request, req, headers_to_split)
           result = process_request_fn(request)
-          if (inherits(result, "CiroTask")) {
+          if (inherits(result, c("CiroTask", "CiroDeferred"))) {
             return(async_misrouted(request))
           }
           wire = cpp_wire_response(result)
@@ -256,7 +279,7 @@ BackendNanonext = R6::R6Class(
           }
           return(wire)
         }
-        if (res == 6L) {
+        if (res == 6L || res == 7L) {
           return(async_misrouted(request))
         }
         if (res == 2L) {

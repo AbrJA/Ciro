@@ -110,6 +110,37 @@ pool. Regex-template streaming routes are covered by their static prefix;
 a catch-all pattern (for example a template whose first segment is a
 parameter) falls back to streaming mode for the whole server.
 
+### Non-blocking outbound HTTP (deferred handlers)
+
+For endpoints that mostly wait on an external API, webhook or microservice,
+register the route with `defer = TRUE` and return a promise. The handler runs
+on the server's event loop (no `mirai`/`mizu` worker is occupied while
+waiting) and `nanonext::ncurl_aio()` performs the outbound request in NNG's C
+threads:
+
+```r
+app$add_get("/proxy", function(.req, .res) {
+  promises::then(
+    promises::as.promise(
+      nanonext::ncurl_aio("https://api.example.com/data", timeout = 5000L)
+    ),
+    function(value) {
+      .res$set_content_type("application/json")
+      .res$set_body(list(status = value$status, data = value$data))
+    }
+  )
+}, defer = TRUE)
+```
+
+The handler receives per-request `Request`/`Response` objects (safe to use
+from promise callbacks) and may either update that response or resolve to a
+new [Response]. Deferred routes are served through nanonext's streaming
+handler (chunked response, connection closed after the promise resolves)
+while synchronous routes keep the regular keep-alive handler. Use
+`defer = TRUE` with `nanonext::ncurl_aio()` or `curl::new_pool()`/promises for
+fan-out I/O; heavy CPU work still belongs in `async = TRUE` workers. Deferred
+handlers cannot be combined with `async = TRUE` or `stream = TRUE`.
+
 ### Streaming responses (SSE / NDJSON)
 
 Register a route with `stream = TRUE` and mark the response with
@@ -172,6 +203,36 @@ A production-ready Docker recipe (`r-minimal` + nginx + several workers,
 including the generated nginx configuration and measured numbers) lives in
 [`examples/production`](examples/production/README.md).
 
+### Hot reload and worker messages
+
+`serve(background = TRUE)` returns a handle with a small parent-to-workers
+message bus built on `nanonext` IPC pub/sub. Use `handle$update_shared()` to
+replace shared objects in every worker process without restarting, and
+`handle$broadcast()` to trigger callbacks registered with
+`Application$on_message()` (for example to invalidate a worker-local cache):
+
+```r
+app$share("model", model_v1)
+app$on_message(function(message) {
+  if (identical(message$type, "invalidate-cache")) cache$clear()
+})
+
+handle = serve(app, port = 8080, workers = 4, background = TRUE)
+
+# later, from the process holding the handle:
+handle$update_shared("model", model_v2)   # mori shared, all workers reload
+handle$broadcast(list(type = "invalidate-cache"))
+```
+
+Shared objects published with `update_shared()` are converted with
+`mori::share()` and kept alive by the handle for the lifetime of the server;
+workers receive them as shared-memory references. The bus is local to the
+`serve()` host (workers are local processes); with the in-process `mirai`/
+`mizu` executors, updating `app$share()` in the coordinator is already picked
+up by new requests/tasks. In blocking mode (`background = FALSE`) the handle is
+internal to `serve()`, so call `serve(background = TRUE)` when you need to
+broadcast or reload at runtime.
+
 ### Autocomplete
 
 Using the convenient `.req` / `.res` names for handler arguments enables
@@ -186,6 +247,10 @@ autocompletion in RStudio/Positron.
 - Keep-alive HTTP/1.1 server in C with TLS, WebSockets and chunked streaming
 - Native chunked streaming responses for Server-Sent Events and NDJSON
   (`stream = TRUE`, `Response$set_stream()`, `Stream`)
+- Deferred event-loop handlers for non-blocking outbound I/O (`defer = TRUE`,
+  `nanonext::ncurl_aio()` + promises) and a parent-to-workers pub/sub bus for
+  hot shared-state reload and cache invalidation (`CiroServe$update_shared()`,
+  `$broadcast()`, `Application$on_message()`)
 - Asynchronous handlers on `mirai` daemons or a `mizu` pool, with a simple
   per-route `async` flag and a strategy-style `executor` choice
 - Zero-copy shared state with `mori` (`app$share()`)
@@ -248,6 +313,23 @@ data lists converted in C++, and hook worker completion directly (mirai via
 nanonext promise contexts, mizu via its promise waiter) with a
 `promises::then()` fallback.
 
+## Ecosystem patterns
+
+Ciro keeps its core dependency set small; these optional packages compose
+well when an application needs more:
+
+- **Outbound HTTP I/O**: `nanonext::ncurl_aio()` with deferred handlers
+  (`defer = TRUE`, above) or `curl::new_pool()`/`curl::multi_run()` for
+  HTTP/2 multiplexing and connection reuse without occupying workers.
+- **Background queues**: `crew` (elastic `mirai` pools/profiles) or
+  `redux` + `rrq` (persistent Redis queues surviving restarts and shared
+  across machines) can be called from handlers; Ciro's strategy-style
+  executors remain simple local `mirai`/`mizu` pools.
+- **Shared data**: `mori` shared memory is built in for `app$share()`; use
+  `duckdb`/Parquet for read-only analytics/feature lookups and `pool` for
+  per-worker DBI connection pooling (open connections lazily inside handlers
+  or worker-local state so each worker process keeps its own pool).
+
 ## Installation
 
 Ciro is not on CRAN yet; install it from GitHub:
@@ -305,7 +387,11 @@ Guidelines for filing issues / pull requests:
 - `Request` and `Response` objects are pooled per request in the synchronous
   server path (and reused across tasks in workers): copy the values you need
   before scheduling `later()` callbacks or keeping references across
-  requests.
+  requests. Deferred handlers (`defer = TRUE`) receive dedicated per-request
+  objects instead.
+- Deferred handlers and the `serve()` message bus rely on the `later` event
+  loop (`serve(background = FALSE)` does not expose the handle for
+  `$broadcast()`/`$update_shared()`). The message bus is local to one host.
 - A single public port for `serve()` requires nginx; transparent multi-process
   binding (SO_REUSEPORT) is not exposed by nanonext yet.
 

@@ -129,6 +129,24 @@
   subtleties for ~3% throughput), and C++ temporary objects in the fast
   dispatch are scoped before R evaluations so R error longjmps cannot leak
   them.
+* Deferred event-loop handlers: `Application$add_route(..., defer = TRUE)`
+  runs a handler on the server's event loop and resolves the returned promise
+  without occupying a `mirai`/`mizu` worker - designed for non-blocking
+  outbound HTTP with `nanonext::ncurl_aio()` (composed with
+  `promises::then()`). Deferred handlers receive dedicated per-request
+  `Request`/`Response` objects, use nanonext's streaming transport via the
+  hybrid router (nginx location generated automatically), and finalize
+  through `Application$finalize_deferred()` (response middleware, errors,
+  rejection handling, pooled object release). They cannot be combined with
+  `async = TRUE` or `stream = TRUE`.
+* Parent-to-workers message bus for `serve()`: `Application$on_message(fun)`
+  registers callbacks executed on every worker's event loop;
+  `CiroServe$broadcast(message)` sends arbitrary messages (cache invalidation,
+  reload signals) and `CiroServe$update_shared(name, object)` hot-reloads a
+  shared object in all worker processes (object is `mori::share()`d and kept
+  alive by the handle). Implemented with a nanonext IPC pub/sub socket
+  subscribed by workers before the backend starts; available on handles
+  returned by `serve(background = TRUE)`.
 * Performance: runtime asserts and expanded tracebacks are opt-in
   (`options(Ciro.runtime.asserts = TRUE)` /
   `options(Ciro.runtime.traceback = TRUE)`); the request object is pooled in

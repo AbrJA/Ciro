@@ -159,6 +159,7 @@ Application = R6::R6Class(
       private$route_ptrs = new.env(parent = emptyenv())
       private$handlers = new.env(parent = emptyenv())
       private$handler_async = new.env(parent = emptyenv())
+      private$handler_defer = new.env(parent = emptyenv())
 
       self$executor = match.arg(executor)
       private$default_workers = checkmate::assert_int(n_workers, lower = 1L)
@@ -166,6 +167,8 @@ Application = R6::R6Class(
       private$async_request_pool = list()
       private$async_response_pool = list()
       private$stream_routes = list()
+      private$bus_callbacks = list()
+      private$bus_socket = NULL
       private$mirai_ready = FALSE
 
       self$async_enabled = !identical(self$executor, "sync")
@@ -234,16 +237,29 @@ Application = R6::R6Class(
     #'   are served through nanonext's streaming handler while other
     #'   synchronous routes keep the regular keep-alive handler (unless a
     #'   streaming route pattern requires a catch-all streaming handler).
+    #' @param defer Whether the handler returns a promise to be resolved on the
+    #'   server's event loop without occupying a background worker - useful
+    #'   for non-blocking outbound HTTP calls with `nanonext::ncurl_aio()`
+    #'   (composed with `promises::then()`). The handler runs synchronously in
+    #'   the server process and receives per-request `Request`/`Response`
+    #'   objects; the promise should update that response (or resolve to a
+    #'   new [Response] object). Deferred routes use nanonext's streaming
+    #'   handler (chunked response, connection close) and cannot be combined
+    #'   with `async = TRUE` or `stream = TRUE`.
     #' @param ... Not used.
     add_route = function(path, method, FUN, match = c("exact", "partial", "regex"),
-                         async = NULL, stream = FALSE, ...) {
+                         async = NULL, stream = FALSE, defer = FALSE, ...) {
       checkmate::assert_string(path, min.chars = 1L, pattern = "^/")
       checkmate::assert_choice(method, private$supported_methods)
       checkmate::assert_function(FUN, nargs = 2L)
       checkmate::assert_flag(async, null.ok = TRUE)
       checkmate::assert_flag(stream)
+      checkmate::assert_flag(defer)
       if (isTRUE(stream) && isTRUE(async)) {
         stop("streaming handlers cannot run asynchronously: use stream = TRUE with async = FALSE or omit async")
+      }
+      if (isTRUE(defer) && (isTRUE(stream) || isTRUE(async))) {
+        stop("deferred handlers cannot be combined with stream = TRUE or async = TRUE")
       }
       match = match.arg(match)
 
@@ -263,9 +279,17 @@ Application = R6::R6Class(
       if (isTRUE(stream)) {
         self$stream_enabled = TRUE
         private$handler_async[[id]] = FALSE
+        private$handler_defer[[id]] = FALSE
         private$handlers[[id]] = compiler::cmpfun(FUN)
         private$stream_routes[[length(private$stream_routes) + 1L]] = list(
           path = path, method = method, match = match, kind = "stream"
+        )
+      } else if (isTRUE(defer)) {
+        private$handler_async[[id]] = FALSE
+        private$handler_defer[[id]] = TRUE
+        private$handlers[[id]] = compiler::cmpfun(FUN)
+        private$stream_routes[[length(private$stream_routes) + 1L]] = list(
+          path = path, method = method, match = match, kind = "defer"
         )
       } else {
         is_async = if (is.null(async)) !identical(self$executor, "sync") else isTRUE(async)
@@ -277,6 +301,7 @@ Application = R6::R6Class(
         }
         private$handlers[[id]] = FUN
         private$handler_async[[id]] = is_async
+        private$handler_defer[[id]] = FALSE
         if (is_async) {
           private$stream_routes[[length(private$stream_routes) + 1L]] = list(
             path = path, method = method, match = match, kind = "async"
@@ -414,6 +439,20 @@ Application = R6::R6Class(
       return(invisible(self))
     },
     #' @description
+    #' Registers a callback invoked in every [serve()] worker process when the
+    #' parent calls `CiroServe$broadcast(message)`. Useful for cache
+    #' invalidation or hot-reload side effects shared by all worker
+    #' processes. Callbacks are serialized with the application, receive the
+    #' broadcast message as their single argument and run on the worker's
+    #' event loop.
+    #' @param fun Function taking one argument (the broadcast message).
+    #' @return `self` invisibly.
+    on_message = function(fun) {
+      checkmate::assert_function(fun, nargs = 1L)
+      private$bus_callbacks = c(private$bus_callbacks, list(fun))
+      return(invisible(self))
+    },
+    #' @description
     #' Process incoming request and generate [Response] object.
     #'
     #' When the matched handler is asynchronous (see `executor` / `async`
@@ -423,8 +462,9 @@ Application = R6::R6Class(
     #' the event loop running so that other requests are served concurrently.
     #' @param request [Request] object.\cr
     #'   Useful for tests your handlers before deploy application.
-    #' @return [Response] object for synchronous handlers, or a
-    #'   `CiroTask` object for asynchronous handlers.
+    #' @return [Response] object for synchronous handlers, a `CiroTask` object
+    #'   for asynchronous handlers, or a `CiroDeferred` object for deferred
+    #'   handlers (promises resolved on the event loop).
     process_request = function(request = NULL) {
       # when the input request is `private$request` the request id needs to
       # be regenerated manually
@@ -456,7 +496,7 @@ Application = R6::R6Class(
             }
           )
         }
-        if (!is.null(code) && code != 4L && code != 6L) {
+        if (!is.null(code) && code != 4L && code != 6L && code != 7L) {
           if (code == 1L) {
             tryCatch(
               private$mw_response_funs[[1L]](request, response),
@@ -526,6 +566,8 @@ Application = R6::R6Class(
                 NULL
               }
             )
+          } else if (isTRUE(private$handler_defer[[handler_id]])) {
+            return(private$dispatch_deferred(request, response, handler_id, 1L))
           } else {
             tryCatch(
               private$handlers[[handler_id]](request, response),
@@ -547,6 +589,7 @@ Application = R6::R6Class(
 
       mw_called = integer(0)
       task = NULL
+      deferred = NULL
       mw_funs = private$mw_request_funs
       n_mw = length(mw_funs)
       mw_ids = private$mw_ids
@@ -629,6 +672,8 @@ Application = R6::R6Class(
           if (!is.null(handler_id)) {
             if (isTRUE(private$handler_async[[handler_id]])) {
               task = private$dispatch_async(request, response, handler_id, mw_called)
+            } else if (isTRUE(private$handler_defer[[handler_id]])) {
+              deferred = private$dispatch_deferred(request, response, handler_id, mw_called)
             } else {
               FUN = private$handlers[[handler_id]]
               if (log_trace) {
@@ -652,6 +697,9 @@ Application = R6::R6Class(
         private$apply_error(e, request, response)
       })
 
+      if (!is.null(deferred)) {
+        return(deferred)
+      }
       if (!is.null(task)) {
         return(task)
       }
@@ -695,6 +743,41 @@ Application = R6::R6Class(
         checkmate::assert_class(task, "CiroTask")
       }
       return(private$complete_task(task, value, pooled_response = TRUE))
+    },
+    #' @description
+    #' Converts a resolved deferred handler result into a [Response] and runs
+    #' the response middlewares. Called by the `BackendNanonext` server from
+    #' the promise callback for routes registered with `defer = TRUE`.
+    #' `value` is the fulfilled promise value or an error condition/rejection
+    #' reason; when it is a [Response] object that response is used, otherwise
+    #' the per-request response supplied to the handler is used (including any
+    #' updates made by the handler's promise callbacks).
+    #' @param deferred `CiroDeferred` object returned by
+    #'   `Application$process_request()`.
+    #' @param value Fulfilled promise value or rejection reason.
+    #' @return [Response] object.
+    finalize_deferred = function(deferred, value) {
+      if (isTRUE(getOption("Ciro.runtime.asserts", TRUE))) {
+        checkmate::assert_class(deferred, "CiroDeferred")
+      }
+      state = deferred$state
+      if (isTRUE(state$completed)) {
+        return(deferred$response)
+      }
+      state$completed = TRUE
+      request = deferred$request
+      response = deferred$response
+      if (inherits(value, "try-error") || inherits(value, "error")) {
+        private$apply_error(value, request, response)
+      } else if (inherits(value, "Response")) {
+        if (!identical(value, response)) {
+          private$release_response(response)
+          response = value
+        }
+      }
+      private$run_response_phase(request, response, deferred$mw_called)
+      private$release_task_request(request, state)
+      return(response)
     },
     #' @description
     #' Stores an object in shared memory so that handlers running in
@@ -809,6 +892,7 @@ Application = R6::R6Class(
     route_ptrs = NULL,
     handlers = NULL,
     handler_async = NULL,
+    handler_defer = NULL,
     middleware = NULL,
     mw_ids = NULL,
     mw_request_funs = NULL,
@@ -822,6 +906,8 @@ Application = R6::R6Class(
     async_request_pool = NULL,
     async_response_pool = NULL,
     stream_routes = NULL,
+    bus_callbacks = NULL,
+    bus_socket = NULL,
     mirai_ready = FALSE,
     #------------------------------------------------------------------------
     supported_methods = c("GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"),
@@ -1061,15 +1147,67 @@ Application = R6::R6Class(
       return(request)
     },
     #------------------------------------------------------------------------
+    release_task_request = function(request, state = NULL) {
+      if (!is.null(state)) {
+        if (isTRUE(state$released)) {
+          return(invisible(NULL))
+        }
+        state$released = TRUE
+      }
+      pool = private$async_request_pool
+      pool[[length(pool) + 1L]] = request
+      private$async_request_pool = pool
+      invisible(NULL)
+    },
+    #------------------------------------------------------------------------
+    dispatch_deferred = function(request, response, handler_id, mw_called) {
+      FUN = private$handlers[[handler_id]]
+      # Per-request objects: the handler may hold references to them from
+      # promise callbacks after process_request() returns.
+      def_request = private$acquire_task_request(cpp_request_to_data(request))
+      def_response = private$acquire_pooled_response(cpp_response_to_data(response))
+      ret = tryCatch(FUN(def_request, def_response), error = function(e) e)
+      finalize_immediate = function(final) {
+        private$run_response_phase(def_request, final, mw_called)
+        private$release_task_request(def_request)
+        final
+      }
+      if (inherits(ret, "error")) {
+        private$apply_error(ret, def_request, def_response)
+        return(finalize_immediate(def_response))
+      }
+      if (inherits(ret, "Response")) {
+        if (identical(ret, def_response)) {
+          return(finalize_immediate(def_response))
+        }
+        private$release_response(def_response)
+        return(finalize_immediate(ret))
+      }
+      # a plain (non-promising) return value is not accepted
+      promise = tryCatch(promises::as.promise(ret), error = function(e) NULL)
+      if (is.null(promise)) {
+        err = simpleError("deferred handler must return a promise (for example from nanonext::ncurl_aio() composed with promises::then()) or a Response")
+        private$apply_error(err, def_request, def_response)
+        return(finalize_immediate(def_response))
+      }
+      structure(
+        list(
+          promise = promise,
+          response = def_response,
+          request = def_request,
+          mw_called = mw_called,
+          state = new.env(parent = emptyenv())
+        ),
+        class = "CiroDeferred"
+      )
+    },
+    #------------------------------------------------------------------------
     complete_task = function(task, value, pooled_response = FALSE) {
       request = task$request
       response = private$value_to_response(value, request, pooled_response)
       private$run_response_phase(request, response, task$mw_called)
-      if (!is.null(task$state) && !isTRUE(task$state$released)) {
-        task$state$released = TRUE
-        pool = private$async_request_pool
-        pool[[length(pool) + 1L]] = request
-        private$async_request_pool = pool
+      if (!is.null(task$state)) {
+        private$release_task_request(request, task$state)
       }
       return(response)
     },
@@ -1087,6 +1225,23 @@ Application = R6::R6Class(
       cpp_fill_response_from_data(response, data)
       attr(response, ".ciro_pooled") = TRUE
       return(response)
+    },
+    #------------------------------------------------------------------------
+    handle_bus_message = function(message) {
+      if (inherits(message, "CiroSharedUpdate")) {
+        self$shared[[message$name]] = message$value
+        return(invisible(NULL))
+      }
+      for (cb in private$bus_callbacks) {
+        tryCatch(
+          cb(message),
+          error = function(e) self$logger$error(
+            "",
+            context = list(message = conditionMessage(e))
+          )
+        )
+      }
+      invisible(NULL)
     },
     #------------------------------------------------------------------------
     release_response = function(response) {

@@ -155,9 +155,11 @@ asynchronous handlers (\code{mirai} daemons or \code{mizu} pool size).}
     \item \href{#method-Application-add_openapi}{\code{Application$add_openapi()}}
     \item \href{#method-Application-add_swagger_ui}{\code{Application$add_swagger_ui()}}
     \item \href{#method-Application-append_middleware}{\code{Application$append_middleware()}}
+    \item \href{#method-Application-on_message}{\code{Application$on_message()}}
     \item \href{#method-Application-process_request}{\code{Application$process_request()}}
     \item \href{#method-Application-process_task}{\code{Application$process_task()}}
     \item \href{#method-Application-finalize_task}{\code{Application$finalize_task()}}
+    \item \href{#method-Application-finalize_deferred}{\code{Application$finalize_deferred()}}
     \item \href{#method-Application-share}{\code{Application$share()}}
     \item \href{#method-Application-start_workers}{\code{Application$start_workers()}}
     \item \href{#method-Application-stop_workers}{\code{Application$stop_workers()}}
@@ -223,6 +225,7 @@ is \code{"mirai"} or \code{"mizu"}. Can be adjusted later with
   match = c("exact", "partial", "regex"),
   async = NULL,
   stream = FALSE,
+  defer = FALSE,
   ...
 )}
     \if{html}{\out{</div>}}
@@ -271,6 +274,15 @@ background workers and cannot be combined with \code{async = TRUE}). They
 are served through nanonext's streaming handler while other
 synchronous routes keep the regular keep-alive handler (unless a
 streaming route pattern requires a catch-all streaming handler).}
+      \item{\code{defer}}{Whether the handler returns a promise to be resolved on the
+server's event loop without occupying a background worker - useful
+for non-blocking outbound HTTP calls with \code{nanonext::ncurl_aio()}
+(composed with \code{promises::then()}). The handler runs synchronously in
+the server process and receives per-request \code{Request}/\code{Response}
+objects; the promise should update that response (or resolve to a
+new \link{Response} object). Deferred routes use nanonext's streaming
+handler (chunked response, connection close) and cannot be combined
+with \code{async = TRUE} or \code{stream = TRUE}.}
       \item{\code{...}}{Not used.}
     }
     \if{html}{\out{</div>}}
@@ -446,6 +458,33 @@ available methods.
 }
 
 \if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-Application-on_message"></a>}}
+\if{latex}{\out{\hypertarget{method-Application-on_message}{}}}
+\subsection{\code{Application$on_message()}}{
+  Registers a callback invoked in every \code{\link[=serve]{serve()}} worker process when the
+parent calls \code{CiroServe$broadcast(message)}. Useful for cache
+invalidation or hot-reload side effects shared by all worker
+processes. Callbacks are serialized with the application, receive the
+broadcast message as their single argument and run on the worker's
+event loop.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{Application$on_message(fun)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{fun}}{Function taking one argument (the broadcast message).}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    \code{self} invisibly.
+  }
+}
+
+\if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-Application-process_request"></a>}}
 \if{latex}{\out{\hypertarget{method-Application-process_request}{}}}
 \subsection{\code{Application$process_request()}}{
@@ -470,8 +509,9 @@ Useful for tests your handlers before deploy application.}
     \if{html}{\out{</div>}}
   }
   \subsection{Returns}{
-    \link{Response} object for synchronous handlers, or a
-\code{CiroTask} object for asynchronous handlers.
+    \link{Response} object for synchronous handlers, a \code{CiroTask} object
+for asynchronous handlers, or a \code{CiroDeferred} object for deferred
+handlers (promises resolved on the event loop).
   }
 }
 
@@ -521,6 +561,36 @@ server keeps serving other requests concurrently.
       \item{\code{task}}{\code{CiroTask} object returned by \code{Application$process_request()}.}
       \item{\code{value}}{Result of the worker: plain response data, an error value
 or an error condition.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    \link{Response} object.
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-Application-finalize_deferred"></a>}}
+\if{latex}{\out{\hypertarget{method-Application-finalize_deferred}{}}}
+\subsection{\code{Application$finalize_deferred()}}{
+  Converts a resolved deferred handler result into a \link{Response} and runs
+the response middlewares. Called by the \code{BackendNanonext} server from
+the promise callback for routes registered with \code{defer = TRUE}.
+\code{value} is the fulfilled promise value or an error condition/rejection
+reason; when it is a \link{Response} object that response is used, otherwise
+the per-request response supplied to the handler is used (including any
+updates made by the handler's promise callbacks).
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{Application$finalize_deferred(deferred, value)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{deferred}}{\code{CiroDeferred} object returned by
+\code{Application$process_request()}.}
+      \item{\code{value}}{Fulfilled promise value or rejection reason.}
     }
     \if{html}{\out{</div>}}
   }
