@@ -29,6 +29,8 @@ the nginx proxy, and provides \verb{$stop()}, \verb{$metrics()}, \verb{$broadcas
 
     \item{\code{metrics_urls}}{Per-worker metrics IPC endpoints (internal).}
 
+    \item{\code{control}}{Internal worker control closures used by \verb{$reload()}.}
+
     \item{\code{shared}}{Environment retaining shared objects sent to workers.}
   }
   \if{html}{\out{</div>}}
@@ -39,6 +41,7 @@ the nginx proxy, and provides \verb{$stop()}, \verb{$metrics()}, \verb{$broadcas
     \item \href{#method-CiroServe-initialize}{\code{CiroServe$new()}}
     \item \href{#method-CiroServe-broadcast}{\code{CiroServe$broadcast()}}
     \item \href{#method-CiroServe-update_shared}{\code{CiroServe$update_shared()}}
+    \item \href{#method-CiroServe-reload}{\code{CiroServe$reload()}}
     \item \href{#method-CiroServe-metrics}{\code{CiroServe$metrics()}}
     \item \href{#method-CiroServe-stop}{\code{CiroServe$stop()}}
     \item \href{#method-CiroServe-print}{\code{CiroServe$print()}}
@@ -61,7 +64,8 @@ the nginx proxy, and provides \verb{$stop()}, \verb{$metrics()}, \verb{$broadcas
   public_port = NULL,
   bus = NULL,
   bus_url = NULL,
-  metrics_urls = NULL
+  metrics_urls = NULL,
+  control = NULL
 )}
     \if{html}{\out{</div>}}
   }
@@ -77,6 +81,7 @@ the nginx proxy, and provides \verb{$stop()}, \verb{$metrics()}, \verb{$broadcas
       \item{\code{bus}}{Publisher socket for the worker message bus.}
       \item{\code{bus_url}}{Message bus URL.}
       \item{\code{metrics_urls}}{Per-worker metrics IPC endpoints.}
+      \item{\code{control}}{Internal worker control closures.}
     }
     \if{html}{\out{</div>}}
   }
@@ -125,6 +130,35 @@ alive by the handle for the lifetime of the server.
     \describe{
       \item{\code{name}}{Shared object name.}
       \item{\code{object}}{New object.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    \code{self} invisibly.
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-CiroServe-reload"></a>}}
+\if{latex}{\out{\hypertarget{method-CiroServe-reload}{}}}
+\subsection{\code{CiroServe$reload()}}{
+  Explicitly performs a rolling restart of the worker processes, one at a
+time: the old worker is asked to exit gracefully (SIGTERM), a fresh
+worker is spawned on the same port and the method waits until it is
+ready before moving to the next worker. With nginx and more than one
+worker traffic continues on the remaining workers during each restart.
+Only available on handles returned by \code{\link[=serve_background]{serve_background()}}.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{CiroServe$reload(timeout = NULL)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{timeout}}{Seconds to wait for each old worker to exit and each new
+worker to become ready. Defaults to the \code{startup_timeout} used when
+the server was started.}
     }
     \if{html}{\out{</div>}}
   }

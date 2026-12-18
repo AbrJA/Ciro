@@ -119,8 +119,10 @@ response with `.res$set_content_type()` / `.res$json()`).
   nginx configuration and `serve_background()` handles, graceful drain on
   `SIGTERM`/`SIGINT`, per-route timeouts (`504`),
   backpressure (`503` + `Retry-After`), body/stream limits (`413`/`503`),
-  Prometheus/JSON metrics and per-worker metrics aggregation, parent-to-worker
-  message bus for hot shared-state updates, and a Docker production recipe.
+  Prometheus/JSON metrics and per-worker metrics aggregation, built-in
+  `/health` and `/ready` routes, explicit rolling `$reload()` for background
+  handles, parent-to-worker message bus for hot shared-state updates, and a
+  Docker production recipe with Caddy TLS/ACME and smoke tests.
 - **Application toolkit**: middlewares, CORS, ETag caching, basic/bearer
   authentication, static files, multipart/form-data, cookies, OpenAPI spec
   exposure with Swagger/Redoc/RapiDoc helpers, worker-local state and lifecycle
@@ -377,8 +379,25 @@ traps `SIGTERM` and drains nginx and the workers in parallel within
 `DRAIN_TIMEOUT` seconds.
 
 A production-ready Docker recipe (`r-minimal` + nginx + several workers,
-including the generated nginx configuration and measured numbers) lives in
+including the generated nginx configuration, Caddy TLS/ACME compose file and a
+container smoke test) lives in
 [`examples/production`](examples/production/README.md).
+
+### Health, readiness and rolling reload
+
+Unless the application already defines them, `serve()` and
+`serve_background()` register lightweight `GET /health` (liveness, `"ok"`) and
+`GET /ready` (readiness, `"ready"`; returns `503` while draining) routes.
+When nginx is used and `/health` was added automatically, nginx answers it
+directly at the edge so liveness stays healthy while workers drain; custom
+`/health`/`/ready` handlers always take precedence.
+
+`serve()` supervises workers continuously. `serve_background()` does not run
+a background supervisor, but its `CiroServe` handle offers an explicit
+rolling restart one worker at a time (`handle$reload(timeout = NULL)`): the
+old worker exits gracefully, the new one starts on the same port and the
+method waits for readiness before continuing. With nginx and more than one
+worker, traffic keeps flowing through the remaining workers.
 
 ### Hot reload and worker messages
 
@@ -465,7 +484,9 @@ app$add_metrics("/metrics")  # Prometheus text (default) or format = "json"
   larger than the limit with `413 Payload Too Large` before parsing;
   `max_streams = ...` rejects extra concurrent streaming responses with `503`
   and `Retry-After: 1`. Binary payloads (`application/octet-stream`) are passed
-  through raw without decoding.
+  through raw without decoding. The generated nginx configuration sets
+  `client_max_body_size 1m;` to match nanonext/NNG and return a clean `413` at
+  the edge.
 
 ## Worker-local state and lifecycle hooks
 
@@ -651,9 +672,10 @@ Guidelines for filing issues / pull requests:
   keep-alive.
 - nanonext/NNG's HTTP server rejects request bodies larger than 1 MiB with
   `400 Bad Request` before Ciro sees them. `max_body` (`413 Payload Too Large`)
-  works for limits up to 1 MiB; nginx's default `client_max_body_size 1m`
-  matches this limit. Larger uploads require streaming request bodies or a
-  nanonext/NNG option that is not exposed today.
+  works for limits up to 1 MiB; the generated nginx configuration explicitly
+  sets `client_max_body_size 1m;` so clients get a clean `413` at the proxy
+  edge. Larger uploads should use presigned object-storage URLs or a dedicated
+  upload service; streaming request bodies are not supported yet.
 - Streaming handlers execute on the server's event loop: background workers
   (`mirai`/`mizu`) return a single response, so they cannot stream partial
   chunks (e.g. token-by-token model output computed inside a worker).
@@ -667,8 +689,9 @@ Guidelines for filing issues / pull requests:
 - Deferred handlers and the `serve_background()` message bus rely on the
   `later` event loop; the blocking `serve()` does not expose a handle for
   `$broadcast()`/`$update_shared()`. The message bus is local to one host.
-  `serve_background()` also does not supervise or rolling-restart workers
-  itself; use blocking `serve()` or an external process supervisor for that.
+  `serve_background()` also does not supervise workers itself; use blocking
+  `serve()`, an external process supervisor, or the explicit `$reload()`
+  rolling restart method on the handle.
 - A single public port for `serve()` requires nginx; transparent multi-process
   binding (SO_REUSEPORT) is not exposed by nanonext yet.
 

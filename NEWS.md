@@ -26,6 +26,12 @@
   generated nginx configuration - the R equivalent of `gunicorn -w N` /
   `uvicorn --workers N`, for horizontal scaling across CPU cores.
 * Ergonomics and API polish:
+  * Built-in (conditional) `/health` liveness and `/ready` readiness routes
+    for `serve()`/`serve_background()`; nginx answers an auto-added `/health`
+    directly and the generated nginx config sets `client_max_body_size 1m;`
+    for clean edge `413` responses. Added `CiroServe$reload()` for explicit
+    rolling worker restarts from background handles, plus Caddy TLS/ACME
+    compose recipe and container smoke test in `examples/production`.
   * Serving API split: `serve()` now always blocks, supervises workers and
     handles graceful drain (production entry point); `serve_background()`
     starts the same server and returns a live `CiroServe` handle for tests,

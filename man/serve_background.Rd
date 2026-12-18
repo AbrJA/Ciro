@@ -72,7 +72,11 @@ R process.
 The parent R process must stay alive while the server runs: it holds the
 worker message bus and shared memory references. Background handles do not
 automatically supervise or rolling-restart workers; use blocking \code{\link[=serve]{serve()}}
-in production or an external process supervisor.
+in production or an external process supervisor. For explicit worker
+replacement use \code{handle$reload()} (restarts workers one by one).
+
+Like \code{\link[=serve]{serve()}}, this adds \verb{/health} and \verb{/ready} routes if the application
+does not define them (see \code{\link[=serve]{serve()}}).
 }
 \seealso{
 \code{\link[=serve]{serve()}}, \link{CiroServe}

@@ -82,6 +82,12 @@ graceful drain. Use \code{\link[=serve_background]{serve_background()}} to start
 \code{CiroServe} handle immediately (for tests, orchestration, metrics and hot
 reload).
 
+If the application does not already define them, \code{serve()} and
+\code{serve_background()} register lightweight \code{GET /health} (liveness, \code{"ok"})
+and \code{GET /ready} (readiness, \code{"ready"}; returns \code{503} while draining) routes.
+When nginx is used and \verb{/health} was added automatically, nginx answers
+\verb{/health} directly so liveness stays independent from worker drain.
+
 The application is serialized to disk and loaded by each worker, so any
 objects referenced by the handlers must be serializable. Objects
 registered with \code{Application$share()} (mori shared memory) stay attached

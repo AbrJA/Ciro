@@ -18,8 +18,11 @@ Files:
 |---|---|
 | `Dockerfile` | Image definition (build context = repository root) |
 | `runner.R` | Runs inside the container: builds the demo app, calls `serve()` |
-| `entrypoint.sh` | Starts the workers and then `exec`s nginx in foreground |
-| `docker-compose.yml` | One-command local deployment |
+| `entrypoint.sh` | Starts the workers and nginx, traps `SIGTERM`/`SIGINT` and drains both |
+| `docker-compose.yml` | One-command local deployment (HTTP on port 8080) |
+| `Caddyfile` | Automatic HTTPS/ACME reverse proxy in front of Ciro |
+| `docker-compose.tls.yml` | Ciro + Caddy deployment for automatic TLS (ports 80/443) |
+| `smoke-test.sh` | Container smoke test: health/ready, sync/async, 413 limit, SIGTERM drain |
 
 ## Build and run
 
@@ -36,8 +39,9 @@ docker run --rm --network host -e WORKERS=4 -e CIRO_EXECUTOR=mizu ciro-prod
 # or with compose
 docker compose -f examples/production/docker-compose.yml up --build
 
-curl localhost:8080/ping      # plain text
-curl localhost:8080/health    # JSON
+curl localhost:8080/health    # liveness (custom JSON route in runner.R)
+curl localhost:8080/ready     # readiness (built-in; 503 while draining)
+curl localhost:8080/ping      # plain text, synchronous
 curl -X POST localhost:8080/predict
 ```
 
@@ -50,6 +54,7 @@ Environment variables:
 | `INPROC_WORKERS` | `1` | async workers (mirai daemons / mizu pool) **per process** |
 | `CIRO_EXECUTOR` | `mirai` | `sync`, `mirai` or `mizu` |
 | `CIRO_LOG_LEVEL` | `off` | application log level |
+| `CIRO_PREDICT_DELAY_MS` | `5` | simulated async work per `/predict` call (used by the smoke test to exercise drain) |
 | `CONFIG_DIR` | `/etc/ciro` | app RDS, worker specs/logs, generated `nginx.conf` |
 
 ## What the experiment shows
@@ -142,6 +147,7 @@ http {
   }
   server {
     listen 0.0.0.0:8080;
+    client_max_body_size 1m;
     location / { proxy_pass http://ciro_backend; }
   }
 }
@@ -164,6 +170,7 @@ http {
   }
   server {
     listen 0.0.0.0:8080;
+    client_max_body_size 1m;
     location = /predict {
       proxy_pass http://ciro_backend;
       proxy_http_version 1.0;
@@ -195,6 +202,7 @@ http {
   }
   server {
     listen 0.0.0.0:8080;
+    client_max_body_size 1m;
     location / {
       proxy_pass http://ciro_backend;
       proxy_http_version 1.0;
@@ -211,6 +219,56 @@ workers finish in-flight async/deferred requests and reject new ones with
 `503` while nginx stops accepting clients. It waits up to `DRAIN_TIMEOUT`
 seconds (default `35`, above the default `shutdown_timeout = 30`) before
 forcing termination.
+
+## Health, readiness and request limits
+
+If your application does not define them, `Ciro::serve()` registers
+lightweight `GET /health` (liveness, plain `"ok"`) and `GET /ready`
+(readiness, plain `"ready"`; returns `503` during graceful drain) routes.
+With nginx in front, an automatically added `/health` is answered directly by
+nginx so liveness stays healthy while workers drain; custom `/health`
+handlers in the app are preserved (as in `runner.R`, which returns JSON).
+
+The generated nginx configuration includes `client_max_body_size 1m;`
+explicitly, matching nanonext/NNG's HTTP server limit. Payloads larger than
+1 MiB get a clean `413 Payload Too Large` from nginx at the edge instead of an
+opaque `400 Bad Request` from NNG. For larger uploads use a dedicated upload
+service or presigned object-storage URLs (S3/GCS) rather than sending huge
+bodies through Ciro; streaming request bodies are not supported yet.
+
+## TLS / ACME with Caddy
+
+TLS is terminated at the proxy, not inside Ciro. The minimal recipe uses
+[Caddy](https://caddyserver.com/) for automatic HTTPS/ACME:
+
+```sh
+CIRO_DOMAIN=api.example.com \
+  docker compose -f examples/production/docker-compose.tls.yml up --build -d
+```
+
+Caddy listens on ports 80/443, obtains/renews certificates, compresses
+responses and proxies to `ciro:8080` (the generated Ciro nginx sits behind
+it); certificates and Caddy state persist in the `caddy_data` / `caddy_config`
+volumes. For a classic nginx + certbot setup, terminate TLS in a frontend
+nginx server/proxy block that forwards to Ciro's port 8080 and reload nginx
+with the renewed certificates.
+
+## Smoke test
+
+`smoke-test.sh` builds the image (unless `CIRO_SMOKE_SKIP_BUILD=1`) and runs a
+container on `CIRO_SMOKE_PORT` (default `18080`, host network), then checks:
+
+- `/health` and `/ready` return `200`;
+- `GET /ping` (synchronous) returns `pong`;
+- `POST /predict` (async `mizu` route) returns JSON;
+- a request body larger than 1 MiB receives `413` from nginx;
+- `SIGTERM` during an in-flight slow `/predict` lets the response finish
+  (`200`) and the container exits with code `0` after logging the graceful
+  shutdown.
+
+```sh
+./examples/production/smoke-test.sh
+```
 
 ## Notes
 

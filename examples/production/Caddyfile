@@ -1,0 +1,4 @@
+{$CIRO_DOMAIN:localhost} {
+    encode zstd gzip
+    reverse_proxy ciro:8080
+}

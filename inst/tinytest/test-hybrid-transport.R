@@ -93,6 +93,7 @@ expect_true(grepl("multi_accept on;", txt, fixed = TRUE))
 expect_true(grepl("keepalive 256;", txt, fixed = TRUE))
 expect_true(grepl("proxy_http_version 1.1;", txt, fixed = TRUE))
 expect_false(grepl("proxy_http_version 1.0;", txt, fixed = TRUE))
+expect_true(grepl("client_max_body_size 1m;", txt, fixed = TRUE))
 expect_true(grepl("location / {", txt, fixed = TRUE))
 
 hybrid_cfg = Ciro:::build_nginx_config(
@@ -125,3 +126,15 @@ gtxt = paste(global_cfg, collapse = "\n")
 expect_false(grepl("keepalive 256;", gtxt, fixed = TRUE))
 expect_true(grepl("proxy_http_version 1.0;", gtxt, fixed = TRUE))
 expect_true(grepl("location / {", gtxt, fixed = TRUE))
+
+# built-in liveness endpoint is served directly by nginx when requested
+health_cfg = Ciro:::build_nginx_config(
+  config_dir = "/tmp/ciro-cfg",
+  host = "0.0.0.0",
+  port = 8080L,
+  worker_ports = c(8081L),
+  builtin_health = TRUE
+)
+health_txt = paste(health_cfg, collapse = "\n")
+expect_true(grepl("location = /health {", health_txt, fixed = TRUE))
+expect_true(grepl("return 200 \"ok\\n\";", health_txt, fixed = TRUE))

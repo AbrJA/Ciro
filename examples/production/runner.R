@@ -7,6 +7,7 @@ inproc_workers = as.integer(Sys.getenv("INPROC_WORKERS", "1"))
 executor = Sys.getenv("CIRO_EXECUTOR", "mirai")
 config_dir = Sys.getenv("CONFIG_DIR", "/etc/ciro")
 log_level = Sys.getenv("CIRO_LOG_LEVEL", "off")
+predict_delay_ms = as.numeric(Sys.getenv("CIRO_PREDICT_DELAY_MS", "5"))
 
 library(Ciro)
 
@@ -18,7 +19,11 @@ app = Application$new(
 app$logger$set_log_level(log_level)
 
 # state shared with zero copies across worker processes and mirai/mizu daemons
-app$share("model", list(name = "demo-model", coef = runif(100)))
+app$share("model", list(
+  name = "demo-model",
+  coef = runif(100),
+  delay_ms = predict_delay_ms
+))
 
 app$add_get("/health", function(request, response) {
   response$set_body(list(status = "ok"))
@@ -32,7 +37,9 @@ app$add_get("/ping", function(request, response) {
 
 app$add_post("/predict", function(request, response) {
   model = request$context$shared[["model"]]
-  Sys.sleep(0.005)
+  if (is.finite(model$delay_ms) && model$delay_ms > 0) {
+    Sys.sleep(model$delay_ms / 1000)
+  }
   response$set_body(list(model = model$name, score = sum(model$coef)))
 }, async = !identical(executor, "sync"))
 

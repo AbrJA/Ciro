@@ -233,4 +233,60 @@ if (identical(Sys.getenv("NOT_CRAN", "FALSE"), "TRUE")) {
     }
   }
   run_serve_lifecycle_metrics()
+
+  run_serve_reload_health = function() {
+    wait_ok = function(url, timeout = 25) {
+      deadline = Sys.time() + timeout
+      while (Sys.time() < deadline) {
+        res = tryCatch(curl::curl_fetch_memory(url), error = function(e) NULL)
+        if (!is.null(res) && res$status_code == 200L) return(TRUE)
+        Sys.sleep(0.1)
+      }
+      FALSE
+    }
+    port = 12948L
+    worker_ports = c(port + 1L, port + 2L)
+    cfg_dir = tempfile("ciro-serve-reload-")
+    dir.create(cfg_dir, recursive = TRUE)
+    app = Application$new(content_type = "application/json")
+    app$logger$set_log_level("off")
+    app$add_get("/whoami", function(request, response) {
+      response$set_body(list(pid = Sys.getpid()))
+    }, async = FALSE)
+    handle = suppressMessages(serve_background(
+      app, port = port, workers = 2L, n_workers = 1L, host = "127.0.0.1",
+      config_dir = cfg_dir, nginx = FALSE,
+      startup_timeout = 25, shutdown_timeout = 5, log_level = "off"
+    ))
+    on.exit({
+      try(handle$stop(signal = 9L, wait = FALSE, timeout = 0), silent = TRUE)
+      unlink(cfg_dir, recursive = TRUE)
+    }, add = TRUE)
+    bases = sprintf("http://127.0.0.1:%d", worker_ports)
+    for (b in bases) {
+      expect_true(wait_ok(paste0(b, "/health")))
+      h = curl::curl_fetch_memory(paste0(b, "/health"))
+      expect_equal(rawToChar(h$content), "ok")
+      r = curl::curl_fetch_memory(paste0(b, "/ready"))
+      expect_equal(r$status_code, 200L)
+      expect_equal(rawToChar(r$content), "ready")
+    }
+    old_pids = handle$pids
+    expect_true(is.function(handle$reload))
+    expect_true(identical(handle$reload(), handle))
+    expect_true(all(handle$pids != old_pids))
+    expect_true(all(vapply(handle$pids, function(pid) {
+      isTRUE(suppressWarnings(tools::pskill(pid, 0L)))
+    }, logical(1))))
+    for (b in bases) {
+      expect_true(wait_ok(paste0(b, "/ready")))
+      r = curl::curl_fetch_memory(paste0(b, "/whoami"))
+      expect_equal(r$status_code, 200L)
+      expect_true(as.integer(yyjsonr::read_json_raw(r$content)$pid) %in%
+                    handle$pids)
+      expect_equal(curl::curl_fetch_memory(paste0(b, "/health"))$status_code, 200L)
+    }
+    handle$stop()
+  }
+  run_serve_reload_health()
 }

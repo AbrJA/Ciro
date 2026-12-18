@@ -132,7 +132,18 @@ serve_worker = function(spec_file) {
 # HTTP/1.0 + Connection: close locations without proxy buffering.
 build_nginx_config = function(config_dir, host, port, worker_ports,
                               global_stream = FALSE, stream_locations = list(),
-                              shutdown_timeout = 30) {
+                              shutdown_timeout = 30, builtin_health = FALSE) {
+  health_lines = if (isTRUE(builtin_health)) {
+    c(
+      "    location = /health {",
+      "      access_log off;",
+      "      default_type text/plain;",
+      "      return 200 \"ok\\n\";",
+      "    }"
+    )
+  } else {
+    character(0)
+  }
   if (isTRUE(global_stream)) {
     upstream = paste(
       c("upstream ciro_backend {", "  least_conn;",
@@ -146,6 +157,7 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
       "  proxy_request_buffering off;"
     )
     location_lines = c(
+      health_lines,
       "    location / {",
       "      proxy_pass http://ciro_backend;",
       "      proxy_http_version 1.0;",
@@ -184,6 +196,7 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
       )
     }
     location_lines = c(
+      health_lines,
       location_lines,
       "    location / {",
       "      proxy_pass http://ciro_backend;",
@@ -205,10 +218,26 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
     paste0("  ", gsub("\n", "\n  ", upstream)),
     "  server {",
     sprintf("    listen %s:%d;", host, port),
+    "    client_max_body_size 1m;",
     location_lines,
     "  }",
     "}"
   )
+}
+
+# Adds a built-in GET route only when the application does not already match
+# that path (so users can override /health or /ready with their own handlers).
+.serve_add_builtin_route = function(app, path, body) {
+  app_priv = app$.__enclos_env__$private
+  router = app_priv$routes[["GET"]]
+  exists = !is.null(router) && router$size() > 0L && !is.null(router$match_path(path))
+  if (exists) {
+    return(FALSE)
+  }
+  app$add_get(path, function(.req, .res) {
+    .res$text(body)
+  }, async = FALSE, add_head = TRUE)
+  TRUE
 }
 
 # Internal startup shared by serve() and serve_background().
@@ -237,6 +266,9 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
     warning("nginx executable not found - only the configuration file will be generated")
     nginx = FALSE
   }
+
+  health_added = .serve_add_builtin_route(app, "/health", "ok")
+  .serve_add_builtin_route(app, "/ready", "ready")
 
   dir.create(config_dir, recursive = TRUE, showWarnings = FALSE)
   app_file = file.path(config_dir, "app.rds")
@@ -355,7 +387,8 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
       worker_ports = worker_ports,
       global_stream = global_stream,
       stream_locations = stream_locations,
-      shutdown_timeout = shutdown_timeout
+      shutdown_timeout = shutdown_timeout,
+      builtin_health = health_added
     ),
     nginx_conf
   )
@@ -379,7 +412,11 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
   handle = CiroServe$new(pids = pids, ports = worker_ports, nginx_pid = nginx_pid,
                          config = nginx_conf, dir = config_dir,
                          public_port = port, bus = bus_sock, bus_url = bus_url,
-                         metrics_urls = metrics_urls)
+                         metrics_urls = metrics_urls,
+                         control = list(spawn_worker = spawn_worker,
+                                        read_pid = read_pid,
+                                        pid_files = pid_files,
+                                        startup_timeout = startup_timeout))
   list(
     handle = handle,
     spawn_worker = spawn_worker,
@@ -406,6 +443,12 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
 #' graceful drain. Use [serve_background()] to start the same server and get a
 #' `CiroServe` handle immediately (for tests, orchestration, metrics and hot
 #' reload).
+#'
+#' If the application does not already define them, `serve()` and
+#' `serve_background()` register lightweight `GET /health` (liveness, `"ok"`)
+#' and `GET /ready` (readiness, `"ready"`; returns `503` while draining) routes.
+#' When nginx is used and `/health` was added automatically, nginx answers
+#' `/health` directly so liveness stays independent from worker drain.
 #'
 #' The application is serialized to disk and loaded by each worker, so any
 #' objects referenced by the handlers must be serializable. Objects
@@ -544,7 +587,11 @@ serve = function(app, port = 8080L, workers = 2L, n_workers = 1L,
 #' The parent R process must stay alive while the server runs: it holds the
 #' worker message bus and shared memory references. Background handles do not
 #' automatically supervise or rolling-restart workers; use blocking [serve()]
-#' in production or an external process supervisor.
+#' in production or an external process supervisor. For explicit worker
+#' replacement use `handle$reload()` (restarts workers one by one).
+#'
+#' Like [serve()], this adds `/health` and `/ready` routes if the application
+#' does not define them (see [serve()]).
 #'
 #' @inheritParams serve
 #' @return A `CiroServe` handle.
@@ -595,6 +642,8 @@ CiroServe = R6::R6Class(
     bus_url = NULL,
     #' @field metrics_urls Per-worker metrics IPC endpoints (internal).
     metrics_urls = NULL,
+    #' @field control Internal worker control closures used by `$reload()`.
+    control = NULL,
     #' @field shared Environment retaining shared objects sent to workers.
     shared = NULL,
     #' @description
@@ -608,9 +657,10 @@ CiroServe = R6::R6Class(
     #' @param bus Publisher socket for the worker message bus.
     #' @param bus_url Message bus URL.
     #' @param metrics_urls Per-worker metrics IPC endpoints.
+    #' @param control Internal worker control closures.
     initialize = function(pids, ports, nginx_pid = NULL, config = NULL, dir = NULL,
                           public_port = NULL, bus = NULL, bus_url = NULL,
-                          metrics_urls = NULL) {
+                          metrics_urls = NULL, control = NULL) {
       self$pids = pids
       self$ports = ports
       self$nginx_pid = nginx_pid
@@ -620,6 +670,7 @@ CiroServe = R6::R6Class(
       self$bus = bus
       self$bus_url = bus_url
       self$metrics_urls = metrics_urls
+      self$control = control
       self$shared = new.env(parent = emptyenv())
     },
     #' @description
@@ -658,6 +709,76 @@ CiroServe = R6::R6Class(
         self$bus,
         structure(list(name = name, value = object), class = "CiroSharedUpdate")
       )
+      return(invisible(self))
+    },
+    #' @description
+    #' Explicitly performs a rolling restart of the worker processes, one at a
+    #' time: the old worker is asked to exit gracefully (SIGTERM), a fresh
+    #' worker is spawned on the same port and the method waits until it is
+    #' ready before moving to the next worker. With nginx and more than one
+    #' worker traffic continues on the remaining workers during each restart.
+    #' Only available on handles returned by [serve_background()].
+    #' @param timeout Seconds to wait for each old worker to exit and each new
+    #'   worker to become ready. Defaults to the `startup_timeout` used when
+    #'   the server was started.
+    #' @return `self` invisibly.
+    reload = function(timeout = NULL) {
+      ctrl = self$control
+      if (is.null(ctrl)) {
+        stop("reload() is not available for this handle", call. = FALSE)
+      }
+      checkmate::assert_number(timeout, lower = 0, null.ok = TRUE)
+      if (is.null(timeout)) {
+        timeout = ctrl$startup_timeout
+      }
+      for (i in seq_along(self$pids)) {
+        old_pid = self$pids[[i]]
+        if (!is.na(old_pid) &&
+            isTRUE(suppressWarnings(tools::pskill(old_pid, 0L)))) {
+          try(tools::pskill(old_pid, 15L), silent = TRUE)
+          deadline = Sys.time() + timeout
+          while (isTRUE(suppressWarnings(tools::pskill(old_pid, 0L))) &&
+                 Sys.time() < deadline) {
+            Sys.sleep(0.05)
+          }
+          if (isTRUE(suppressWarnings(tools::pskill(old_pid, 0L)))) {
+            try(tools::pskill(old_pid, 9L), silent = TRUE)
+            Sys.sleep(0.1)
+          }
+        }
+        unlink(ctrl$pid_files[[i]])
+        ctrl$spawn_worker(i)
+        deadline = Sys.time() + timeout
+        while (!file.exists(ctrl$pid_files[[i]]) && Sys.time() < deadline) {
+          Sys.sleep(0.05)
+        }
+        if (!file.exists(ctrl$pid_files[[i]])) {
+          stop(sprintf("worker %d failed to restart", i), call. = FALSE)
+        }
+        ready = FALSE
+        while (Sys.time() < deadline) {
+          ready = tryCatch({
+            con = suppressWarnings(socketConnection(
+              "127.0.0.1", self$ports[[i]], open = "r", timeout = 1L
+            ))
+            close(con)
+            TRUE
+          }, error = function(e) FALSE)
+          if (isTRUE(ready)) {
+            break
+          }
+          Sys.sleep(0.05)
+        }
+        new_pid = suppressWarnings(as.integer(tryCatch(
+          readLines(ctrl$pid_files[[i]], warn = FALSE)[1L],
+          error = function(e) NA_character_
+        )))
+        if (!isTRUE(ready) || is.na(new_pid)) {
+          stop(sprintf("worker %d did not become ready after reload", i),
+               call. = FALSE)
+        }
+        self$pids[[i]] = new_pid
+      }
       return(invisible(self))
     },
     #' @description
