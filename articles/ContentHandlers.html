@@ -80,7 +80,7 @@
       </ul>
 <ul class="nav navbar-nav navbar-right">
 <li>
-  <a href="https://github.com/AbrJA/ciro/">
+  <a href="https://github.com/AbrJA/Ciro/">
     <span class="fab fa-github fa-lg"></span>
 
   </a>
@@ -101,7 +101,7 @@
       <h1 data-toc-skip>Body encoding and decoding</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/AbrJA/ciro/blob/main/vignettes/ContentHandlers.Rmd"><code>vignettes/ContentHandlers.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/main/vignettes/ContentHandlers.Rmd"><code>vignettes/ContentHandlers.Rmd</code></a></small>
       <div class="hidden name"><code>ContentHandlers.Rmd</code></div>
 
     </div>
@@ -114,7 +114,7 @@
 <p>Let’s consider an example. We develop an application which calculates
 <code>factorial</code> of a number:</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/AbrJA/ciro">Ciro</a></span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/AbrJA/Ciro">Ciro</a></span><span class="op">)</span></span>
 <span><span class="va">application</span> <span class="op">=</span> <span class="va"><a href="../reference/Application.html">Application</a></span><span class="op">$</span><span class="fu">new</span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="va">application</span><span class="op">$</span><span class="fu">add_get</span><span class="op">(</span>path <span class="op">=</span> <span class="st">"/factorial"</span>, <span class="kw">function</span><span class="op">(</span><span class="va">.req</span>, <span class="va">.res</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="va">x</span> <span class="op">=</span> <span class="va">.req</span><span class="op">$</span><span class="fu">get_param_query</span><span class="op">(</span><span class="st">"x"</span><span class="op">)</span></span>
@@ -198,7 +198,7 @@ content types - <code>text/plain</code> and
 <span><span class="co">#&gt;     }</span></span>
 <span><span class="co">#&gt;     return(res)</span></span>
 <span><span class="co">#&gt; }</span></span>
-<span><span class="co">#&gt; &lt;bytecode: 0xabcf2b508&gt;</span></span>
+<span><span class="co">#&gt; &lt;bytecode: 0x80b14f428&gt;</span></span>
 <span><span class="co">#&gt; &lt;environment: namespace:Ciro&gt;</span></span></code></pre></div>
 <p>We can manually override application default content-type:</p>
 <div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">

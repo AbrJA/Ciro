@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.12.1/css/v4-shims.min.css" integrity="sha256-wZjR52fzng1pJHwx4aV2AO3yyTOXrcDW7jBpJtTwVxw=" crossorigin="anonymous">
 <!-- clipboard.js --><script src="https://cdnjs.cloudflare.com/ajax/libs/clipboard.js/2.0.6/clipboard.min.js" integrity="sha256-inc5kl9MA1hkeYUt+EC3BhlIgyp/2jDIyBLS6k3UxPI=" crossorigin="anonymous"></script><!-- headroom.js --><script src="https://cdnjs.cloudflare.com/ajax/libs/headroom/0.11.0/headroom.min.js" integrity="sha256-AsUX4SJE1+yuDu5+mAVzJbuYNPHj/WroHuZ8Ir/CkE0=" crossorigin="anonymous"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/headroom/0.11.0/jQuery.headroom.min.js" integrity="sha256-ZX/yNShbjqsohH1k95liqY9Gd8uOiE1S4vZc+9KQ1K4=" crossorigin="anonymous"></script><!-- pkgdown --><link href="pkgdown.css" rel="stylesheet">
 <script src="pkgdown.js"></script><meta property="og:title" content="A Fast Framework for Building HTTP APIs">
-<meta property="og:description" content="Allows to easily create high-performance full featured HTTP APIs from R functions. Provides high-level classes such as Request, Response, Application, Middleware in order to streamline server side application development. Serves requests with the nanonext HTTP server (C level, cross-platform, TLS and WebSockets). Handlers can run asynchronously in background workers using mirai or mizu, with shared state in shared memory via mori and fast JSON (de)serialization via yyjsonr. Named in honor of Ciro Jaimes.">
+<meta property="og:description" content="Allows to easily create high-performance full featured HTTP APIs from R functions. Provides high-level classes such as Request, Response, Application, Middleware in order to streamline server side application development. Serves requests with the nanonext HTTP server (C level, cross-platform, TLS and WebSockets). Handlers can run asynchronously in background workers using mirai or mizu, with shared state in shared memory via mori and fast JSON encoding/decoding via yyjsonr. Named in honor of Ciro Jaimes.">
 <!-- mathjax --><script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.5/MathJax.js" integrity="sha256-nvJJv9wWKEm88qvoQl9ekL2J+k/RWIsaSScxxlsrv8k=" crossorigin="anonymous"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.5/config/TeX-AMS-MML_HTMLorMML.js" integrity="sha256-84DKXVJXs0/F8OTMzX4UR909+jtl4G7SPypPavF+GfA=" crossorigin="anonymous"></script><!--[if lt IE 9]>
 <script src="https://oss.maxcdn.com/html5shiv/3.7.3/html5shiv.min.js"></script>
 <script src="https://oss.maxcdn.com/respond/1.4.2/respond.min.js"></script>
@@ -81,7 +81,7 @@
       </ul>
 <ul class="nav navbar-nav navbar-right">
 <li>
-  <a href="https://github.com/AbrJA/ciro/">
+  <a href="https://github.com/AbrJA/Ciro/">
     <span class="fab fa-github fa-lg"></span>
 
   </a>
@@ -104,12 +104,12 @@
 <p>Named in honor of <strong>Ciro Jaimes</strong>.</p>
 <!-- badges: start -->
 
-<p><a href="https://github.com/AbrJA/ciro">Ciro</a> is an R web API framework for building <strong>high-performance</strong> and <strong>robust</strong> microservices and backends:</p>
+<p><a href="https://github.com/AbrJA/Ciro">Ciro</a> is an R web API framework for building <strong>high-performance</strong> and <strong>robust</strong> microservices and backends:</p>
 <ul>
-<li>Requests are served by the <a href="https://github.com/shikokuchuo/nanonext" class="external-link">nanonext</a> HTTP/1.1 server (C/NNG, keep-alive, TLS, cross-platform).</li>
+<li>Requests are served by the <a href="https://github.com/r-lib/nanonext" class="external-link">nanonext</a> HTTP/1.1 server (C/NNG, keep-alive, TLS, cross-platform).</li>
 <li>Routing, request parsing and response assembly run in compiled C++ (Rcpp); handlers receive familiar <code>Request</code> / <code>Response</code> R6 objects.</li>
-<li>Heavy handlers run on <a href="https://github.com/shikokuchuo/mirai" class="external-link">mirai</a> daemons or a local <a href="https://github.com/shikokuchuo/mizu" class="external-link">mizu</a> shared-memory pool, with optional <strong>micro-batching</strong> for vectorized workloads.</li>
-<li>Non-blocking outbound HTTP (<code>defer = TRUE</code>), native chunked streaming (SSE/NDJSON), shared state via <a href="https://github.com/shikokuchuo/mori" class="external-link">mori</a> and fast JSON via <a href="https://github.com/coolbutuseless/yyjsonr" class="external-link">yyjsonr</a>.</li>
+<li>Heavy handlers run on <a href="https://github.com/r-lib/mirai" class="external-link">mirai</a> daemons or a local <a href="https://github.com/shikokuchuo/mizu" class="external-link">mizu</a> shared-memory pool, with optional <strong>micro-batching</strong> for vectorized workloads.</li>
+<li>Non-blocking outbound HTTP (<code>defer = TRUE</code>), native chunked streaming (SSE/NDJSON), shared state via <a href="https://github.com/r-lib/mori" class="external-link">mori</a> and fast JSON via <a href="https://github.com/coolbutuseless/yyjsonr" class="external-link">yyjsonr</a>.</li>
 <li>Production serving with nginx, graceful drain, health/readiness, metrics, worker lifecycle hooks, route guards, plugins and prefixed route groups.</li>
 </ul>
 <div class="section level2">
@@ -137,17 +137,17 @@
 <p>Ciro is not on CRAN yet; install it from GitHub:</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># with pak</span></span>
-<span><span class="fu">pak</span><span class="fu">::</span><span class="fu">pak</span><span class="op">(</span><span class="st">"AbrJA/ciro"</span><span class="op">)</span></span>
+<span><span class="fu">pak</span><span class="fu">::</span><span class="fu">pak</span><span class="op">(</span><span class="st">"AbrJA/Ciro"</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># or with remotes</span></span>
-<span><span class="fu">remotes</span><span class="fu">::</span><span class="fu"><a href="https://remotes.r-lib.org/reference/install_github.html" class="external-link">install_github</a></span><span class="op">(</span><span class="st">"AbrJA/ciro"</span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu">remotes</span><span class="fu">::</span><span class="fu"><a href="https://remotes.r-lib.org/reference/install_github.html" class="external-link">install_github</a></span><span class="op">(</span><span class="st">"AbrJA/Ciro"</span><span class="op">)</span></span></code></pre></div>
 <p>Requires R &gt;= 4.3.</p>
 </div>
 <div class="section level2">
 <h2 id="quick-start">Quick start<a class="anchor" aria-label="anchor" href="#quick-start"></a>
 </h2>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/AbrJA/ciro">Ciro</a></span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/AbrJA/Ciro">Ciro</a></span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">app</span> <span class="op">=</span> <span class="va"><a href="reference/Application.html">Application</a></span><span class="op">$</span><span class="fu">new</span><span class="op">(</span><span class="op">)</span></span>
 <span></span>
@@ -288,7 +288,7 @@
 <li>
 <strong>Hybrid nginx config</strong>: sync routes keep upstream keepalive; async, deferred and streaming routes get dedicated <code>HTTP/1.0 + Connection: close</code> locations; <code>client_max_body_size 1m;</code> returns a clean edge <code>413</code> matching NNG’s limit.</li>
 <li>
-<strong>Docker/TLS/smoke test</strong>: <a href="examples/production/README.html"><code>examples/production</code></a> provides <code>r-minimal</code> + nginx + workers, a Caddy TLS/ACME compose file, and a container smoke test covering health/ready, sync/async requests, the 1 MiB limit and SIGTERM drain.</li>
+<strong>Docker/TLS/smoke test</strong>: <a href="https://github.com/AbrJA/Ciro/tree/main/examples/production"><code>examples/production</code></a> provides <code>r-minimal</code> + nginx + workers, a Caddy TLS/ACME compose file, and a container smoke test covering health/ready, sync/async requests, the 1 MiB limit and SIGTERM drain.</li>
 </ul>
 <p>See the <code>Production</code> vignette for deployment details.</p>
 </div>
@@ -372,14 +372,14 @@
 <li>
 <code><a href="articles/Authentication.html">vignette("Authentication")</a></code>, <code><a href="articles/ContentHandlers.html">vignette("ContentHandlers")</a></code>, <code><a href="articles/Logging.html">vignette("Logging")</a></code>, <code><a href="articles/Middleware.html">vignette("Middleware")</a></code>
 </li>
-<li>Runnable examples: <a href="https://github.com/AbrJA/ciro/tree/main/inst/examples">inst/examples</a>
+<li>Runnable examples: <a href="https://github.com/AbrJA/Ciro/tree/main/inst/examples">inst/examples</a>
 </li>
 </ul>
 </div>
 <div class="section level2">
 <h2 id="contributing">Contributing<a class="anchor" aria-label="anchor" href="#contributing"></a>
 </h2>
-<p>Guidelines for filing issues / pull requests: <a href="https://github.com/AbrJA/ciro/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a>.</p>
+<p>Guidelines for filing issues / pull requests: <a href="https://github.com/AbrJA/Ciro/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a>.</p>
 </div>
 <div class="section level2">
 <h2 id="acknowledgements">Acknowledgements<a class="anchor" aria-label="anchor" href="#acknowledgements"></a>
@@ -435,8 +435,8 @@
     <div class="links">
 <h2 data-toc-skip>Links</h2>
 <ul class="list-unstyled">
-<li><a href="https://github.com/AbrJA/ciro/">Browse source code</a></li>
-<li><a href="https://github.com/AbrJA/ciro/issues">Report a bug</a></li>
+<li><a href="https://github.com/AbrJA/Ciro/">Browse source code</a></li>
+<li><a href="https://github.com/AbrJA/Ciro/issues">Report a bug</a></li>
 </ul>
 </div>
 

@@ -62,7 +62,7 @@ REST API by registering R functions as handlers http requests."><!-- mathjax -->
   <a href="../news/index.html">Changelog</a>
 </li>
       </ul><ul class="nav navbar-nav navbar-right"><li>
-  <a href="https://github.com/AbrJA/ciro/">
+  <a href="https://github.com/AbrJA/Ciro/">
     <span class="fab fa-github fa-lg"></span>
 
   </a>
@@ -77,7 +77,7 @@ REST API by registering R functions as handlers http requests."><!-- mathjax -->
   <div class="col-md-9 contents">
     <div class="page-header">
     <h1>Creates application - Ciro usage starts from here</h1>
-    <small class="dont-index">Source: <a href="https://github.com/AbrJA/ciro/blob/main/R/Application.R"><code>R/Application.R</code></a></small>
+    <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/main/R/Application.R"><code>R/Application.R</code></a></small>
     <div class="hidden name"><code>Application.Rd</code></div>
     </div>
 
@@ -518,7 +518,7 @@ be set to <code>application/octet-stream</code>.</p></dd>
 
 <p></p><hr><a id="method-Application-add_openapi"></a><div class="section">
 <h3 id="application-add-openapi-"><code>Application$add_openapi()</code><a class="anchor" aria-label="anchor" href="#application-add-openapi-"></a></h3>
-<p>Adds endpoint to serve <a href="https://www.openapis.org/" class="external-link">OpenAPI</a> description of
+<p>Adds endpoint to serve <a href="https://openapis.org/" class="external-link">OpenAPI</a> description of
 available methods.</p><div class="section">
 <h4 id="usage-5">Usage<a class="anchor" aria-label="anchor" href="#usage-5"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Application</span><span class="op">$</span><span class="fu">add_openapi</span><span class="op">(</span>path <span class="op">=</span> <span class="st">"/openapi.yaml"</span>, file_path <span class="op">=</span> <span class="st">"openapi.yaml"</span><span class="op">)</span></span></code></pre></div><p></p></div>
@@ -538,7 +538,7 @@ available methods.</p><div class="section">
 
 <p></p><hr><a id="method-Application-add_swagger_ui"></a><div class="section">
 <h3 id="application-add-swagger-ui-"><code>Application$add_swagger_ui()</code><a class="anchor" aria-label="anchor" href="#application-add-swagger-ui-"></a></h3>
-<p>Adds endpoint to show <a href="https://swagger.io/tools/swagger-ui/" class="external-link">Swagger UI</a>.</p><div class="section">
+<p>Adds endpoint to show <a href="https://swagger.io/open-source/swagger-ui/" class="external-link">Swagger UI</a>.</p><div class="section">
 <h4 id="usage-6">Usage<a class="anchor" aria-label="anchor" href="#usage-6"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Application</span><span class="op">$</span><span class="fu">add_swagger_ui</span><span class="op">(</span></span>
 <span>  path <span class="op">=</span> <span class="st">"/swagger"</span>,</span>
@@ -1125,32 +1125,32 @@ and workers finish on their own. Default <code>5</code>.</p></dd>
 <span class="r-in"><span><span class="va">say_rq</span> <span class="op">=</span> <span class="va"><a href="Request.html">Request</a></span><span class="op">$</span><span class="fu">new</span><span class="op">(</span>path <span class="op">=</span> <span class="st">"/say/anonym"</span>, parameters_query <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="st">"message"</span> <span class="op">=</span> <span class="st">"Hola"</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="co"># process prepared requests</span></span></span>
 <span class="r-in"><span><span class="va">app</span><span class="op">$</span><span class="fu">process_request</span><span class="op">(</span><span class="va">not_found_rq</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2026-12-18 21:15:24.508018","level":"INFO","name":"MW Logger","pid":3506,"msg":"Incomming request (id 23eb0fde-fb28-11f1-b75c-7ef2d915d22f): /no"}</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2026-12-18 21:15:24.529002","level":"INFO","name":"MW Logger","pid":3506,"msg":"Outgoing response (id 23eb0fde-fb28-11f1-b75c-7ef2d915d22f): 404 Not Found"}</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2026-12-18 21:32:06.954138","level":"INFO","name":"MW Logger","pid":3435,"msg":"Incomming request (id 796c1bcc-fb2a-11f1-825d-7ef2d915d22f): /no"}</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2026-12-18 21:32:06.971144","level":"INFO","name":"MW Logger","pid":3435,"msg":"Outgoing response (id 796c1bcc-fb2a-11f1-825d-7ef2d915d22f): 404 Not Found"}</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> &lt;Ciro Response&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   status code: 404 Not Found</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   content-type: text/plain</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   &lt;Headers&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.1.0; nanonext/1.10.4</span>
 <span class="r-in"><span><span class="va">app</span><span class="op">$</span><span class="fu">process_request</span><span class="op">(</span><span class="va">status_rq</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2026-12-18 21:15:24.592665","level":"INFO","name":"MW Logger","pid":3506,"msg":"Incomming request (id 23eb1b78-fb28-11f1-b75c-7ef2d915d22f): /status"}</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2026-12-18 21:15:24.620076","level":"INFO","name":"MW Logger","pid":3506,"msg":"Outgoing response (id 23eb1b78-fb28-11f1-b75c-7ef2d915d22f): 200 OK"}</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2026-12-18 21:32:07.030169","level":"INFO","name":"MW Logger","pid":3435,"msg":"Incomming request (id 796c3792-fb2a-11f1-825d-7ef2d915d22f): /status"}</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2026-12-18 21:32:07.046116","level":"INFO","name":"MW Logger","pid":3435,"msg":"Outgoing response (id 796c3792-fb2a-11f1-825d-7ef2d915d22f): 200 OK"}</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> &lt;Ciro Response&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   status code: 200 OK</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   content-type: text/plain</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   &lt;Headers&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.1.0; nanonext/1.10.4</span>
 <span class="r-in"><span><span class="va">app</span><span class="op">$</span><span class="fu">process_request</span><span class="op">(</span><span class="va">desc_rq</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2026-12-18 21:15:24.626849","level":"INFO","name":"MW Logger","pid":3506,"msg":"Incomming request (id 23eb2532-fb28-11f1-b75c-7ef2d915d22f): /desc"}</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2026-12-18 21:15:24.627057","level":"INFO","name":"MW Logger","pid":3506,"msg":"Outgoing response (id 23eb2532-fb28-11f1-b75c-7ef2d915d22f): 200 OK"}</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2026-12-18 21:32:07.054224","level":"INFO","name":"MW Logger","pid":3435,"msg":"Incomming request (id 796c4cf0-fb2a-11f1-825d-7ef2d915d22f): /desc"}</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2026-12-18 21:32:07.054694","level":"INFO","name":"MW Logger","pid":3435,"msg":"Outgoing response (id 796c4cf0-fb2a-11f1-825d-7ef2d915d22f): 200 OK"}</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> &lt;Ciro Response&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   status code: 200 OK</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   content-type: text/plain</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   &lt;Headers&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.1.0; nanonext/1.10.4</span>
 <span class="r-in"><span><span class="va">app</span><span class="op">$</span><span class="fu">process_request</span><span class="op">(</span><span class="va">say_rq</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2026-12-18 21:15:24.627645","level":"INFO","name":"MW Logger","pid":3506,"msg":"Incomming request (id 23eb2e92-fb28-11f1-b75c-7ef2d915d22f): /say/anonym"}</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2026-12-18 21:15:24.627878","level":"INFO","name":"MW Logger","pid":3506,"msg":"Outgoing response (id 23eb2e92-fb28-11f1-b75c-7ef2d915d22f): 200 OK"}</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2026-12-18 21:32:07.056123","level":"INFO","name":"MW Logger","pid":3435,"msg":"Incomming request (id 796c5754-fb2a-11f1-825d-7ef2d915d22f): /say/anonym"}</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2026-12-18 21:32:07.056562","level":"INFO","name":"MW Logger","pid":3435,"msg":"Outgoing response (id 796c5754-fb2a-11f1-825d-7ef2d915d22f): 200 OK"}</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> &lt;Ciro Response&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   status code: 200 OK</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   content-type: text/plain</span>
