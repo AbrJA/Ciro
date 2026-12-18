@@ -129,7 +129,10 @@
             "key = worker_key,",
             "setup = worker_setup,",
             "start_hooks = worker_start_hooks,",
-            "shutdown_hooks = worker_shutdown_hooks",
+            "shutdown_hooks = worker_shutdown_hooks,",
+            "plugin_setups = plugin_setups,",
+            "plugin_start_hooks = plugin_start_hooks,",
+            "plugin_shutdown_hooks = plugin_shutdown_hooks",
             ")"
           ),
           keep.source = FALSE
@@ -140,7 +143,10 @@
             worker_key = worker_ctx[[1L]],
             worker_setup = private$worker_setup_fun,
             worker_start_hooks = private$worker_start_hooks,
-            worker_shutdown_hooks = private$worker_shutdown_hooks
+            worker_shutdown_hooks = private$worker_shutdown_hooks,
+            plugin_setups = private$plugin_worker_setups,
+            plugin_start_hooks = private$plugin_start_hooks,
+            plugin_shutdown_hooks = private$plugin_shutdown_hooks
           )
         )
       }

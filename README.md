@@ -31,6 +31,7 @@ non-blocking I/O and a small, expressive R API:
 - [Quick start](#quick-start)
 - [Features](#features)
 - [Handlers and responses](#handlers-and-responses)
+- [Guards, plugins and route groups](#guards-plugins-and-route-groups)
 - [Asynchronous handlers](#asynchronous-handlers)
 - [Micro-batching for async routes](#micro-batching-for-async-routes)
 - [Non-blocking outbound HTTP (deferred handlers)](#non-blocking-outbound-http-deferred-handlers)
@@ -123,6 +124,9 @@ response with `.res$set_content_type()` / `.res$json()`).
   `/health` and `/ready` routes, explicit rolling `$reload()` for background
   handles, parent-to-worker message bus for hot shared-state updates, and a
   Docker production recipe with Caddy TLS/ACME and smoke tests.
+- **Application architecture**: declarative route `guards` (reusable or inline),
+  composable plugins via `app$attach()` with lifecycle hooks, and prefixed
+  nested route groups via `Router` + `app$mount()` flattened at registration.
 - **Application toolkit**: middlewares, CORS, ETag caching, basic/bearer
   authentication, static files, multipart/form-data, cookies, OpenAPI spec
   exposure with Swagger/Redoc/RapiDoc helpers, worker-local state and lifecycle
@@ -151,6 +155,70 @@ authentication (`AuthBackendBasic`, `AuthBackendBearer`), static files
 (`add_static()`), OpenAPI (`add_openapi()`) and Swagger/Redoc/RapiDoc helpers.
 See [inst/examples](https://github.com/AbrJA/ciro/tree/main/inst/examples) for
 runnable applications.
+
+### Guards, plugins and route groups
+
+Reusable guards, small composable plugins and prefixed route groups are
+declarative registration-time sugar: mounting flattens everything into plain
+routes, so the C++ router and fast path see no extra indirection at runtime.
+
+```r
+# Reusable guard: return TRUE to continue or FALSE to stop the request
+app$guard("auth", function(.req, .res) {
+  token <- .req$get_header("authorization")
+  if (!identical(token, paste("Bearer", api_token))) {
+    .res$json(list(error = "unauthorized"), status = 401L)
+    return(FALSE)
+  }
+  .req$context$user <- "alice"
+  TRUE
+})
+
+app$add_get("/me", function(.req, .res) {
+  .res$json(list(user = .req$context$user))
+}, guards = "auth")   # also accepts inline guards or list("auth", fun)
+
+# Small composable plugin: install(app) + optional lifecycle hooks
+app$attach(list(
+  name = "cors",
+  install = function(app) app$append_middleware(CORSMiddleware$new()),
+  worker_setup = function() new.env(parent = emptyenv()),
+  on_worker_start = function(state) { state$ready <- TRUE },
+  on_shutdown = function(state) { state$ready <- FALSE },
+  on_message = function(message) cache$clear()
+))
+
+# Prefixed route group with inherited guards and scalar defaults
+v1 <- Router$new(prefix = "/api/v1", guards = "auth",
+                 async = TRUE, timeout = 2)
+v1$add_get("/users", function(.req, .res) .res$json(list(users = list())))
+v1$add_post("/predict", function(reqs, ctx) lapply(reqs, function(b) list(ok = TRUE)),
+            batch = list(max_size = 32L, max_wait_ms = 5L))
+
+admin <- Router$new(prefix = "/admin", guards = "require_admin")
+admin$add_get("/stats", function(.req, .res) .res$json(list(ok = TRUE)),
+              async = FALSE)
+v1$mount(admin)
+app$mount(v1)   # flattens to /api/v1/users, /api/v1/predict, /api/v1/admin/stats
+```
+
+- **Guards**: registered names are validated when a route is registered (typos
+  fail early). Routes without guards keep the exact C++ fast path. Sync and
+  streaming routes wrap the handler with guards; async, deferred and batch
+  routes run guards in the coordinator before dispatching/queueing, so a
+  `401`/`403` never consumes a worker, batch slot or `max_in_flight` slot.
+- **Plugins**: `attach()` calls `plugin$install(app)` and chains optional
+  `worker_setup`, `on_worker_start`, `on_shutdown` and `on_message` fields with
+  the application's own hooks. A `name` avoids double attachment (warns and
+  skips). Plugin worker state is available to handlers as
+  `.req$context$plugins[[name]]` (`.ctx$plugins[[name]]` in batch handlers);
+  plugin hooks receive that state when `worker_setup` is present, otherwise
+  the application worker state.
+- **Routers**: prefixes are normalized (`/api/` + `ping` -> `/api/ping`);
+  guards concatenate parent -> child -> route; scalar defaults (`async`,
+  `timeout`, `parse_body`, `batch`, `match`) are inherited with child/route
+  overrides. `Router$new()` and `app$mount()` add no runtime overhead because
+  routes are registered as ordinary flat `add_route()` calls.
 
 ## Asynchronous handlers
 

@@ -185,6 +185,14 @@ Application = R6::R6Class(
       private$handler_parse_body = new.env(parent = emptyenv())
       private$handler_batch = new.env(parent = emptyenv())
       private$batch_states = new.env(parent = emptyenv())
+      private$guards = new.env(parent = emptyenv())
+      private$handler_guards = new.env(parent = emptyenv())
+      private$attached_plugins = character(0)
+      private$plugin_worker_setups = list()
+      private$plugin_start_hooks = list()
+      private$plugin_shutdown_hooks = list()
+      private$plugin_seq = 0L
+      private$coordinator_worker_plugin_states = NULL
       private$has_lazy_body = FALSE
       private$max_in_flight = checkmate::assert_int(max_in_flight, lower = 1L, null.ok = TRUE)
       checkmate::assert_number(timeout, lower = 0, finite = TRUE, null.ok = TRUE)
@@ -318,10 +326,18 @@ Application = R6::R6Class(
     #'   synchronous routes. Each HTTP request counts toward `max_in_flight`
     #'   and its timeout; `parse_body = FALSE` is recommended for JSON batches
     #'   so bodies are decoded in the worker. Default `NULL`.
+    #' @param guards Optional guard(s) for the route: a registered guard name
+    #'   (see `Application$guard()`), a function `function(.req, .res)` that
+    #'   returns `TRUE`/`FALSE` (returning `FALSE` stops the request), or a
+    #'   list mixing both. On asynchronous, deferred and batch routes guards
+    #'   run in the coordinator before dispatching/queueing work; on sync and
+    #'   streaming routes they run inline before the handler. `NULL` (default)
+    #'   adds no guard and leaves the C++ fast path untouched.
     #' @param ... Not used.
     add_route = function(path, method, handler, match = c("exact", "partial", "regex"),
                          async = NULL, stream = FALSE, defer = FALSE,
-                         timeout = NULL, parse_body = TRUE, batch = NULL, ...) {
+                         timeout = NULL, parse_body = TRUE, batch = NULL,
+                         guards = NULL, ...) {
       parse_body_missing = missing(parse_body)
       checkmate::assert_string(path, min.chars = 1L, pattern = "^/")
       checkmate::assert_choice(method, private$supported_methods)
@@ -344,6 +360,7 @@ Application = R6::R6Class(
         stop("deferred handlers cannot be combined with stream = TRUE or async = TRUE")
       }
       match = match.arg(match)
+      resolved_guards = private$resolve_guards(guards)
       is_async = if (is.null(async)) !identical(self$executor, "sync") else isTRUE(async)
       batch_spec = NULL
       if (!is.null(batch)) {
@@ -356,7 +373,7 @@ Application = R6::R6Class(
       # Add router if no exists
       router = private$routes[[method]]
       if (is.null(router)) {
-        router = Router$new()
+        router = PathRouter$new()
         private$routes[[method]] = router
       }
       # Generate ID for handler
@@ -365,6 +382,9 @@ Application = R6::R6Class(
       private$handler_parse_body[[id]] = isTRUE(parse_body)
       if (!is.null(batch_spec)) {
         private$handler_batch[[id]] = batch_spec
+      }
+      if (length(resolved_guards) > 0L) {
+        private$handler_guards[[id]] = resolved_guards
       }
 
       # Add path
@@ -378,7 +398,11 @@ Application = R6::R6Class(
         self$stream_enabled = TRUE
         private$handler_async[[id]] = FALSE
         private$handler_defer[[id]] = FALSE
-        private$handlers[[id]] = compiler::cmpfun(handler)
+        handler = compiler::cmpfun(handler)
+        if (length(resolved_guards) > 0L) {
+          handler = private$wrap_guards(handler, resolved_guards)
+        }
+        private$handlers[[id]] = handler
         private$stream_routes[[length(private$stream_routes) + 1L]] = list(
           path = path, method = method, match = match, kind = "stream"
         )
@@ -404,6 +428,8 @@ Application = R6::R6Class(
           # keep the serialized handler payload small when the closure
           # captures its factory environment (which may contain the app)
           handler = .prune_handler_env(handler)
+        } else if (length(resolved_guards) > 0L) {
+          handler = private$wrap_guards(handler, resolved_guards)
         }
         private$handlers[[id]] = handler
         private$handler_async[[id]] = is_async
@@ -545,6 +571,121 @@ Application = R6::R6Class(
       return(invisible(self))
     },
     #' @description
+    #' Registers a reusable route guard. A guard is a function
+    #' `function(.req, .res)` that runs before the handler and returns `TRUE`
+    #' to continue or `FALSE` to stop the request (typically after setting an
+    #' error status/body on `.res`); it may also throw via `stop()` or
+    #' `raise(HTTPError$...)`. Guards are resolved when routes are registered
+    #' (`add_route(..., guards = ...)`) so unknown names fail early and routes
+    #' without guards keep the C++ fast path unchanged.
+    #' @param name Unique guard name.
+    #' @param fun Guard function `function(.req, .res)`.
+    #' @return `self` invisibly.
+    guard = function(name, fun) {
+      checkmate::assert_string(name, min.chars = 1L)
+      checkmate::assert_function(fun, nargs = 2L)
+      private$guards[[name]] = fun
+      return(invisible(self))
+    },
+    #' @description
+    #' Attaches a small composable plugin. A plugin is a list (or R6 object /
+    #' environment) with an `install(app)` function and optional lifecycle
+    #' fields: `name` (string, avoids attaching twice), `worker_setup`
+    #' (zero-argument function returning per-worker plugin state),
+    #' `on_worker_start`/`on_shutdown` (functions taking zero or one argument,
+    #' receiving the plugin state when `worker_setup` is present, otherwise
+    #' the application worker state) and `on_message` (broadcast callback).
+    #' Plugin worker state is exposed to handlers as
+    #' `request$context$plugins[[name]]` (and `.ctx$plugins[[name]]` in batch
+    #' handlers); plugin lifecycle hooks are chained with the application's
+    #' own hooks.
+    #' @param plugin Plugin list/environment with `install(app)`.
+    #' @return `self` invisibly.
+    attach = function(plugin) {
+      if (!(is.list(plugin) || is.environment(plugin))) {
+        stop("plugin must be a list or environment with an install(app) function", call. = FALSE)
+      }
+      field = function(name) {
+        tryCatch(plugin[[name]], error = function(e) NULL)
+      }
+      install_fun = field("install")
+      if (!is.function(install_fun)) {
+        stop("plugin must provide an install(app) function", call. = FALSE)
+      }
+      name = field("name")
+      if (!is.null(name)) {
+        checkmate::assert_string(name, min.chars = 1L)
+        if (name %in% private$attached_plugins) {
+          warning(sprintf("plugin '%s' is already attached", name), call. = FALSE)
+          return(invisible(self))
+        }
+      }
+      worker_setup_fun = field("worker_setup")
+      start_fun = field("on_worker_start")
+      shutdown_fun = field("on_shutdown")
+      message_fun = field("on_message")
+      if (!is.null(worker_setup_fun)) {
+        checkmate::assert_function(worker_setup_fun, nargs = 0L)
+      }
+      validate_hook = function(f, label) {
+        if (is.null(f)) return(invisible(NULL))
+        checkmate::assert_function(f)
+        if (length(formals(f)) > 1L) {
+          stop(sprintf("%s callback must take zero or one argument", label), call. = FALSE)
+        }
+        invisible(NULL)
+      }
+      validate_hook(start_fun, "on_worker_start")
+      validate_hook(shutdown_fun, "on_shutdown")
+      if (!is.null(message_fun)) {
+        checkmate::assert_function(message_fun, nargs = 1L)
+      }
+      private$plugin_seq = private$plugin_seq + 1L
+      label = if (!is.null(name)) name else sprintf("plugin%d", private$plugin_seq)
+      install_fun(self)
+      if (!is.null(name)) {
+        private$attached_plugins = c(private$attached_plugins, name)
+      }
+      if (!is.null(worker_setup_fun)) {
+        private$plugin_worker_setups[[label]] = worker_setup_fun
+      }
+      if (!is.null(start_fun)) {
+        private$plugin_start_hooks[[length(private$plugin_start_hooks) + 1L]] =
+          list(name = label, fun = start_fun)
+      }
+      if (!is.null(shutdown_fun)) {
+        private$plugin_shutdown_hooks[[length(private$plugin_shutdown_hooks) + 1L]] =
+          list(name = label, fun = shutdown_fun)
+      }
+      if (!is.null(message_fun)) {
+        self$on_message(message_fun)
+      }
+      if (!is.null(worker_setup_fun) || !is.null(start_fun) || !is.null(shutdown_fun)) {
+        private$refresh_worker_lifecycle()
+      }
+      return(invisible(self))
+    },
+    #' @description
+    #' Mounts a [Router] group into the application. All routes (including
+    #' nested routers) are flattened at mount time into plain `add_route()`
+    #' calls with joined prefixes, concatenated guards and inherited defaults
+    #' (`async`, `timeout`, `parse_body`, `batch`, `match`). Unknown guard
+    #' names fail at mount time.
+    #' @param router A [Router] object.
+    #' @return `self` invisibly.
+    mount = function(router) {
+      checkmate::assert_r6(router, classes = "Router")
+      specs = .router_flatten(router)
+      for (spec in specs) {
+        args = c(
+          list(path = spec$path, method = spec$method, handler = spec$handler),
+          spec$options
+        )
+        do.call(self$add_route, args)
+      }
+      return(invisible(self))
+    },
+    #' @description
     #' Registers a callback invoked in every [serve()] worker process when the
     #' parent calls `CiroServe$broadcast(message)`. Useful for cache
     #' invalidation or hot-reload side effects shared by all worker
@@ -644,11 +785,18 @@ Application = R6::R6Class(
           }
         }
       }
-      if (isTRUE(private$worker_lifecycle_enabled) &&
-          !exists("worker", envir = request$context, inherits = FALSE)) {
-        worker_state = private$ensure_coordinator_worker_state()
-        if (!is.null(worker_state)) {
-          request$context$worker = worker_state
+      if (isTRUE(private$worker_lifecycle_enabled)) {
+        need_worker = !exists("worker", envir = request$context, inherits = FALSE)
+        need_plugins = !exists("plugins", envir = request$context, inherits = FALSE)
+        if (need_worker || need_plugins) {
+          worker_state = private$ensure_coordinator_worker_state()
+          if (!is.null(worker_state) && need_worker) {
+            request$context$worker = worker_state
+          }
+          plugin_states = private$coordinator_worker_plugin_states
+          if (!is.null(plugin_states) && need_plugins) {
+            request$context$plugins = plugin_states
+          }
         }
       }
 
@@ -737,15 +885,19 @@ Application = R6::R6Class(
           } else if (is.na(handler_id)) {
             private$apply_error(self$HTTPError$method_not_allowed(), request, response)
           } else if (isTRUE(private$handler_async[[handler_id]])) {
-            task = tryCatch(
-              private$dispatch_async(request, response, handler_id, 1L),
-              error = function(e) {
-                private$apply_error(e, request, response)
-                NULL
-              }
-            )
+            if (private$guards_pass(request, response, handler_id)) {
+              task = tryCatch(
+                private$dispatch_async(request, response, handler_id, 1L),
+                error = function(e) {
+                  private$apply_error(e, request, response)
+                  NULL
+                }
+              )
+            }
           } else if (isTRUE(private$handler_defer[[handler_id]])) {
-            return(private$dispatch_deferred(request, response, handler_id, 1L))
+            if (private$guards_pass(request, response, handler_id)) {
+              return(private$dispatch_deferred(request, response, handler_id, 1L))
+            }
           } else {
             tryCatch(
               private$handlers[[handler_id]](request, response),
@@ -848,25 +1000,32 @@ Application = R6::R6Class(
             handler_id = private$match_handler(request, response, log_trace)
           }
           if (!is.null(handler_id)) {
-            if (isTRUE(private$handler_async[[handler_id]])) {
-              task = private$dispatch_async(request, response, handler_id, mw_called)
-            } else if (isTRUE(private$handler_defer[[handler_id]])) {
-              deferred = private$dispatch_deferred(request, response, handler_id, mw_called)
-            } else {
-              FUN = private$handlers[[handler_id]]
-              if (log_trace) {
-                logger$trace(
-                  "",
-                  context = list(
-                    request_id = request$id,
-                    message = sprintf("call handler '%s'", handler_id)
-                  )
-                )
-              }
-              if (expanded) {
-                private$run_guarded(FUN(request, response), request, response)
+            guards_ok = TRUE
+            if (isTRUE(private$handler_async[[handler_id]]) ||
+                isTRUE(private$handler_defer[[handler_id]])) {
+              guards_ok = private$guards_pass(request, response, handler_id)
+            }
+            if (guards_ok) {
+              if (isTRUE(private$handler_async[[handler_id]])) {
+                task = private$dispatch_async(request, response, handler_id, mw_called)
+              } else if (isTRUE(private$handler_defer[[handler_id]])) {
+                deferred = private$dispatch_deferred(request, response, handler_id, mw_called)
               } else {
-                FUN(request, response)
+                FUN = private$handlers[[handler_id]]
+                if (log_trace) {
+                  logger$trace(
+                    "",
+                    context = list(
+                      request_id = request$id,
+                      message = sprintf("call handler '%s'", handler_id)
+                    )
+                  )
+                }
+                if (expanded) {
+                  private$run_guarded(FUN(request, response), request, response)
+                } else {
+                  FUN(request, response)
+                }
               }
             }
           }
@@ -1177,6 +1336,14 @@ Application = R6::R6Class(
     handler_parse_body = NULL,
     handler_batch = NULL,
     batch_states = NULL,
+    guards = NULL,
+    handler_guards = NULL,
+    attached_plugins = NULL,
+    plugin_worker_setups = NULL,
+    plugin_start_hooks = NULL,
+    plugin_shutdown_hooks = NULL,
+    plugin_seq = 0L,
+    coordinator_worker_plugin_states = NULL,
     has_lazy_body = FALSE,
     metrics_env = NULL,
     max_in_flight = NULL,
@@ -1321,13 +1488,78 @@ Application = R6::R6Class(
       return(isTRUE(private$handler_async[[handler_id]]))
     },
     #------------------------------------------------------------------------
+    resolve_guards = function(guards) {
+      if (is.null(guards)) {
+        return(list())
+      }
+      flatten = function(g) {
+        if (is.null(g)) {
+          return(list())
+        }
+        if (is.character(g)) {
+          if (length(g) == 0L) {
+            return(list())
+          }
+          lapply(g, function(nm) {
+            if (!nzchar(nm)) {
+              stop("guard name must be non-empty", call. = FALSE)
+            }
+            fun = private$guards[[nm]]
+            if (is.null(fun)) {
+              stop("unknown guard: ", nm, call. = FALSE)
+            }
+            fun
+          })
+        } else if (is.function(g)) {
+          checkmate::assert_function(g)
+          list(g)
+        } else if (is.list(g)) {
+          do.call(c, lapply(g, flatten))
+        } else {
+          stop("guards must be registered names or functions", call. = FALSE)
+        }
+      }
+      resolved = flatten(guards)
+      if (is.null(resolved)) list() else resolved
+    },
+    #------------------------------------------------------------------------
+    guards_pass = function(request, response, handler_id) {
+      guards = private$handler_guards[[handler_id]]
+      if (is.null(guards) || length(guards) == 0L) {
+        return(TRUE)
+      }
+      for (g in guards) {
+        if (isFALSE(g(request, response))) {
+          return(FALSE)
+        }
+      }
+      TRUE
+    },
+    #------------------------------------------------------------------------
+    wrap_guards = function(handler, guards) {
+      force(handler)
+      force(guards)
+      function(request, response) {
+        for (g in guards) {
+          if (isFALSE(g(request, response))) {
+            return(invisible(NULL))
+          }
+        }
+        handler(request, response)
+      }
+    },
+    #------------------------------------------------------------------------
     refresh_worker_lifecycle = function() {
       private$worker_lifecycle_enabled = !is.null(private$worker_setup_fun) ||
         length(private$worker_start_hooks) > 0L ||
-        length(private$worker_shutdown_hooks) > 0L
+        length(private$worker_shutdown_hooks) > 0L ||
+        length(private$plugin_worker_setups) > 0L ||
+        length(private$plugin_start_hooks) > 0L ||
+        length(private$plugin_shutdown_hooks) > 0L
       private$worker_ctx_version = private$worker_ctx_version + 1L
       private$worker_ctx_cache = NULL
       private$coordinator_worker_state = NULL
+      private$coordinator_worker_plugin_states = NULL
       private$coordinator_worker_ready = FALSE
       invisible(NULL)
     },
@@ -1341,7 +1573,10 @@ Application = R6::R6Class(
         boot = list(
           setup = private$worker_setup_fun,
           start_hooks = private$worker_start_hooks,
-          shutdown_hooks = private$worker_shutdown_hooks
+          shutdown_hooks = private$worker_shutdown_hooks,
+          plugin_setups = private$plugin_worker_setups,
+          plugin_start_hooks = private$plugin_start_hooks,
+          plugin_shutdown_hooks = private$plugin_shutdown_hooks
         )
         file = file.path(
           tempdir(),
@@ -1363,8 +1598,21 @@ Application = R6::R6Class(
         return(private$coordinator_worker_state)
       }
       ctx = private$get_worker_ctx()
-      wctx = .worker_context_ensure(ctx[[1L]], ctx[[2L]])
+      wctx = .worker_context_init(
+        ctx[[1L]],
+        setup = private$worker_setup_fun,
+        start_hooks = private$worker_start_hooks,
+        shutdown_hooks = private$worker_shutdown_hooks,
+        plugin_setups = private$plugin_worker_setups,
+        plugin_start_hooks = private$plugin_start_hooks,
+        plugin_shutdown_hooks = private$plugin_shutdown_hooks
+      )
       private$coordinator_worker_state = wctx$state
+      private$coordinator_worker_plugin_states = if (isTRUE(wctx$has_plugin_states)) {
+        wctx$plugin_states
+      } else {
+        NULL
+      }
       private$coordinator_worker_ready = TRUE
       private$coordinator_worker_state
     },
@@ -1378,6 +1626,7 @@ Application = R6::R6Class(
         .worker_context_shutdown(ctx[[1L]])
       }
       private$coordinator_worker_ready = FALSE
+      private$coordinator_worker_plugin_states = NULL
       invisible(NULL)
     },
     #------------------------------------------------------------------------
@@ -1619,11 +1868,18 @@ Application = R6::R6Class(
       if (exists("worker", envir = request$context, inherits = FALSE)) {
         worker_state = get("worker", envir = request$context, inherits = FALSE)
       }
+      plugin_states = NULL
+      if (exists("plugins", envir = request$context, inherits = FALSE)) {
+        plugin_states = get("plugins", envir = request$context, inherits = FALSE)
+      }
       # Per-request objects: the handler may hold references to them from
       # promise callbacks after process_request() returns.
       def_request = private$acquire_task_request(cpp_request_to_data(request))
       if (!is.null(worker_state)) {
         def_request$context$worker = worker_state
+      }
+      if (!is.null(plugin_states)) {
+        def_request$context$plugins = plugin_states
       }
       if (!is.null(timeout)) {
         def_request$context$timeout = timeout

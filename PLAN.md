@@ -148,6 +148,13 @@ conservando la API pública actual: `Application$new()`, `add_get/add_post/...`,
       `/batch` en bench.R (mizu ~320 vs mirai ~415 req/s, limitado por el
       coordinador); NNG rechaza cuerpos > 1 MiB con 400 antes de Ciro
       (documentado en Known limitations).
+- [x] Usabilidad/arquitectura: `app$guard()` + `add_route(guards=)`
+      (coordinador antes de encolar en async/defer/batch, sin overhead en rutas
+      sin guards), `app$attach(plugin)` con install/hooks/worker_setup y estado
+      `request$context$plugins` (`.ctx$plugins` en batch), y `Router` publico
+      con prefijos, anidamiento y herencia de opciones via `app$mount()`
+      (PathRouter interno renombrado). Tests: `test-guards-plugins.R`,
+      `test-router.R`.
 - [x] Ergonomia y API: `app$run(port = ...)` (Quick start sin
       `BackendNanonext`), `BackendNanonext$start(port = ...)` con alias
       `http_port`; helpers `Response$json()`/`Response$text()` y

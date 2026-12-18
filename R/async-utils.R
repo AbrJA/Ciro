@@ -18,6 +18,7 @@
 .request_to_data = function(request) {
   ctx = as.list(request$context, all.names = TRUE)
   ctx[["worker"]] = NULL
+  ctx[["plugins"]] = NULL
   list(
     path = request$path,
     method = request$method,
@@ -162,6 +163,9 @@
         if (!is.null(wctx) && !is.null(wctx$state)) {
           request$context$worker = wctx$state
         }
+        if (!is.null(wctx) && isTRUE(wctx$has_plugin_states)) {
+          request$context$plugins = wctx$plugin_states
+        }
       }
       FUN(request, response)
     },
@@ -207,10 +211,14 @@
   res = tryCatch(
     {
       wctx_state = NULL
+      wctx_plugins = NULL
       if (!is.null(worker_ctx)) {
         wctx = Ciro:::.worker_context_ensure(worker_ctx[[1L]], worker_ctx[[2L]])
         if (!is.null(wctx)) {
           wctx_state = wctx$state
+          if (isTRUE(wctx$has_plugin_states)) {
+            wctx_plugins = wctx$plugin_states
+          }
         }
       }
       reqs = if (isTRUE(batch_lazy_decode)) {
@@ -229,6 +237,7 @@
       ctx = list(
         shared = if (is.null(batch_shared)) list() else batch_shared,
         worker = wctx_state,
+        plugins = if (is.null(wctx_plugins)) list() else wctx_plugins,
         content_type = batch_content_type
       )
       k = length(reqs)

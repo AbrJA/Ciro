@@ -20,18 +20,27 @@
   }
 }
 
-.worker_context_init = function(key, setup, start_hooks, shutdown_hooks) {
+.worker_context_init = function(key, setup, start_hooks, shutdown_hooks,
+                                plugin_setups = NULL, plugin_start_hooks = NULL,
+                                plugin_shutdown_hooks = NULL) {
   existing = .worker_contexts[[key]]
   if (!is.null(existing)) {
     return(existing)
   }
+  plugin_setups = if (is.null(plugin_setups)) list() else plugin_setups
+  plugin_start_hooks = if (is.null(plugin_start_hooks)) list() else plugin_start_hooks
+  plugin_shutdown_hooks = if (is.null(plugin_shutdown_hooks)) list() else plugin_shutdown_hooks
   ctx = new.env(parent = emptyenv())
   ctx$key = key
   ctx$pid = Sys.getpid()
   ctx$state = NULL
+  ctx$plugin_states = new.env(parent = emptyenv())
+  ctx$has_plugin_states = length(plugin_setups) > 0L
   ctx$shutdown_done = FALSE
   ctx$start_hooks = if (is.null(start_hooks)) list() else start_hooks
   ctx$shutdown_hooks = if (is.null(shutdown_hooks)) list() else shutdown_hooks
+  ctx$plugin_start_hooks = plugin_start_hooks
+  ctx$plugin_shutdown_hooks = plugin_shutdown_hooks
   .worker_contexts[[key]] = ctx
   tryCatch({
     if (!is.null(setup)) {
@@ -40,11 +49,22 @@
     for (fun in ctx$start_hooks) {
       .worker_call_hook(fun, ctx$state)
     }
+    for (nm in names(plugin_setups)) {
+      assign(nm, plugin_setups[[nm]](), envir = ctx$plugin_states)
+    }
+    for (item in plugin_start_hooks) {
+      st = if (exists(item$name, envir = ctx$plugin_states, inherits = FALSE)) {
+        get(item$name, envir = ctx$plugin_states, inherits = FALSE)
+      } else {
+        ctx$state
+      }
+      .worker_call_hook(item$fun, st)
+    }
   }, error = function(e) {
     rm(list = key, envir = .worker_contexts)
     stop(e)
   })
-  if (length(ctx$shutdown_hooks) > 0L) {
+  if (length(ctx$shutdown_hooks) > 0L || length(plugin_shutdown_hooks) > 0L) {
     reg.finalizer(ctx, function(e) .worker_context_shutdown(key), onexit = TRUE)
   }
   ctx
@@ -66,7 +86,10 @@
     key,
     setup = boot$setup,
     start_hooks = boot$start_hooks,
-    shutdown_hooks = boot$shutdown_hooks
+    shutdown_hooks = boot$shutdown_hooks,
+    plugin_setups = boot$plugin_setups,
+    plugin_start_hooks = boot$plugin_start_hooks,
+    plugin_shutdown_hooks = boot$plugin_shutdown_hooks
   )
 }
 
@@ -78,6 +101,14 @@
   ctx$shutdown_done = TRUE
   for (fun in ctx$shutdown_hooks) {
     try(.worker_call_hook(fun, ctx$state), silent = TRUE)
+  }
+  for (item in ctx$plugin_shutdown_hooks) {
+    st = if (exists(item$name, envir = ctx$plugin_states, inherits = FALSE)) {
+      get(item$name, envir = ctx$plugin_states, inherits = FALSE)
+    } else {
+      ctx$state
+    }
+    try(.worker_call_hook(item$fun, st), silent = TRUE)
   }
   invisible(NULL)
 }

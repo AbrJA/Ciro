@@ -1,11 +1,11 @@
-# Test Router class
+# Test PathRouter class
 
 # import functions
-Router = Ciro:::Router
+Router = Ciro:::PathRouter
 
 # Test empty object
 r = Router$new()
-expect_true(inherits(r, "Router"))
+expect_true(inherits(r, "PathRouter"))
 expect_equal(r$size(), 0L)
 expect_null(r$paths)
 

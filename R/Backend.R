@@ -93,6 +93,11 @@ BackendNanonext = R6::R6Class(
       } else {
         NULL
       }
+      worker_plugins = if (!isTRUE(background)) {
+        app_priv$coordinator_worker_plugin_states
+      } else {
+        NULL
+      }
       max_body = app_priv$max_body
       max_streams = app_priv$max_streams
       private$max_streams = max_streams
@@ -407,7 +412,7 @@ BackendNanonext = R6::R6Class(
         }
         response = app_priv$response
         res = tryCatch(
-          cpp_http_sync(req, request, response, app, app_priv, headers_to_split, worker_state),
+          cpp_http_sync(req, request, response, app, app_priv, headers_to_split, worker_state, worker_plugins),
           error = function(e) {
             apply_error_fn(e, request, response)
             -1L

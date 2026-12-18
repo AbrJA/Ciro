@@ -13,8 +13,8 @@ cpp_sync_dispatch <- function(request, response, self, priv) {
     .Call(`_Ciro_cpp_sync_dispatch`, request, response, self, priv)
 }
 
-cpp_http_sync <- function(req, request, response, self, priv, headers_to_split, worker_state) {
-    .Call(`_Ciro_cpp_http_sync`, req, request, response, self, priv, headers_to_split, worker_state)
+cpp_http_sync <- function(req, request, response, self, priv, headers_to_split, worker_state, worker_plugins) {
+    .Call(`_Ciro_cpp_http_sync`, req, request, response, self, priv, headers_to_split, worker_state, worker_plugins)
 }
 
 cpp_fill_request_from_data <- function(request, data) {

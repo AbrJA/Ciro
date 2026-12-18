@@ -154,6 +154,9 @@ asynchronous handlers (\code{mirai} daemons or \code{mizu} pool size).}
     \item \href{#method-Application-add_openapi}{\code{Application$add_openapi()}}
     \item \href{#method-Application-add_swagger_ui}{\code{Application$add_swagger_ui()}}
     \item \href{#method-Application-append_middleware}{\code{Application$append_middleware()}}
+    \item \href{#method-Application-guard}{\code{Application$guard()}}
+    \item \href{#method-Application-attach}{\code{Application$attach()}}
+    \item \href{#method-Application-mount}{\code{Application$mount()}}
     \item \href{#method-Application-on_message}{\code{Application$on_message()}}
     \item \href{#method-Application-worker_setup}{\code{Application$worker_setup()}}
     \item \href{#method-Application-on_worker_start}{\code{Application$on_worker_start()}}
@@ -258,6 +261,7 @@ disables the limit.}
   timeout = NULL,
   parse_body = TRUE,
   batch = NULL,
+  guards = NULL,
   ...
 )}
     \if{html}{\out{</div>}}
@@ -342,6 +346,13 @@ registration; batching cannot be combined with \code{stream}, \code{defer} or
 synchronous routes. Each HTTP request counts toward \code{max_in_flight}
 and its timeout; \code{parse_body = FALSE} is recommended for JSON batches
 so bodies are decoded in the worker. Default \code{NULL}.}
+      \item{\code{guards}}{Optional guard(s) for the route: a registered guard name
+(see \code{Application$guard()}), a function \verb{function(.req, .res)} that
+returns \code{TRUE}/\code{FALSE} (returning \code{FALSE} stops the request), or a
+list mixing both. On asynchronous, deferred and batch routes guards
+run in the coordinator before dispatching/queueing work; on sync and
+streaming routes they run inline before the handler. \code{NULL} (default)
+adds no guard and leaves the C++ fast path untouched.}
       \item{\code{...}}{Not used.}
     }
     \if{html}{\out{</div>}}
@@ -518,6 +529,93 @@ available methods.
       \item{\code{mw}}{\link{Middleware} object.}
     }
     \if{html}{\out{</div>}}
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-Application-guard"></a>}}
+\if{latex}{\out{\hypertarget{method-Application-guard}{}}}
+\subsection{\code{Application$guard()}}{
+  Registers a reusable route guard. A guard is a function
+\verb{function(.req, .res)} that runs before the handler and returns \code{TRUE}
+to continue or \code{FALSE} to stop the request (typically after setting an
+error status/body on \code{.res}); it may also throw via \code{stop()} or
+\code{raise(HTTPError$...)}. Guards are resolved when routes are registered
+(\code{add_route(..., guards = ...)}) so unknown names fail early and routes
+without guards keep the C++ fast path unchanged.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{Application$guard(name, fun)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{name}}{Unique guard name.}
+      \item{\code{fun}}{Guard function \verb{function(.req, .res)}.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    \code{self} invisibly.
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-Application-attach"></a>}}
+\if{latex}{\out{\hypertarget{method-Application-attach}{}}}
+\subsection{\code{Application$attach()}}{
+  Attaches a small composable plugin. A plugin is a list (or R6 object /
+environment) with an \code{install(app)} function and optional lifecycle
+fields: \code{name} (string, avoids attaching twice), \code{worker_setup}
+(zero-argument function returning per-worker plugin state),
+\code{on_worker_start}/\code{on_shutdown} (functions taking zero or one argument,
+receiving the plugin state when \code{worker_setup} is present, otherwise
+the application worker state) and \code{on_message} (broadcast callback).
+Plugin worker state is exposed to handlers as
+\code{request$context$plugins[[name]]} (and \code{.ctx$plugins[[name]]} in batch
+handlers); plugin lifecycle hooks are chained with the application's
+own hooks.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{Application$attach(plugin)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{plugin}}{Plugin list/environment with \code{install(app)}.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    \code{self} invisibly.
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-Application-mount"></a>}}
+\if{latex}{\out{\hypertarget{method-Application-mount}{}}}
+\subsection{\code{Application$mount()}}{
+  Mounts a \link{Router} group into the application. All routes (including
+nested routers) are flattened at mount time into plain \code{add_route()}
+calls with joined prefixes, concatenated guards and inherited defaults
+(\code{async}, \code{timeout}, \code{parse_body}, \code{batch}, \code{match}). Unknown guard
+names fail at mount time.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{Application$mount(router)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{router}}{A \link{Router} object.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    \code{self} invisibly.
   }
 }
 

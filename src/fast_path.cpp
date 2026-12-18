@@ -219,15 +219,21 @@ SEXP cpp_sync_dispatch(SEXP request, SEXP response, SEXP self, SEXP priv) {
 //   NULL = fast conditions not met (caller runs the regular R pipeline)
 // [[Rcpp::export(rng = false)]]
 SEXP cpp_http_sync(SEXP req, SEXP request, SEXP response, SEXP self,
-                   SEXP priv, SEXP headers_to_split, SEXP worker_state) {
+                   SEXP priv, SEXP headers_to_split, SEXP worker_state,
+                   SEXP worker_plugins) {
   if (!fast_conditions_ok(self, priv)) {
     return R_NilValue;
   }
   cpp_set_request(request, req, headers_to_split);
-  if (!Rf_isNull(worker_state)) {
+  if (!Rf_isNull(worker_state) || !Rf_isNull(worker_plugins)) {
     SEXP ctx = ciro_env_get(request, "context");
     if (Rf_isEnvironment(ctx)) {
-      ciro_env_set(ctx, "worker", worker_state);
+      if (!Rf_isNull(worker_state)) {
+        ciro_env_set(ctx, "worker", worker_state);
+      }
+      if (!Rf_isNull(worker_plugins)) {
+        ciro_env_set(ctx, "plugins", worker_plugins);
+      }
     }
   }
   int st = dispatch_core(request, response, self, priv);
@@ -324,7 +330,7 @@ void cpp_fill_response_from_data(SEXP response, SEXP data) {
   fill_context_env(response, data);
 }
 
-static SEXP env_to_list_data(SEXP env, bool skip_worker = false) {
+static SEXP env_to_list_data(SEXP env, bool skip_internal = false) {
   if (!Rf_isEnvironment(env)) {
     return Rf_allocVector(VECSXP, 0);
   }
@@ -334,7 +340,8 @@ static SEXP env_to_list_data(SEXP env, bool skip_worker = false) {
   for (R_xlen_t i = 0; i < n; ++i) {
     SEXP nm = STRING_ELT(names, i);
     if (nm == NA_STRING) continue;
-    if (skip_worker && strcmp(CHAR(nm), "worker") == 0) continue;
+    if (skip_internal && (strcmp(CHAR(nm), "worker") == 0 ||
+                          strcmp(CHAR(nm), "plugins") == 0)) continue;
     ++m;
   }
   SEXP out = PROTECT(Rf_allocVector(VECSXP, m));
@@ -343,7 +350,8 @@ static SEXP env_to_list_data(SEXP env, bool skip_worker = false) {
   for (R_xlen_t i = 0; i < n; ++i) {
     SEXP nm = STRING_ELT(names, i);
     if (nm == NA_STRING) continue;
-    if (skip_worker && strcmp(CHAR(nm), "worker") == 0) continue;
+    if (skip_internal && (strcmp(CHAR(nm), "worker") == 0 ||
+                          strcmp(CHAR(nm), "plugins") == 0)) continue;
     SET_STRING_ELT(out_names, j, nm);
     SET_VECTOR_ELT(out, j, ciro_env_get(env, CHAR(nm)));
     ++j;

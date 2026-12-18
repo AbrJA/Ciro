@@ -219,7 +219,7 @@ list_named = function(length = 0, names = paste0("V", character(length))) {
   fun2
 }
 
-# Normalizes a registered route path the same way Router$prepare_path does.
+# Normalizes a registered route path the same way PathRouter$prepare_path does.
 .prepare_route_path = function(path, match) {
   if (match %in% c("exact", "regex") && nchar(path) > 1 && endsWith(path, "/")) {
     path = substr(path, 1, nchar(path) - 1)

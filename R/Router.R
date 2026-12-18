@@ -1,12 +1,12 @@
-#' @title Creates Router object.
+#' @title Creates PathRouter object.
 #'
 #' @description
-#' Creates Router object.
+#' Creates PathRouter object.
 #'
 #' @keywords internal
 #'
 #' @examples
-#' r = Ciro:::Router$new()
+#' r = Ciro:::PathRouter$new()
 #' r$add_path("/test", "exact", "testid")
 #' r$add_path("/area", "partial", "areaid")
 #' r$add_path("/template/{variable}", "regex", "templateid")
@@ -15,13 +15,13 @@
 #' r$match_path("/template/12345") # templateid
 #' attr(r$match_path("/template/12345"), "parameters_path") # variables values
 #'
-Router = R6::R6Class(
-  classname = "Router",
+PathRouter = R6::R6Class(
+  classname = "PathRouter",
   public = list(
     #' @field paths All added paths as is (with templates placeholders).
     paths = NULL,
     #' @description
-    #' Creates Router object.
+    #' Creates PathRouter object.
     initialize = function() {
       private$exact = new.env()
       private$partial = new.env()

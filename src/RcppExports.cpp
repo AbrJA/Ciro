@@ -44,8 +44,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // cpp_http_sync
-SEXP cpp_http_sync(SEXP req, SEXP request, SEXP response, SEXP self, SEXP priv, SEXP headers_to_split, SEXP worker_state);
-RcppExport SEXP _Ciro_cpp_http_sync(SEXP reqSEXP, SEXP requestSEXP, SEXP responseSEXP, SEXP selfSEXP, SEXP privSEXP, SEXP headers_to_splitSEXP, SEXP worker_stateSEXP) {
+SEXP cpp_http_sync(SEXP req, SEXP request, SEXP response, SEXP self, SEXP priv, SEXP headers_to_split, SEXP worker_state, SEXP worker_plugins);
+RcppExport SEXP _Ciro_cpp_http_sync(SEXP reqSEXP, SEXP requestSEXP, SEXP responseSEXP, SEXP selfSEXP, SEXP privSEXP, SEXP headers_to_splitSEXP, SEXP worker_stateSEXP, SEXP worker_pluginsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< SEXP >::type req(reqSEXP);
@@ -55,7 +55,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< SEXP >::type priv(privSEXP);
     Rcpp::traits::input_parameter< SEXP >::type headers_to_split(headers_to_splitSEXP);
     Rcpp::traits::input_parameter< SEXP >::type worker_state(worker_stateSEXP);
-    rcpp_result_gen = Rcpp::wrap(cpp_http_sync(req, request, response, self, priv, headers_to_split, worker_state));
+    Rcpp::traits::input_parameter< SEXP >::type worker_plugins(worker_pluginsSEXP);
+    rcpp_result_gen = Rcpp::wrap(cpp_http_sync(req, request, response, self, priv, headers_to_split, worker_state, worker_plugins));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -315,7 +316,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_Ciro_cpp_request_needs_middleware", (DL_FUNC) &_Ciro_cpp_request_needs_middleware, 1},
     {"_Ciro_cpp_response_fast", (DL_FUNC) &_Ciro_cpp_response_fast, 1},
     {"_Ciro_cpp_sync_dispatch", (DL_FUNC) &_Ciro_cpp_sync_dispatch, 4},
-    {"_Ciro_cpp_http_sync", (DL_FUNC) &_Ciro_cpp_http_sync, 7},
+    {"_Ciro_cpp_http_sync", (DL_FUNC) &_Ciro_cpp_http_sync, 8},
     {"_Ciro_cpp_fill_request_from_data", (DL_FUNC) &_Ciro_cpp_fill_request_from_data, 2},
     {"_Ciro_cpp_fill_response_from_data", (DL_FUNC) &_Ciro_cpp_fill_response_from_data, 2},
     {"_Ciro_cpp_request_to_data", (DL_FUNC) &_Ciro_cpp_request_to_data, 1},
