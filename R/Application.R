@@ -151,15 +151,41 @@ Application = R6::R6Class(
     #' @param n_workers Number of background workers started when the executor
     #'   is `"mirai"` or `"mizu"`. Can be adjusted later with
     #'   `Application$start_workers()`. Ignored when `executor = "sync"`.
+    #' @param max_in_flight Maximum number of concurrent asynchronous/deferred
+    #'   requests in flight. When reached, new asynchronous/deferred requests
+    #'   fail fast with `503 Service Unavailable` and a `Retry-After: 1` header
+    #'   instead of queueing without bound. `NULL` (default) disables the cap.
+    #'   Synchronous and streaming routes are not affected.
+    #' @param timeout Default timeout in seconds for asynchronous and deferred
+    #'   handlers (`NULL` disables it). When a task or deferred promise exceeds
+    #'   the timeout the request is finalized with `504 Gateway Timeout`; late
+    #'   results are ignored. Individual routes can override this with
+    #'   `Application$add_route(timeout = ...)`. For deferred handlers the
+    #'   timeout in milliseconds is also available as
+    #'   `request$context$timeout_ms` so it can be passed to
+    #'   `nanonext::ncurl_aio(..., timeout = ...)`.
     #' @param ... Not used at the moment.
     initialize = function(middleware = list(EncodeDecodeMiddleware$new()), content_type = "text/plain",
-                          executor = c("sync", "mirai", "mizu"), n_workers = 1L, ...) {
+                          executor = c("sync", "mirai", "mizu"), n_workers = 1L,
+                          max_in_flight = NULL, timeout = NULL, ...) {
       default_mw = missing(middleware)
       private$routes = new.env(parent = emptyenv())
       private$route_ptrs = new.env(parent = emptyenv())
       private$handlers = new.env(parent = emptyenv())
       private$handler_async = new.env(parent = emptyenv())
       private$handler_defer = new.env(parent = emptyenv())
+      private$handler_timeout = new.env(parent = emptyenv())
+      private$max_in_flight = checkmate::assert_int(max_in_flight, lower = 1L, null.ok = TRUE)
+      checkmate::assert_number(timeout, lower = 0, finite = TRUE, null.ok = TRUE)
+      private$timeout = timeout
+      private$metrics_env = new.env(parent = emptyenv())
+      m = private$metrics_env
+      m$in_flight = 0L
+      m$queue_depth = 0L
+      m$rejected_503 = 0L
+      m$timeouts_504 = 0L
+      m$status_4xx = 0L
+      m$status_5xx = 0L
 
       self$executor = match.arg(executor)
       private$default_workers = checkmate::assert_int(n_workers, lower = 1L)
@@ -246,15 +272,21 @@ Application = R6::R6Class(
     #'   new [Response] object). Deferred routes use nanonext's streaming
     #'   handler (chunked response, connection close) and cannot be combined
     #'   with `async = TRUE` or `stream = TRUE`.
+    #' @param timeout Timeout in seconds for asynchronous or deferred handlers.
+    #'   `NULL` (default) uses the application `timeout`. When exceeded the
+    #'   request is answered with `504 Gateway Timeout`. Ignored for
+    #'   synchronous and streaming routes.
     #' @param ... Not used.
     add_route = function(path, method, FUN, match = c("exact", "partial", "regex"),
-                         async = NULL, stream = FALSE, defer = FALSE, ...) {
+                         async = NULL, stream = FALSE, defer = FALSE,
+                         timeout = NULL, ...) {
       checkmate::assert_string(path, min.chars = 1L, pattern = "^/")
       checkmate::assert_choice(method, private$supported_methods)
       checkmate::assert_function(FUN, nargs = 2L)
       checkmate::assert_flag(async, null.ok = TRUE)
       checkmate::assert_flag(stream)
       checkmate::assert_flag(defer)
+      checkmate::assert_number(timeout, lower = 0, finite = TRUE, null.ok = TRUE)
       if (isTRUE(stream) && isTRUE(async)) {
         stop("streaming handlers cannot run asynchronously: use stream = TRUE with async = FALSE or omit async")
       }
@@ -271,6 +303,7 @@ Application = R6::R6Class(
       }
       # Generate ID for handler
       id = as.character(length(private$handlers) + 1L)
+      private$handler_timeout[[id]] = if (is.null(timeout)) NA_real_ else as.numeric(timeout)
 
       # Add path
       router$add_path(path, match, id)
@@ -762,9 +795,20 @@ Application = R6::R6Class(
       }
       state = deferred$state
       if (isTRUE(state$completed)) {
+        if (!is.null(state$final_response)) {
+          return(state$final_response)
+        }
         return(deferred$response)
       }
+      if ((inherits(value, "try-error") || inherits(value, "error")) &&
+          .is_timeout_error(value)) {
+        return(private$timeout_deferred(deferred))
+      }
       state$completed = TRUE
+      if (is.function(state$timer)) {
+        try(state$timer(), silent = TRUE)
+        state$timer = NULL
+      }
       request = deferred$request
       response = deferred$response
       if (inherits(value, "try-error") || inherits(value, "error")) {
@@ -777,7 +821,78 @@ Application = R6::R6Class(
       }
       private$run_response_phase(request, response, deferred$mw_called)
       private$release_task_request(request, state)
+      private$metrics_exit()
+      state$final_response = response
       return(response)
+    },
+    #' @description
+    #' Returns a snapshot of this application's runtime metrics counters:
+    #' `in_flight` (async/deferred requests currently in flight),
+    #' `queue_depth` (pending async/deferred tasks), `rejected_503`
+    #' (backpressure rejections), `timeouts_504` (task/deferred timeouts),
+    #' `status_4xx` and `status_5xx` (HTTP error responses sent by the
+    #' backend). Counters are per process (each `serve()` worker keeps its own
+    #' counters).
+    #' @return Named list of integer counters.
+    metrics = function() {
+      m = private$metrics_env
+      list(
+        in_flight = m$in_flight,
+        queue_depth = m$queue_depth,
+        rejected_503 = m$rejected_503,
+        timeouts_504 = m$timeouts_504,
+        status_4xx = m$status_4xx,
+        status_5xx = m$status_5xx
+      )
+    },
+    #' @description
+    #' Registers a synchronous metrics endpoint exposing `Application$metrics()`.
+    #' The default format is Prometheus text exposition; `format = "json"`
+    #' returns the counters as a JSON object. In multi-process deployments
+    #' (`serve()`) each worker reports its own process counters.
+    #' @param path Endpoint path.
+    #' @param format Output format: `"prometheus"` (default) or `"json"`.
+    #' @return `self` invisibly.
+    add_metrics = function(path = "/metrics", format = c("prometheus", "json")) {
+      checkmate::assert_string(path, min.chars = 1L, pattern = "^/")
+      format = match.arg(format)
+      if (identical(format, "json")) {
+        handler = function(request, response) {
+          response$set_content_type("application/json")
+          response$set_body(self$metrics())
+          invisible(NULL)
+        }
+      } else {
+        handler = function(request, response) {
+          m = self$metrics()
+          body = paste(
+            "# HELP ciro_in_flight In-flight asynchronous/deferred requests",
+            "# TYPE ciro_in_flight gauge",
+            sprintf("ciro_in_flight %d", m$in_flight),
+            "# HELP ciro_queue_depth Pending asynchronous/deferred tasks",
+            "# TYPE ciro_queue_depth gauge",
+            sprintf("ciro_queue_depth %d", m$queue_depth),
+            "# HELP ciro_rejected_503 Requests rejected with 503",
+            "# TYPE ciro_rejected_503 counter",
+            sprintf("ciro_rejected_503 %d", m$rejected_503),
+            "# HELP ciro_timeouts_504 Requests finalized with 504 timeout",
+            "# TYPE ciro_timeouts_504 counter",
+            sprintf("ciro_timeouts_504 %d", m$timeouts_504),
+            "# HELP ciro_status_4xx HTTP 4xx responses",
+            "# TYPE ciro_status_4xx counter",
+            sprintf("ciro_status_4xx %d", m$status_4xx),
+            "# HELP ciro_status_5xx HTTP 5xx responses",
+            "# TYPE ciro_status_5xx counter",
+            sprintf("ciro_status_5xx %d", m$status_5xx),
+            sep = "\n"
+          )
+          response$set_content_type("text/plain; version=0.0.4; charset=utf-8")
+          response$set_body(paste0(body, "\n"))
+          invisible(NULL)
+        }
+      }
+      self$add_get(path, handler, async = FALSE, add_head = FALSE)
+      return(invisible(self))
     },
     #' @description
     #' Stores an object in shared memory so that handlers running in
@@ -897,6 +1012,10 @@ Application = R6::R6Class(
     handlers = NULL,
     handler_async = NULL,
     handler_defer = NULL,
+    handler_timeout = NULL,
+    metrics_env = NULL,
+    max_in_flight = NULL,
+    timeout = NULL,
     middleware = NULL,
     mw_ids = NULL,
     mw_request_funs = NULL,
@@ -1028,8 +1147,104 @@ Application = R6::R6Class(
       return(isTRUE(private$handler_async[[handler_id]]))
     },
     #------------------------------------------------------------------------
+    route_timeout = function(handler_id) {
+      t = private$handler_timeout[[handler_id]]
+      if (!is.null(t) && !is.na(t)) {
+        return(t)
+      }
+      private$timeout
+    },
+    #------------------------------------------------------------------------
+    metrics_enter = function() {
+      m = private$metrics_env
+      m$in_flight = m$in_flight + 1L
+      m$queue_depth = m$queue_depth + 1L
+      invisible(NULL)
+    },
+    #------------------------------------------------------------------------
+    metrics_exit = function() {
+      m = private$metrics_env
+      if (m$in_flight > 0L) {
+        m$in_flight = m$in_flight - 1L
+      }
+      if (m$queue_depth > 0L) {
+        m$queue_depth = m$queue_depth - 1L
+      }
+      invisible(NULL)
+    },
+    #------------------------------------------------------------------------
+    service_unavailable = function(request, response) {
+      private$metrics_env$rejected_503 = private$metrics_env$rejected_503 + 1L
+      private$apply_error(self$HTTPError$service_unavailable(), request, response)
+      response$headers[["Retry-After"]] = "1"
+      invisible(NULL)
+    },
+    #------------------------------------------------------------------------
+    timeout_task = function(task) {
+      state = task$state
+      if (!is.null(state) && isTRUE(state$completed)) {
+        if (!is.null(state$final_response)) {
+          return(state$final_response)
+        }
+        return(self$HTTPError$gateway_timeout())
+      }
+      if (!is.null(state)) {
+        state$completed = TRUE
+        if (is.function(state$timer)) {
+          try(state$timer(), silent = TRUE)
+          state$timer = NULL
+        }
+      }
+      private$metrics_env$timeouts_504 = private$metrics_env$timeouts_504 + 1L
+      request = task$request
+      response = private$task_error_to_response(self$HTTPError$gateway_timeout(), request)
+      private$run_response_phase(request, response, task$mw_called)
+      if (!is.null(state)) {
+        private$release_task_request(request, state)
+        state$final_response = response
+      }
+      private$metrics_exit()
+      return(response)
+    },
+    #------------------------------------------------------------------------
+    timeout_deferred = function(deferred) {
+      state = deferred$state
+      if (isTRUE(state$completed)) {
+        if (!is.null(state$final_response)) {
+          return(state$final_response)
+        }
+        return(deferred$response)
+      }
+      state$completed = TRUE
+      if (is.function(state$timer)) {
+        try(state$timer(), silent = TRUE)
+        state$timer = NULL
+      }
+      private$metrics_env$timeouts_504 = private$metrics_env$timeouts_504 + 1L
+      request = deferred$request
+      response = deferred$response
+      private$apply_error(self$HTTPError$gateway_timeout(), request, response)
+      private$run_response_phase(request, response, deferred$mw_called)
+      private$release_task_request(request, state)
+      private$metrics_exit()
+      state$final_response = response
+      return(response)
+    },
+    #------------------------------------------------------------------------
     dispatch_async = function(request, response, handler_id, mw_called) {
       FUN = private$handlers[[handler_id]]
+      if (!is.null(private$max_in_flight) &&
+          private$metrics_env$in_flight >= private$max_in_flight) {
+        private$service_unavailable(request, response)
+        return(NULL)
+      }
+      timeout = private$route_timeout(handler_id)
+      deadline = NULL
+      if (!is.null(timeout)) {
+        request$context$timeout = timeout
+        request$context$timeout_ms = as.integer(round(timeout * 1000))
+        deadline = as.numeric(Sys.time()) + timeout
+      }
       executor = self$executor
       if (identical(executor, "sync")) {
         # handler-level async = TRUE forces mirai when executor is "sync"
@@ -1065,23 +1280,45 @@ Application = R6::R6Class(
         )
       } else {
         # mizu evaluates expressions in a fresh environment (worker globals +
-        # task arguments only), so pass the language object as a value
-        task = do.call(
-          mizu::mizu_submit,
-          list(
-            private$mizu_pool,
-            Ciro:::.worker_expr,
-            FUN = FUN, req_data = req_data, res_data = res_data
-          )
+        # task arguments only), so pass the language object as a value.
+        # .timeout = 0 makes a full injection ring fail immediately instead
+        # of blocking the server event loop.
+        task = tryCatch(
+          do.call(
+            mizu::mizu_submit,
+            list(
+              private$mizu_pool,
+              Ciro:::.worker_expr,
+              FUN = FUN, req_data = req_data, res_data = res_data,
+              .timeout = 0
+            )
+          ),
+          error = function(e) e
         )
+        if (inherits(task, "error")) {
+          if (inherits(task, c("mizu_error_submit_timeout", "mizu_error_slots_exhausted"))) {
+            private$service_unavailable(request, response)
+            return(NULL)
+          }
+          stop(task)
+        }
       }
+      task_request = private$acquire_task_request(req_data)
+      private$metrics_enter()
+      state = new.env(parent = emptyenv())
+      state$completed = FALSE
+      state$done = FALSE
+      state$final_response = NULL
+      state$timer = NULL
       structure(
         list(
           task = task,
           executor = executor,
-          request = private$acquire_task_request(req_data),
-          state = new.env(parent = emptyenv()),
-          mw_called = mw_called
+          request = task_request,
+          state = state,
+          mw_called = mw_called,
+          timeout = timeout,
+          deadline = deadline
         ),
         class = "CiroTask"
       )
@@ -1165,10 +1402,23 @@ Application = R6::R6Class(
     },
     #------------------------------------------------------------------------
     dispatch_deferred = function(request, response, handler_id, mw_called) {
+      if (!is.null(private$max_in_flight) &&
+          private$metrics_env$in_flight >= private$max_in_flight) {
+        private$service_unavailable(request, response)
+        private$run_response_phase(request, response, mw_called)
+        return(response)
+      }
+      timeout = private$route_timeout(handler_id)
+      deadline = NULL
       FUN = private$handlers[[handler_id]]
       # Per-request objects: the handler may hold references to them from
       # promise callbacks after process_request() returns.
       def_request = private$acquire_task_request(cpp_request_to_data(request))
+      if (!is.null(timeout)) {
+        def_request$context$timeout = timeout
+        def_request$context$timeout_ms = as.integer(round(timeout * 1000))
+        deadline = as.numeric(Sys.time()) + timeout
+      }
       def_response = private$acquire_pooled_response(cpp_response_to_data(response))
       ret = tryCatch(FUN(def_request, def_response), error = function(e) e)
       finalize_immediate = function(final) {
@@ -1194,25 +1444,47 @@ Application = R6::R6Class(
         private$apply_error(err, def_request, def_response)
         return(finalize_immediate(def_response))
       }
+      state = new.env(parent = emptyenv())
+      state$completed = FALSE
+      state$final_response = NULL
+      state$timer = NULL
+      private$metrics_enter()
       structure(
         list(
           promise = promise,
           response = def_response,
           request = def_request,
           mw_called = mw_called,
-          state = new.env(parent = emptyenv())
+          state = state,
+          timeout = timeout,
+          deadline = deadline
         ),
         class = "CiroDeferred"
       )
     },
     #------------------------------------------------------------------------
     complete_task = function(task, value, pooled_response = FALSE) {
+      state = task$state
+      if (!is.null(state) && isTRUE(state$completed)) {
+        if (!is.null(state$final_response)) {
+          return(state$final_response)
+        }
+      }
+      if (!is.null(state)) {
+        state$completed = TRUE
+        if (is.function(state$timer)) {
+          try(state$timer(), silent = TRUE)
+          state$timer = NULL
+        }
+      }
       request = task$request
       response = private$value_to_response(value, request, pooled_response)
       private$run_response_phase(request, response, task$mw_called)
-      if (!is.null(task$state)) {
-        private$release_task_request(request, task$state)
+      if (!is.null(state)) {
+        private$release_task_request(request, state)
+        state$final_response = response
       }
+      private$metrics_exit()
       return(response)
     },
     #------------------------------------------------------------------------
@@ -1259,7 +1531,8 @@ Application = R6::R6Class(
     },
     #------------------------------------------------------------------------
     value_to_response = function(value, request, pooled_response = FALSE) {
-      if (inherits(value, "try-error") || mirai::is_error_value(value)) {
+      if (inherits(value, "try-error") || inherits(value, "condition") ||
+          mirai::is_error_value(value)) {
         return(private$task_error_to_response(value, request))
       }
       if (inherits(value, "CiroDaemonError")) {

@@ -25,6 +25,25 @@
 * `serve()` starts several worker processes (one HTTP server each) behind a
   generated nginx configuration - the R equivalent of `gunicorn -w N` /
   `uvicorn --workers N`, for horizontal scaling across CPU cores.
+* Backpressure, timeouts and metrics:
+  * `Application$new(max_in_flight = ...)` caps concurrent `async`/`defer`
+    requests; above the cap new requests fail fast with
+    `503 Service Unavailable` and `Retry-After: 1` (no unbounded queueing).
+    `mizu` submissions are non-blocking (`.timeout = 0`) and ring/slot
+    exhaustion errors also map to `503`.
+  * `Application$new(timeout = ...)` sets the default per-task/deferred
+    timeout and `add_route(..., timeout = ...)` overrides it per route. Tasks
+    and deferred promises exceeding the timeout finalize with
+    `504 Gateway Timeout`; late worker results/promise settlements are
+    ignored without double-sending, `mizu` tasks are cancelled when
+    supported, and deferred handlers can pass
+    `request$context$timeout_ms` to `nanonext::ncurl_aio(..., timeout = ...)`
+    (outbound NNG timeouts map to `504`).
+  * `Application$metrics()` exposes lightweight per-process counters
+    (`in_flight`, `queue_depth`, `rejected_503`, `timeouts_504`,
+    `status_4xx`, `status_5xx`); `Application$add_metrics()` registers a
+    synchronous Prometheus (default) or JSON metrics endpoint. The
+    `in_flight` counter is shared with graceful drain.
 * Graceful shutdown/drain: `serve()` and `BackendNanonext$start()` accept
   `shutdown_timeout` (default `30` seconds). On `SIGTERM`/`SIGINT` the server
   stops accepting new work, workers answer new requests with

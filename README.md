@@ -244,6 +244,55 @@ up by new requests/tasks. In blocking mode (`background = FALSE`) the handle is
 internal to `serve()`, so call `serve(background = TRUE)` when you need to
 broadcast or reload at runtime.
 
+### Backpressure, timeouts and metrics
+
+Asynchronous and deferred work shares a configurable in-flight cap
+(`max_in_flight`) and per-route timeouts (`timeout` in seconds; the
+application-level default can be set in `Application$new()`):
+
+```r
+app = Application$new(
+  executor = "mizu", n_workers = 4,
+  max_in_flight = 64,   # fast-fail above this with 503 + Retry-After: 1
+  timeout = 10          # default task/deferred timeout -> 504 Gateway Timeout
+)
+
+# override the timeout for a specific async or deferred route
+app$add_get("/predict", function(.req, .res) {
+  .res$set_body(list(ok = TRUE))
+}, async = TRUE, timeout = 5)
+
+app$add_get("/proxy", function(.req, .res) {
+  promises::then(
+    promises::as.promise(nanonext::ncurl_aio(
+      "https://api.example.com/data",
+      timeout = .req$context$timeout_ms   # NNG cancels in C
+    )),
+    function(value) .res$set_body(value$data)
+  )
+}, defer = TRUE, timeout = 5)
+
+app$add_metrics("/metrics")            # Prometheus text (default) or format = "json"
+```
+
+- **Backpressure**: when `max_in_flight` is reached, new `async`/`defer`
+  requests fail fast with `503 Service Unavailable` and `Retry-After: 1`
+  instead of queueing in memory. For `mizu`, submission is non-blocking
+  (`.timeout = 0`) and injection-ring / result-slot exhaustion also maps to
+  `503`. Synchronous and streaming routes are not counted against the cap.
+- **Timeouts**: tasks and deferred promises exceeding their timeout are
+  finalized with `504 Gateway Timeout`; late worker results or promise
+  settlements are ignored (never double-sent). Timed-out `mizu` tasks are
+  cancelled when supported. For deferred handlers, `request$context$timeout_ms`
+  carries the timeout in milliseconds so it can be passed directly to
+  `nanonext::ncurl_aio()`; outbound NNG timeouts are also reported as `504`.
+- **Metrics**: `app$metrics()` returns a named list with `in_flight`,
+  `queue_depth`, `rejected_503`, `timeouts_504`, `status_4xx` and `status_5xx`
+  counters updated on the hot path (the `in_flight` counter is the same one
+  used by graceful drain). `app$add_metrics(path, format = "prometheus")`
+  exposes them as a synchronous endpoint (`format = "json"` is also
+  available). In `serve()` deployments counters are per worker process.
+
 ### Autocomplete
 
 Using the convenient `.req` / `.res` names for handler arguments enables
@@ -271,6 +320,9 @@ autocompletion in RStudio/Positron.
 - OpenAPI exposure plus Swagger/Redoc/RapiDoc UI helpers
 - Multi-process serving (`serve()`) with an nginx configuration generator
   and graceful shutdown/drain on `SIGTERM`/`SIGINT`
+- Backpressure (`max_in_flight` -> `503` + `Retry-After`), per-route
+  timeouts (`timeout` -> `504`), and lightweight per-process metrics
+  (`Application$metrics()`, `add_metrics()` Prometheus/JSON endpoint)
 - Natively supported on Linux, macOS and Windows (no `fork()` required)
 
 ## Performance

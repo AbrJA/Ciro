@@ -160,6 +160,8 @@ asynchronous handlers (\code{mirai} daemons or \code{mizu} pool size).}
     \item \href{#method-Application-process_task}{\code{Application$process_task()}}
     \item \href{#method-Application-finalize_task}{\code{Application$finalize_task()}}
     \item \href{#method-Application-finalize_deferred}{\code{Application$finalize_deferred()}}
+    \item \href{#method-Application-metrics}{\code{Application$metrics()}}
+    \item \href{#method-Application-add_metrics}{\code{Application$add_metrics()}}
     \item \href{#method-Application-share}{\code{Application$share()}}
     \item \href{#method-Application-start_workers}{\code{Application$start_workers()}}
     \item \href{#method-Application-stop_workers}{\code{Application$stop_workers()}}
@@ -179,6 +181,8 @@ asynchronous handlers (\code{mirai} daemons or \code{mizu} pool size).}
   content_type = "text/plain",
   executor = c("sync", "mirai", "mizu"),
   n_workers = 1L,
+  max_in_flight = NULL,
+  timeout = NULL,
   ...
 )}
     \if{html}{\out{</div>}}
@@ -205,6 +209,19 @@ The executor can be overridden per-route with the \code{async} argument of
       \item{\code{n_workers}}{Number of background workers started when the executor
 is \code{"mirai"} or \code{"mizu"}. Can be adjusted later with
 \code{Application$start_workers()}. Ignored when \code{executor = "sync"}.}
+      \item{\code{max_in_flight}}{Maximum number of concurrent asynchronous/deferred
+requests in flight. When reached, new asynchronous/deferred requests
+fail fast with \verb{503 Service Unavailable} and a \code{Retry-After: 1} header
+instead of queueing without bound. \code{NULL} (default) disables the cap.
+Synchronous and streaming routes are not affected.}
+      \item{\code{timeout}}{Default timeout in seconds for asynchronous and deferred
+handlers (\code{NULL} disables it). When a task or deferred promise exceeds
+the timeout the request is finalized with \verb{504 Gateway Timeout}; late
+results are ignored. Individual routes can override this with
+\code{Application$add_route(timeout = ...)}. For deferred handlers the
+timeout in milliseconds is also available as
+\code{request$context$timeout_ms} so it can be passed to
+\code{nanonext::ncurl_aio(..., timeout = ...)}.}
       \item{\code{...}}{Not used at the moment.}
     }
     \if{html}{\out{</div>}}
@@ -226,6 +243,7 @@ is \code{"mirai"} or \code{"mizu"}. Can be adjusted later with
   async = NULL,
   stream = FALSE,
   defer = FALSE,
+  timeout = NULL,
   ...
 )}
     \if{html}{\out{</div>}}
@@ -283,6 +301,10 @@ objects; the promise should update that response (or resolve to a
 new \link{Response} object). Deferred routes use nanonext's streaming
 handler (chunked response, connection close) and cannot be combined
 with \code{async = TRUE} or \code{stream = TRUE}.}
+      \item{\code{timeout}}{Timeout in seconds for asynchronous or deferred handlers.
+\code{NULL} (default) uses the application \code{timeout}. When exceeded the
+request is answered with \verb{504 Gateway Timeout}. Ignored for
+synchronous and streaming routes.}
       \item{\code{...}}{Not used.}
     }
     \if{html}{\out{</div>}}
@@ -596,6 +618,53 @@ updates made by the handler's promise callbacks).
   }
   \subsection{Returns}{
     \link{Response} object.
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-Application-metrics"></a>}}
+\if{latex}{\out{\hypertarget{method-Application-metrics}{}}}
+\subsection{\code{Application$metrics()}}{
+  Returns a snapshot of this application's runtime metrics counters:
+\code{in_flight} (async/deferred requests currently in flight),
+\code{queue_depth} (pending async/deferred tasks), \code{rejected_503}
+(backpressure rejections), \code{timeouts_504} (task/deferred timeouts),
+\code{status_4xx} and \code{status_5xx} (HTTP error responses sent by the
+backend). Counters are per process (each \code{serve()} worker keeps its own
+counters).
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{Application$metrics()}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    Named list of integer counters.
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-Application-add_metrics"></a>}}
+\if{latex}{\out{\hypertarget{method-Application-add_metrics}{}}}
+\subsection{\code{Application$add_metrics()}}{
+  Registers a synchronous metrics endpoint exposing \code{Application$metrics()}.
+The default format is Prometheus text exposition; \code{format = "json"}
+returns the counters as a JSON object. In multi-process deployments
+(\code{serve()}) each worker reports its own process counters.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{Application$add_metrics(path = "/metrics", format = c("prometheus", "json"))}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{path}}{Endpoint path.}
+      \item{\code{format}}{Output format: \code{"prometheus"} (default) or \code{"json"}.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    \code{self} invisibly.
   }
 }
 

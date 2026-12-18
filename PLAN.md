@@ -114,6 +114,17 @@ conservando la API pública actual: `Application$new()`, `add_get/add_post/...`,
       entrypoint de produccion atrapa `SIGTERM` y drena nginx + workers en
       paralelo. Tests: `inst/tinytest/test-drain.R` (unitarios + integracion
       mizu/worker/serve/handle/runner).
+- [x] Backpressure + timeouts + metricas:
+      `Application$new(max_in_flight, timeout)` y `add_route(timeout = ...)`;
+      `max_in_flight` rechaza rapido con `503` + `Retry-After: 1` (y mizu
+      submit no bloqueante `.timeout = 0`, mapeando ring/slots llenos a 503);
+      timeout por tarea/deferred finaliza con `504`, ignora resoluciones
+      tardias sin doble envio, cancela mizu cuando aplica y expone
+      `request$context$timeout_ms` para `ncurl_aio`; contadores
+      `app$metrics()` (`in_flight` compartido con drain, `queue_depth`,
+      `rejected_503`, `timeouts_504`, `status_4xx`, `status_5xx`) y endpoint
+      `app$add_metrics()` (Prometheus/JSON). Tests: `test-metrics.R` (unit) y
+      `test-metrics-http.R` (integracion HTTP con timeouts, cap y metricas).
 
 ## Cambios por archivo
 
