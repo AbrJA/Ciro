@@ -45,8 +45,10 @@
   * `Application$run(port = ..., host = ..., tls = ..., ...)` starts the
     built-in single-process server directly (`app$run(port = 8080)`), so the
     Quick start no longer needs `BackendNanonext$new()$start()`.
-    `BackendNanonext$start()` now uses `port` (with `http_port` still accepted
-    as a compatibility alias).
+  * Documentation: README restructured around the common path with detailed
+    guides moved to new vignettes (`Routing`, `Async`, `Production`) alongside
+    the existing `Authentication`, `Middleware`, `ContentHandlers`, `Logging`
+    and `Ciro` vignettes.
   * `Response$json(body, status = NULL)` and `Response$text(body, status =
     NULL)` helpers set the content type and body in one call.
   * `ciro_fetch(url, timeout = NULL, ..., .req = NULL)` wraps
@@ -135,12 +137,11 @@
   `request$context$shared` - including synchronous handlers and
   `serve()` worker processes - so multi-process deployments read shared
   memory with zero copies.
-* Cleaner design: `Backend` has a real interface
-  (`start(app, http_port = 8080, ...)`), `serve()` accepts a `backend`
-  object, generates worker specs loaded by a packaged worker entry point
+* Multi-process serving: `serve()` accepts a `BackendNanonext` object,
+  generates worker specs loaded by a packaged worker entry point
   (`Ciro:::serve_worker`), supports process supervision in blocking mode and
-  stops workers/nginx on exit; `backend$start(background = TRUE)` now spawns
-  a fresh R process instead of forking with `parallel::mcparallel()`.
+  stops workers/nginx on exit; `serve_background()` returns a live
+  `CiroServe` handle instead of detaching a background process.
 * `Application$n_workers` is readable; `BackendNanonext$start(n_workers =
   NULL)` keeps the application configuration by default and only overrides
   it when provided. `Application$async_enabled` reports whether the app may
@@ -244,7 +245,7 @@
   shared object in all worker processes (object is `mori::share()`d and kept
   alive by the handle). Implemented with a nanonext IPC pub/sub socket
   subscribed by workers before the backend starts; available on handles
-  returned by `serve(background = TRUE)`.
+  returned by `serve_background()`.
 * Performance: runtime asserts and expanded tracebacks are opt-in
   (`options(Ciro.runtime.asserts = TRUE)` /
   `options(Ciro.runtime.traceback = TRUE)`); the request object is pooled in

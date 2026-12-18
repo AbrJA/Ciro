@@ -1,0 +1,162 @@
+---
+title: "Serving, operations and deployment"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Serving, operations and deployment}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+This vignette covers Ciro's production serving model: multi-process workers
+with nginx, graceful drain, health/readiness endpoints, explicit rolling
+reload, hot shared-state reload/messages, the Docker/TLS recipes and the
+metrics/benchmark workflow.
+
+## serve() vs serve_background()
+
+`serve()` starts several worker processes, each with its own HTTP server, and
+writes an nginx configuration for a single public port. It blocks until the
+server stops, supervises workers (restarting crashed ones when
+`supervise = TRUE`) and handles `SIGTERM`/`SIGINT` with graceful drain:
+
+```{r eval = FALSE}
+serve(app, port = 8080, workers = 4)
+# nginx starts when available; otherwise the generated config is printed
+# together with the per-worker ports
+```
+
+For tests, programmatic orchestration, metrics and hot reload,
+`serve_background()` returns immediately with a live `CiroServe` handle. The
+parent R process must stay alive while the server runs (it holds the worker
+message bus and shared memory references):
+
+```{r eval = FALSE}
+handle = serve_background(app, port = 8080, workers = 4, nginx = FALSE)
+handle$pids
+handle$metrics(timeout = 1)
+handle$reload()   # explicit rolling restart, one worker at a time
+handle$stop()     # SIGTERM workers (wait for drain) and close nginx/bus
+```
+
+Without nginx workers listen on `port + 1`, `port + 2`, ... and their process
+ids are exposed through the handle (`$pids`, `$stop()`). Background handles do
+not run a continuous supervisor; use blocking `serve()` or an external process
+supervisor for automatic restarts.
+
+`serve()` and `serve_background()` serialize the application to disk and load
+it in each worker, so anything referenced by handlers must be serializable.
+Shared-memory objects from `Application$share()` stay attached to the `serve()`
+process.
+
+## Hybrid nginx configuration
+
+The generated nginx configuration is adapted to the application: pure
+synchronous applications keep HTTP/1.1 connections alive and nginx pools them;
+routes that need nanonext's streaming handler (async, deferred and streaming
+routes) get dedicated locations using HTTP/1.0 with `Connection: close` and
+without proxy buffering, while the rest of a hybrid application keeps the
+keepalive upstream pool. Only a catch-all streaming route pattern switches
+nginx to streaming mode for the whole application.
+
+For a hybrid application the generated configuration looks conceptually like:
+
+```nginx
+upstream ciro_backend {
+  least_conn;
+  server 127.0.0.1:8081 max_fails=0;
+  keepalive 256;
+}
+server {
+  listen 0.0.0.0:8080;
+  client_max_body_size 1m;
+  location = /predict {
+    proxy_pass http://ciro_backend;
+    proxy_http_version 1.0;
+    proxy_set_header Host $host;
+    proxy_set_header Connection close;
+    proxy_buffering off;
+    proxy_request_buffering off;
+  }
+  location / { proxy_pass http://ciro_backend; }
+}
+```
+
+The generated config also sets `worker_shutdown_timeout` from
+`shutdown_timeout` and `client_max_body_size 1m;` (matching nanonext/NNG's
+1 MiB request limit so clients receive a clean `413` at the edge).
+
+## Graceful drain
+
+`SIGTERM`/`SIGINT` triggers a graceful drain: the server stops accepting new
+clients, workers answer new requests with `503 Service Unavailable`, and
+in-flight async/deferred requests (including pending micro-batches) finish up
+to `shutdown_timeout` seconds (default `30`) before active streams are closed
+and the process exits. The generated nginx configuration sets
+`worker_shutdown_timeout` from the same value, and `handle$stop()` sends
+`SIGTERM` to the workers and waits for them (use `handle$stop(signal = 9L)` to
+terminate immediately). The production entrypoint traps `SIGTERM` and drains
+nginx and workers in parallel within `DRAIN_TIMEOUT` seconds.
+
+## Health, readiness and rolling reload
+
+Unless the application already defines them, `serve()` and
+`serve_background()` register lightweight `GET /health` (liveness, `"ok"`) and
+`GET /ready` (readiness, `"ready"`; returns `503` while draining) routes.
+When nginx is used and `/health` was added automatically, nginx answers it
+directly at the edge so liveness stays healthy while workers drain; custom
+`/health`/`/ready` handlers always take precedence.
+
+`handle$reload(timeout = NULL)` on a `serve_background()` handle performs an
+explicit rolling restart one worker at a time: the old worker exits gracefully,
+a new worker starts on the same port and the method waits until it is ready
+before continuing. With nginx and more than one worker traffic keeps flowing
+through the remaining workers.
+
+## Hot reload and worker messages
+
+`serve_background()` returns a handle with a parent-to-workers message bus
+built on `nanonext` IPC pub/sub. Use `handle$update_shared()` to replace shared
+objects in every worker process without restarting, and `handle$broadcast()` to
+trigger callbacks registered with `Application$on_message()`:
+
+```{r eval = FALSE}
+app$share("model", model_v1)
+app$on_message(function(message) {
+  if (identical(message$type, "invalidate-cache")) cache$clear()
+})
+
+handle = serve_background(app, port = 8080, workers = 4)
+
+handle$update_shared("model", model_v2)   # mori shared, all workers reload
+handle$broadcast(list(type = "invalidate-cache"))
+```
+
+Shared objects published with `update_shared()` are converted with
+`mori::share()` and kept alive by the handle for the lifetime of the server;
+workers receive them as shared-memory references. The bus is local to the
+`serve_background()` host. Blocking `serve()` does not expose a handle; use
+`serve_background()` when you need broadcast or hot reload.
+
+## Docker, TLS and smoke tests
+
+`examples/production` contains a production-ready Docker recipe (`r-minimal` +
+nginx + several workers, jemalloc, `-O2` Makevars for packaged C/C++ code and
+the generated nginx configuration), plus:
+
+- `docker-compose.tls.yml` + `Caddyfile`: Caddy terminates TLS and obtains /
+  renews ACME certificates automatically on ports 80/443, proxying to
+  `ciro:8080`. For classic nginx + certbot, terminate TLS in a frontend nginx
+  server that proxies to Ciro's port.
+- `smoke-test.sh`: builds/runs the container and verifies `/health`, `/ready`,
+  sync `/ping`, async `/predict`, a >1 MiB payload returning `413` from nginx,
+  and `SIGTERM` with in-flight `/predict` finishing `200` followed by a clean
+  exit code `0`.
+
+The benchmark script `inst/bench.R` measures in-process pipeline latency and
+HTTP throughput with `oha` (`--duration`, `--concurrency`, `--workers`,
+`--pipeline`, `--batch-mb`, `--no-http`). For reference numbers see the main
+README performance table.

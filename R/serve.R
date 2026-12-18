@@ -2,8 +2,8 @@
 #'
 #' @description
 #' Internal function executed by each worker process started by [serve()] or
-#' by [serve_background()] or [BackendNanonext]`$start(background = TRUE)`. Reads a serialized
-#' specification, registers its PID and starts the backend. Not intended to
+#' [serve_background()]. Reads a serialized specification, registers its PID
+#' and starts the backend. Not intended to
 #' be called directly.
 #' @param spec_file Path to the worker specification RDS file.
 #' @keywords internal

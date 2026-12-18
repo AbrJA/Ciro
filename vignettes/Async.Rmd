@@ -1,0 +1,322 @@
+---
+title: "Asynchronous work, streaming and reliability"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Asynchronous work, streaming and reliability}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+Ciro supports synchronous handlers, background executors (`mirai` daemons or a
+local `mizu` shared-memory pool), micro-batching, deferred event-loop handlers
+for non-blocking outbound I/O, chunked streaming responses, configurable
+backpressure/timeouts/limits and lightweight metrics.
+
+## Asynchronous handlers
+
+Mark a route with `async = TRUE` or choose an application-wide executor:
+
+```{r eval = FALSE}
+app = Application$new(executor = "mirai", n_workers = 4)
+
+# Register a big object once; workers read it from shared memory (zero-copy).
+app$share("model", trained_model)
+
+app$add_post("/predict", function(.req, .res) {
+  model = .req$context$shared[["model"]]
+  .res$json(list(score = predict(model, .req$body)))
+}, async = TRUE)
+
+# Decode large JSON bodies in the worker instead of the coordinator.
+app$add_post("/predict-lazy", function(.req, .res) {
+  model = .req$context$shared[["model"]]
+  .res$json(list(score = predict(model, .req$body)))
+}, async = TRUE, parse_body = FALSE, timeout = 5)
+```
+
+- `executor = "sync"` (default) runs handlers inline in the server process.
+- `executor = "mirai"` runs handlers on separate processes (no `fork()`; safe
+  with OpenBLAS/data.table/torch; supports local or remote daemons).
+- `executor = "mizu"` runs handlers on a local shared-memory pool with
+  ultra-low dispatch latency and native task cancellation.
+
+Shared objects registered with `app$share()` are available through
+`.req$context$shared` in synchronous handlers, async workers and `serve()`
+worker processes.
+
+With `parse_body = FALSE` the coordinator passes the raw request body to the
+worker, which decodes it there using the default content handlers. This keeps
+JSON parsing off the event loop that serves `/ping` and `/health`; request
+middlewares see the raw body for those routes. Custom decoders registered on
+`EncodeDecodeMiddleware$ContentHandlers` are not propagated for
+`parse_body = FALSE` (the worker uses the default content handlers).
+
+### Hybrid transport
+
+In an application with an async executor (or any `async = TRUE` /
+`stream = TRUE` route), routes marked `async = FALSE` still use the regular
+HTTP/1.1 keep-alive handler and the C++ synchronous fast path. Only async,
+deferred and streaming routes use nanonext's streaming handler. This is the
+recommended production shape:
+
+```{r eval = FALSE}
+app = Application$new(executor = "mizu", n_workers = 2)
+
+app$add_get("/health", function(.req, .res) {
+  .res$json(list(ok = TRUE))
+}, async = FALSE)
+
+app$add_post("/predict", function(.req, .res) {
+  .res$json(list(score = run_model(.req$body)))
+}, async = TRUE)
+```
+
+`serve()` generates matching per-location nginx configuration: streaming
+routes get dedicated `HTTP/1.0 + Connection: close` locations without proxy
+buffering while the rest of the application keeps the upstream keepalive pool.
+Regex-template streaming routes are covered by their static prefix; a
+catch-all pattern (for example a template whose first segment is a parameter)
+falls back to streaming mode for the whole server.
+
+## Micro-batching for async routes
+
+For vectorized work (ML inference, batch SQL, DataFrame transforms) a single
+`predict()` call on a small batch can be much cheaper than one call per request.
+Add `batch = list(max_size, max_wait_ms)` to an asynchronous route; requests are
+collected in the coordinator and sent to one worker task when `max_size`
+requests are queued or `max_wait_ms` elapses since the first queued request:
+
+```{r eval = FALSE}
+app = Application$new(
+  content_type = "application/json",
+  executor = "mizu", n_workers = 4
+)
+app$share("model", trained_model)
+
+app$add_post("/predict_batch", function(.reqs, .ctx) {
+  # .reqs: ordered list of request bodies (decoded in the worker by default)
+  # .ctx: list(shared = ..., worker = ..., plugins = ..., content_type = ...)
+  X <- do.call(rbind, .reqs)
+  preds <- predict(.ctx$shared[["model"]], X)
+  as.list(preds)   # one response element per request, same order
+}, async = TRUE, timeout = 5,
+   batch = list(max_size = 32L, max_wait_ms = 5L))
+```
+
+- **Handler contract**: `function(.reqs, .ctx)`. Return a list or atomic vector
+  of length `length(.reqs)`. Each element answers one HTTP request: a plain
+  value uses `200` and the app/route content type (`batch$content_type`
+  overrides it), a `Response`/`HTTPError` gives a per-element
+  status/headers, and an error condition gives that element a `500` without
+  failing the rest. A length mismatch or an uncaught handler exception returns
+  `500` for the whole batch. Streaming responses are not supported in batch
+  handlers.
+- **Timeout/cap/backpressure**: each HTTP request counts toward
+  `max_in_flight` (keep `max_in_flight >= max_size` so batches can fill by
+  size), `status_*`, `in_flight` and `timeouts_504` metrics. The batch task
+  timeout is the earliest remaining request deadline; queued items that expire
+  before the batch flushes receive `504` directly. Timeout cancels the batch
+  task once (native `mirai`/`mizu` cancellation) and late results are ignored.
+- **Transport**: batch routes are async streaming-handler routes (kept in
+  hybrid nginx locations alongside other async routes) while sync routes keep
+  the keep-alive fast path. On graceful drain any pending partial batch is
+  flushed immediately before waiting for in-flight batches.
+- `batch` is only allowed on asynchronous routes (resolved `async = TRUE`, or
+  `async = NULL` with a `mirai`/`mizu` executor); it cannot be combined with
+  `stream = TRUE` or `defer = TRUE`. On batch routes `parse_body` defaults to
+  `FALSE` (pass `parse_body = TRUE` explicitly to decode in the coordinator).
+
+## Deferred handlers and outbound HTTP
+
+For endpoints that mostly wait on an external API, webhook or microservice,
+register the route with `defer = TRUE` and return a promise. The handler runs
+on the server's event loop (no `mirai`/`mizu` worker is occupied while
+waiting); `nanonext::ncurl_aio()` performs the outbound request in NNG's C
+threads:
+
+```{r eval = FALSE}
+app$add_get("/proxy", function(.req, .res) {
+  promises::then(
+    ciro_fetch("https://api.example.com/data", .req = .req, response = TRUE),
+    function(value) {
+      .res$json(list(status = value$status, data = value$data))
+    }
+  )
+}, defer = TRUE, timeout = 5)
+```
+
+`ciro_fetch(url, .req = .req, ...)` is a convenience wrapper around
+`nanonext::ncurl_aio()` that returns a promise and inherits the route timeout
+from `.req$context$timeout_ms` (milliseconds). The explicit form remains
+available for custom promise composition:
+
+```{r eval = FALSE}
+promises::then(
+  promises::as.promise(nanonext::ncurl_aio(url, timeout = 5000L)),
+  function(value) .res$json(value$data)
+)
+```
+
+Deferred handlers receive dedicated per-request `Request`/`Response` objects
+(safe to use from promise callbacks) and may update that response or resolve
+to a new `Response`. Deferred routes use nanonext's streaming handler (chunked
+response, connection closed after the promise resolves) while synchronous
+routes keep the regular keep-alive handler. Use `defer = TRUE` with
+`nanonext::ncurl_aio()` or `curl::new_pool()`/promises for fan-out I/O; heavy
+CPU work belongs in `async = TRUE` workers. Deferred handlers cannot be
+combined with `async = TRUE` or `stream = TRUE`.
+
+## Streaming responses (SSE / NDJSON)
+
+Register a route with `stream = TRUE` and mark the response with
+`.res$set_stream(producer)`. The producer receives a `Stream` object, pushes
+chunks with `stream$send()` (character or raw) and finishes with
+`stream$close()`; HTTP headers are sent with the first chunk:
+
+```{r eval = FALSE}
+app$add_get("/events", function(.req, .res) {
+  .res$set_content_type("text/event-stream")
+  .res$set_header("Cache-Control", "no-cache")
+  .res$set_stream(function(stream) {
+    stream$send(nanonext::format_sse(data = "hello", id = "1"))
+    later::later(function() {
+      if (!stream$closed) {
+        stream$send(nanonext::format_sse(data = "world", id = "2"))
+      }
+      stream$close()
+    }, 1)
+  })
+}, stream = TRUE)
+```
+
+Chunks are delivered as they are sent (chunked transfer-encoding). Producers
+can emit data immediately and/or schedule later sends (`later::later()`,
+timers); there is no implicit close when the producer returns, so it must call
+`stream$close()`. If the client disconnects, the next `stream$send()` returns
+`FALSE`, marks the stream closed and runs `on_close()` handlers; periodic
+producers should check `stream$closed`. If the producer throws before the first
+chunk the client receives a regular 500 response; afterwards the stream is
+terminated. For NDJSON use `content_type = "application/x-ndjson"` and send
+`paste0(to_json(x), "\n")` per event.
+
+Streaming routes always execute synchronously on the server's event loop and
+cannot be combined with `async = TRUE`. Only `stream = TRUE`, async and
+deferred routes use nanonext's streaming handler; the rest of a hybrid
+application keeps the regular keep-alive handler and C++ fast path. A catch-all
+streaming route pattern falls back to streaming mode for the whole server.
+
+## Backpressure, timeouts, limits and metrics
+
+Asynchronous and deferred work shares a configurable in-flight cap
+(`max_in_flight`), per-route timeouts (`timeout` in seconds; the application
+default can be set in `Application$new()`), body/stream limits and lightweight
+metrics:
+
+```{r eval = FALSE}
+app = Application$new(
+  executor = "mizu", n_workers = 4,
+  max_in_flight = 64,     # fast-fail above this with 503 + Retry-After: 1
+  timeout = 10,           # default task/deferred timeout -> 504 Gateway Timeout
+  max_body = 1024 * 1024, # 413 Payload Too Large above this
+  max_streams = 32        # 503 + Retry-After above this
+)
+
+app$add_get("/predict", function(.req, .res) {
+  .res$json(list(ok = TRUE))
+}, async = TRUE, timeout = 5)
+
+app$add_get("/proxy", function(.req, .res) {
+  promises::then(
+    ciro_fetch("https://api.example.com/data", .req = .req, response = TRUE),
+    function(value) .res$json(value$data)
+  )
+}, defer = TRUE, timeout = 5)
+
+app$add_metrics("/metrics")  # Prometheus text (default) or format = "json"
+```
+
+- **Backpressure**: when `max_in_flight` is reached, new `async`/`defer`
+  requests fail fast with `503 Service Unavailable` and `Retry-After: 1`
+  instead of queueing in memory. For `mizu`, submission is non-blocking
+  (`.timeout = 0`) and injection-ring / result-slot exhaustion also maps to
+  `503`. Synchronous and streaming routes are not counted against the cap.
+- **Timeouts**: tasks and deferred promises exceeding their timeout are
+  finalized with `504 Gateway Timeout`; late worker results or promise
+  settlements are ignored (never double-sent). Timeouts cancel `mirai` and
+  `mizu` tasks through their native APIs. For deferred handlers,
+  `.req$context$timeout_ms` carries the timeout in milliseconds so it can be
+  passed to `nanonext::ncurl_aio()` (or used via `ciro_fetch()`); outbound NNG
+  timeouts are also reported as `504`.
+- **Metrics**: `app$metrics()` returns a named list with `in_flight`,
+  `queue_depth`, `rejected_503`, `timeouts_504`, `status_4xx` and `status_5xx`
+  counters updated on the hot path (the `in_flight` counter is shared with
+  graceful drain). `app$add_metrics(path, format = "prometheus")` exposes them
+  as a synchronous endpoint (`format = "json"` is also available). In
+  `serve()`/`serve_background()` deployments counters are per worker process;
+  `handle$metrics(timeout = 1)` on a `serve_background()` handle aggregates
+  them on demand over a dedicated per-worker IPC socket without nginx.
+- **Request/stream limits**: `Application$new(max_body = ...)` rejects bodies
+  larger than the limit with `413 Payload Too Large` before parsing;
+  `max_streams = ...` rejects extra concurrent streaming responses with `503`
+  and `Retry-After: 1`. Binary payloads (`application/octet-stream`) are passed
+  through raw without decoding. The generated nginx configuration sets
+  `client_max_body_size 1m;` to match nanonext/NNG and return a clean `413` at
+  the edge.
+
+## Worker-local state and lifecycle hooks
+
+`app$share()` is for read-only objects shared across every worker through
+`mori` (models, lookup tables). For resources that must be private to each
+worker process - a DBI connection pool, a worker-local cache, a Python client -
+use `worker_setup()`: it runs once per worker process and its return value is
+kept by reference in a persistent worker context exposed to handlers as
+`.req$context$worker`:
+
+```{r eval = FALSE}
+app$worker_setup(function() {
+  st = new.env(parent = emptyenv())
+  st$pool = pool::dbPool(DBI::dbConnect(RSQLite::SQLite(), "app.db"))
+  st$hits = 0L
+  st
+})
+
+app$on_worker_start(function(state) {
+  DBI::dbGetQuery(state$pool, "select 1")  # warm/validate before first request
+})
+
+app$on_shutdown(function(state) {
+  try(pool::poolClose(state$pool), silent = TRUE)
+})
+
+app$add_get("/items", function(.req, .res) {
+  st = .req$context$worker
+  st$hits = st$hits + 1L
+  .res$json(DBI::dbGetQuery(st$pool, "select * from items"))
+}, async = FALSE)
+```
+
+Lifecycle semantics per process:
+
+- `serve()` / `serve_background()` workers: each worker process runs
+  `worker_setup()` and `on_worker_start()` before accepting requests;
+  `on_shutdown()` runs during graceful shutdown after the worker drains and
+  stops its async workers.
+- `mirai` daemons: setup and start hooks run once per daemon (eagerly through
+  `mirai::everywhere()` when workers are prepared); shutdown hooks run as
+  `onexit` finalizers when the daemon exits.
+- `mizu` workers: every task evaluates in a fresh environment, so the returned
+  state is stored in a persistent namespace environment keyed by application +
+  lifecycle version and injected by reference into `.req$context$worker` on
+  each task; setup/start hooks run once per `mizu` worker process on its first
+  task, and shutdown hooks run as `onexit` finalizers when the pool stops.
+- The process running the server event loop (useful for synchronous, deferred
+  and streaming routes and middlewares) has its own worker context initialized
+  before serving.
+
+The state object is never serialized per request; handlers mutate it in place
+(return an environment for mutable state). Register setup/hooks before starting
+workers or calling `serve()` so every worker gets the same contract.

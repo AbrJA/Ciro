@@ -1,0 +1,203 @@
+---
+title: "Routing, guards, plugins and groups"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Routing, guards, plugins and groups}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+This vignette covers the application-facing routing toolkit: handlers and
+responses, middleware, guards, composable plugins and prefixed `Router`
+groups. The C++ routing engine and fast path are unaffected by guards,
+plugins and routers because all three are flattened into plain routes at
+registration/mount time.
+
+## Handlers and responses
+
+Route handlers receive two arguments: a `Request` (`.req`) and a `Response`
+(`.res`). Use `.req` and `.res` as argument names to enable IDE autocompletion.
+A handler mutates the response in place or returns a `Response`; errors can be
+raised with `stop()` or `raise(HTTPError$...)`:
+
+```{r eval = FALSE}
+app = Application$new(content_type = "application/json")
+
+app$add_get("/users/{id}", function(.req, .res) {
+  id = .req$parameters_path[["id"]]
+  if (!nzchar(id)) raise(HTTPError$bad_request(body = "missing id"))
+  .res$json(list(id = id), status = 200L)
+}, match = "regex")
+```
+
+Response helpers:
+
+- `.res$json(x, status = 200L)` sets `Content-Type: application/json` and
+  serializes lists, data frames and vectors with `yyjsonr`.
+- `.res$text(x, status = 200L)` sets a text body.
+- A plain `list` body is serialized as JSON only when the response content type
+  is `application/json` (`Application$new(content_type = "application/json")`
+  or `.res$set_content_type()` / `.res$json()`).
+
+Routes are registered with `add_get()`, `add_post()` or
+`add_route(path, method, handler, ...)` (`GET`, `HEAD`, `POST`, `PUT`,
+`DELETE`, `OPTIONS`, `PATCH`). Matching supports `"exact"`, `"partial"` and
+`"regex"` templates with `{parameter}` placeholders.
+
+## Middleware and built-in extras
+
+Middlewares wrap request/response processing globally:
+
+```{r eval = FALSE}
+mw = Middleware$new(
+  process_request = function(.req, .res) {
+    .res$set_header("X-Powered-By", "Ciro")
+    TRUE
+  },
+  process_response = function(.req, .res) TRUE,
+  id = "header-mw"
+)
+app = Application$new(middleware = list(EncodeDecodeMiddleware$new(), mw))
+```
+
+Built-in extras include `CORSMiddleware`, ETag caching, basic and bearer token
+authentication (`AuthBackendBasic`, `AuthBackendBearer`), static files
+(`add_static()`), OpenAPI exposure (`add_openapi()`) and Swagger/Redoc/RapiDoc
+helpers. See the `Authentication`, `Middleware` and `ContentHandlers`
+vignettes for details.
+
+## Declarative guards
+
+A guard is a function `function(.req, .res)` that returns `TRUE` to continue or
+`FALSE` to stop the request (usually after setting an error status/body). It
+may also raise an error via `stop()` or `raise(HTTPError$...)`. Register
+reusable guards with `app$guard()` and reference them by name from routes:
+
+```{r eval = FALSE}
+api_token = Sys.getenv("CIRO_API_TOKEN", "secret")
+app$guard("auth", function(.req, .res) {
+  token <- .req$get_header("authorization")
+  if (!identical(token, paste("Bearer", api_token))) {
+    .res$json(list(error = "unauthorized"), status = 401L)
+    return(FALSE)
+  }
+  .req$context$user <- "alice"
+  TRUE
+})
+
+app$add_get("/me", function(.req, .res) {
+  .res$json(list(user = .req$context$user))
+}, guards = "auth")
+```
+
+`guards` accepts registered names, inline functions, or a list mixing both
+(`guards = list("auth", function(.req, .res) ...)`). Names are resolved when
+the route is registered, so typos fail immediately. Routes without guards are
+unchanged and keep the C++ fast path.
+
+- **Sync and streaming routes** run guards inline before the handler (compiled
+  into a wrapper at registration).
+- **Async, deferred and batch routes** run guards in the coordinator before
+  dispatching or queueing work, so a `401`/`403` never consumes a `mirai`/`mizu`
+  worker, a batch slot or a `max_in_flight` slot.
+
+## Composable plugins
+
+`app$attach(plugin)` attaches a small plugin: a list or R6/environment object
+with an `install(app)` function and optional lifecycle fields:
+
+```{r eval = FALSE}
+app$attach(list(
+  name = "my-plugin",
+  install = function(app) {
+    app$append_middleware(CORSMiddleware$new())
+    app$add_get("/plugin-status", function(.req, .res) {
+      .res$json(list(state = .req$context$plugins[["my-plugin"]]$ready))
+    })
+  },
+  worker_setup = function() {
+    st = new.env(parent = emptyenv())
+    st$ready = FALSE
+    st
+  },
+  on_worker_start = function(state) { state$ready = TRUE },
+  on_shutdown = function(state) { try(close(state$conn), silent = TRUE) },
+  on_message = function(message) {
+    # handle broadcast message (e.g. invalidate a cache)
+  }
+))
+```
+
+- `name` (optional) prevents double attachment: attaching the same named
+  plugin again warns and skips `install()`.
+- `install(app)` runs immediately and can register middleware, guards, routes
+  or tools.
+- `worker_setup()` (zero arguments, optional) returns per-worker plugin state;
+  `on_worker_start`/`on_shutdown` receive that state when present (otherwise
+  the application worker state). These hooks are chained with the
+  application's own `worker_setup`/`on_worker_start`/`on_shutdown` hooks.
+- `on_message` is registered as an `Application$on_message()` broadcast
+  callback.
+- Plugin worker state is available to handlers as
+  `.req$context$plugins[["my-plugin"]]` and to batch handlers as
+  `.ctx$plugins[["my-plugin"]]`.
+
+## Prefixed route groups with Router
+
+`Router` is a declarative bag of route definitions that is flattened into the
+application when mounted with `app$mount()`:
+
+```{r eval = FALSE}
+app = Application$new(content_type = "application/json", executor = "mizu", n_workers = 2L)
+api = Router$new(
+  prefix = "/api/v1",
+  guards = "auth",          # inherited by every route in this router
+  async = TRUE,             # default override for routes in this router
+  timeout = 2               # seconds
+)
+
+api$add_get("/users", function(.req, .res) {
+  .res$json(list(users = list(), user = .req$context$user))
+})
+api$add_post("/predict", function(reqs, ctx) {
+  lapply(reqs, function(b) list(ok = TRUE))
+}, batch = list(max_size = 32L, max_wait_ms = 5L))
+
+admin = Router$new(prefix = "/admin", guards = "require_admin")
+admin$add_get("/stats", function(.req, .res) {
+  .res$json(list(stats = TRUE))
+}, async = FALSE)           # local override
+api$mount(admin)            # nested router
+
+app$guard("require_admin", function(.req, .res) {
+  if (!identical(.req$get_header("x-role"), "admin")) {
+    .res$set_status_code(403L)
+    return(FALSE)
+  }
+  TRUE
+})
+app$mount(api)
+```
+
+Mounting the root router registers plain routes such as
+`GET /api/v1/users`, `POST /api/v1/predict` and `GET /api/v1/admin/stats`;
+the server and C++ router never see the Router object.
+
+Composition rules:
+
+- **Paths**: prefixes and route paths are joined and duplicate slashes
+  normalized (`"/api/"` + `"ping"` -> `"/api/ping"`).
+- **Guards**: concatenated parent -> child -> route, so a nested group can add
+  `"require_admin"` without losing `"auth"`.
+- **Scalar defaults**: `async`, `timeout`, `parse_body`, `batch` and `match`
+  are inherited and overridden by child routers and routes. A batch route with
+  no explicit `parse_body` still defaults to `parse_body = FALSE`.
+- **Registration errors**: unknown guard names or invalid options fail during
+  `app$mount()` before the server starts.
+- `Router` supports `add_route()`, `add_get()`, `add_post()`, `add_put()`,
+  `add_delete()`, `add_patch()`, `add_options()`, `add_head()` and nested
+  `mount()`.
