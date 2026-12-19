@@ -32,7 +32,7 @@
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">Ciro</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.1.0</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.1.1</span>
       </span>
     </div>
 
@@ -211,6 +211,17 @@ terminate immediately). The production entrypoint traps
 at the edge so liveness stays healthy while workers drain; custom
 <code>/health</code>/<code>/ready</code> handlers always take
 precedence.</p>
+<p><code>/health</code>, <code>/ready</code> and
+<code>Application$add_metrics()</code> routes are synchronous and bypass
+<code>max_in_flight</code>; they stay responsive while async/deferred
+slots are saturated. The HTTP backend also enforces request limits
+before parsing, configured on <code>Application$new()</code>:
+<code>max_headers = 100L</code> and
+<code>max_header_bytes = 16384L</code>
+(<code>431 Request Header Fields Too Large</code>), and
+<code>max_query_params = 256L</code> and
+<code>max_query_bytes = 8192L</code> (<code>414 URI Too Long</code>).
+Set any limit to <code>NULL</code> to disable it.</p>
 <p><code>handle$reload(timeout = NULL)</code> on a
 <code><a href="../reference/serve_background.html">serve_background()</a></code> handle performs an explicit rolling
 restart one worker at a time: the old worker exits gracefully, a new
@@ -273,6 +284,36 @@ pipeline latency and HTTP throughput with <code>oha</code>
 <code>--workers</code>, <code>--pipeline</code>,
 <code>--batch-mb</code>, <code>--no-http</code>). For reference numbers
 see the main README performance table.</p>
+</div>
+<div class="section level2">
+<h2 id="request-ids-and-tracing">Request IDs and tracing<a class="anchor" aria-label="anchor" href="#request-ids-and-tracing"></a>
+</h2>
+<p>By default each request gets an internal UUID for logs
+(<code>request$id</code>) but Ciro does not trust or emit the
+<code>X-Request-Id</code> header. Enable correlation IDs with
+<code>Application$new(request_id = TRUE)</code>: a valid inbound
+<code>X-Request-Id</code> token (1-128 visible ASCII characters from
+<code>[A-Za-z0-9._:/+=-]</code>) becomes <code>request$id</code>
+(invalid or missing headers fall back to a generated id), and every
+final response - synchronous, error, async, deferred, batch or streaming
+- includes <code>X-Request-Id</code>. The id is also propagated into
+async / deferred / batch task requests and worker <code>Request</code>
+objects so handler and coordinator logs correlate
+(<code>request_id</code> in JSON logs). The flag is serialized with the
+application to <code><a href="../reference/serve.html">serve()</a></code> workers.</p>
+</div>
+<div class="section level2">
+<h2 id="direct-tls-without-nginx">Direct TLS without nginx<a class="anchor" aria-label="anchor" href="#direct-tls-without-nginx"></a>
+</h2>
+<p>For internal networks where nginx is not used, <code>app$run()</code>
+and <code>serve(..., nginx = FALSE)</code> accept a <code>tls</code>
+configuration directly (path to a combined PEM,
+<code>c(cert, key)</code>, <code>list(cert = , key = )</code>, or
+<code><a href="https://nanonext.r-lib.org/reference/tls_config.html" class="external-link">nanonext::tls_config()</a></code>). <code>app$run(tls = ...)</code>
+serves HTTPS in the single process;
+<code>serve(..., nginx = FALSE, tls = ...)</code> makes each worker
+serve HTTPS on its assigned port (<code>port + seq_len(workers)</code>).
+With nginx in front, terminate TLS at nginx.</p>
 </div>
   </div>
 

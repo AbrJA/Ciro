@@ -32,7 +32,7 @@
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">Ciro</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.1.0</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.1.1</span>
       </span>
     </div>
 
@@ -248,6 +248,31 @@ with <code>stream = TRUE</code> or <code>defer = TRUE</code>. On batch
 routes <code>parse_body</code> defaults to <code>FALSE</code> (pass
 <code>parse_body = TRUE</code> explicitly to decode in the
 coordinator).</li>
+</ul>
+</div>
+<div class="section level2">
+<h2 id="error-contract-and-worker-rehydration">Error contract and worker rehydration<a class="anchor" aria-label="anchor" href="#error-contract-and-worker-rehydration"></a>
+</h2>
+<p>Async and batch routes distinguish handler errors from worker
+unavailability:</p>
+<ul>
+<li>A handler exception (<code><a href="https://rdrr.io/r/base/stop.html" class="external-link">stop()</a></code>), an uncaught batch
+exception or a per-item batch error returns
+<code>500 Internal Server Error</code> as before; per-item
+<code>Response</code>/<code>HTTPError</code> values keep their
+status.</li>
+<li>A dead or unavailable worker returns
+<code>503 Service Unavailable</code> with <code>Retry-After: 1</code>
+and increments the <code>rejected_503</code> counter. For a batch task,
+every item belonging to that failed task receives <code>503</code> +
+<code>Retry-After</code>.</li>
+<li>Ciro rehydrates automatically: <code>mirai</code> daemons are reset
+and re-launched (worker lifecycle hooks re-run on the new daemons); dead
+<code>mizu</code> worker slots are respawned without stopping surviving
+workers. A periodic liveness check (about once per second) also recovers
+idle worker deaths before the next request; a timeout observed with no
+live workers is returned as <code>503</code> rather than
+<code>504</code>.</li>
 </ul>
 </div>
 <div class="section level2">

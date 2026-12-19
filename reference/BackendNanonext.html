@@ -19,7 +19,7 @@ cross-platform (Linux, macOS, Windows) and supports TLS and streaming (WebSocket
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">Ciro</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.1.0</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.1.1</span>
       </span>
     </div>
 
@@ -160,8 +160,10 @@ routed correctly but use the streaming transport for that prefix.</p>
 <dd><p>Host (interface) to bind to. <code>"127.0.0.1"</code> by default.</p></dd>
 
       <dt><code>tls</code></dt>
-<dd><p>Path to a PEM-encoded server certificate or a
-<code><a href="https://nanonext.r-lib.org/reference/tls_config.html" class="external-link">nanonext::tls_config()</a></code> object. When provided the server serves
+<dd><p>TLS configuration: path to a PEM file containing the
+certificate and key, a length-2 <code>c(cert, key)</code> character vector
+(paths or PEM strings), a <code>list(cert = , key = , pass = , auth = )</code>,
+or a <code><a href="https://nanonext.r-lib.org/reference/tls_config.html" class="external-link">nanonext::tls_config()</a></code> object. When provided the server serves
 HTTPS instead of HTTP.</p></dd>
 
       <dt><code>n_workers</code></dt>
