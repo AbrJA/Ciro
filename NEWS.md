@@ -23,8 +23,9 @@
   consumed by workers with zero-copy (`request$context$shared`).
 * `Application$process_task()` resolves asynchronous tasks returned by
   `process_request()` (handled automatically by the `BackendNanonext` server).
-* `to_json()` / `from_json()` use `yyjsonr` (fast C JSON serialization) with
-  fallback to `jsonlite`.
+* JSON encoding and decoding use `yyjsonr` (fast C JSON serialization);
+  `to_json()` is exported as a convenience encoder with the same options used
+  for HTTP responses.
 * The legacy `Rserve` backend and its fork-based execution engine were
   removed.
 * Fixed a latent buffer access in multipart parsing (`strip_quotes()` called
