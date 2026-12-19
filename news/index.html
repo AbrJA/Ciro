@@ -90,8 +90,7 @@
 <code>Application$share()</code> registers objects in shared memory via <code>mori</code>, consumed by workers with zero-copy (<code>request$context$shared</code>).</li>
 <li>
 <code>Application$process_task()</code> resolves asynchronous tasks returned by <code>process_request()</code> (handled automatically by the <code>BackendNanonext</code> server).</li>
-<li>
-<code><a href="../reference/to_json.html">to_json()</a></code> / <code><a href="../reference/from_json.html">from_json()</a></code> use <code>yyjsonr</code> (fast C JSON serialization) with fallback to <code>jsonlite</code>.</li>
+<li>JSON encoding and decoding use <code>yyjsonr</code> (fast C JSON serialization); <code><a href="../reference/to_json.html">to_json()</a></code> is exported as a convenience encoder with the same options used for HTTP responses.</li>
 <li>The legacy <code>Rserve</code> backend and its fork-based execution engine were removed.</li>
 <li>Fixed a latent buffer access in multipart parsing (<code>strip_quotes()</code> called on an empty optional regex group).</li>
 <li>
