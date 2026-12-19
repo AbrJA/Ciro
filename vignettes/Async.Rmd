@@ -130,6 +130,24 @@ app$add_post("/predict_batch", function(.reqs, .ctx) {
   `stream = TRUE` or `defer = TRUE`. On batch routes `parse_body` defaults to
   `FALSE` (pass `parse_body = TRUE` explicitly to decode in the coordinator).
 
+## Error contract and worker rehydration
+
+Async and batch routes distinguish handler errors from worker unavailability:
+
+- A handler exception (`stop()`), an uncaught batch exception or a per-item
+  batch error returns `500 Internal Server Error` as before; per-item
+  `Response`/`HTTPError` values keep their status.
+- A dead or unavailable worker returns `503 Service Unavailable` with
+  `Retry-After: 1` and increments the `rejected_503` counter. For a batch
+  task, every item belonging to that failed task receives `503` +
+  `Retry-After`.
+- Ciro rehydrates automatically: `mirai` daemons are reset and re-launched
+  (worker lifecycle hooks re-run on the new daemons); dead `mizu` worker slots
+  are respawned without stopping surviving workers. A periodic liveness check
+  (about once per second) also recovers idle worker deaths before the next
+  request; a timeout observed with no live workers is returned as `503` rather
+  than `504`.
+
 ## Deferred handlers and outbound HTTP
 
 For endpoints that mostly wait on an external API, webhook or microservice,

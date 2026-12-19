@@ -240,6 +240,10 @@ Application = R6::R6Class(
       private$exec_state$mizu_pool = NULL
       private$exec_state$mirai_ready = FALSE
       private$exec_state$daemons_prepared = FALSE
+      private$exec_state$mirai_generation = 0L
+      private$exec_state$mirai_last_check = NA_real_
+      private$exec_state$mizu_generation = 0L
+      private$exec_state$mizu_last_check = NA_real_
       private$worker_id = uuid::UUIDgenerate()
       private$worker_ctx_version = 0L
       private$async_request_pool = list()
@@ -1158,7 +1162,10 @@ Application = R6::R6Class(
       if (isTRUE(getOption("Ciro.runtime.asserts", TRUE))) {
         checkmate::assert_class(task, "CiroTask")
       }
-      value = private$resolve_task(task)
+      value = tryCatch(
+        private$resolve_task(task),
+        error = function(e) e
+      )
       return(private$complete_task(task, value, pooled_response = FALSE))
     },
     #' @description
@@ -1807,6 +1814,39 @@ Application = R6::R6Class(
       invisible(NULL)
     },
     #------------------------------------------------------------------------
+    worker_unavailable_response = function(request) {
+      private$metrics_env$rejected_503 = private$metrics_env$rejected_503 + 1L
+      response = private$task_error_to_response(self$HTTPError$service_unavailable(), request)
+      response$headers[["Retry-After"]] = "1"
+      response
+    },
+    #------------------------------------------------------------------------
+    rehydrate_executor = function(executor, generation = NULL) {
+      adapter = .get_executor_adapter(executor)
+      if (is.function(adapter$rehydrate)) {
+        tryCatch(
+          adapter$rehydrate(private$exec_state, self, private, generation = generation),
+          error = function(e) {
+            self$logger$warn("", context = list(
+              message = paste("worker rehydration failed:", conditionMessage(e))
+            ))
+          }
+        )
+      }
+      invisible(NULL)
+    },
+    #------------------------------------------------------------------------
+    executor_has_workers = function(executor) {
+      if (is.null(executor)) {
+        return(TRUE)
+      }
+      adapter = tryCatch(.get_executor_adapter(executor), error = function(e) NULL)
+      if (is.null(adapter) || !is.function(adapter$has_workers)) {
+        return(TRUE)
+      }
+      isTRUE(tryCatch(adapter$has_workers(private$exec_state), error = function(e) TRUE))
+    },
+    #------------------------------------------------------------------------
     deliver_batch_item = function(item) {
       state = item$state
       if (isTRUE(state$completed) && !isTRUE(state$delivered) &&
@@ -1837,8 +1877,24 @@ Application = R6::R6Class(
           state$timer = NULL
         }
       }
-      private$metrics_env$timeouts_504 = private$metrics_env$timeouts_504 + 1L
       request = task$request
+      if (!private$executor_has_workers(task$executor)) {
+        private$rehydrate_executor(task$executor, task$worker_generation)
+        self$logger$warn("", context = list(
+          request_id = request$id,
+          message = "worker unavailable: no live workers at timeout"
+        ))
+        response = private$worker_unavailable_response(request)
+        private$run_response_phase(request, response, task$mw_called)
+        response = private$apply_request_id(request, response)
+        if (!is.null(state)) {
+          private$release_task_request(request, state)
+          state$final_response = response
+        }
+        private$metrics_exit()
+        return(response)
+      }
+      private$metrics_env$timeouts_504 = private$metrics_env$timeouts_504 + 1L
       response = private$task_error_to_response(self$HTTPError$gateway_timeout(), request)
       private$run_response_phase(request, response, task$mw_called)
       response = private$apply_request_id(request, response)
@@ -1916,7 +1972,23 @@ Application = R6::R6Class(
           )
         )
       }
-      private$ensure_workers(executor)
+      ensure_err = tryCatch({
+        private$ensure_workers(executor)
+        NULL
+      }, error = function(e) e)
+      if (!is.null(ensure_err)) {
+        if (.executor_is_worker_unavailable(executor, ensure_err)) {
+          private$rehydrate_executor(executor)
+          private$service_unavailable(request, response)
+          return(NULL)
+        }
+        stop(ensure_err)
+      }
+      worker_generation = if (is.function(adapter$generation)) {
+        adapter$generation(private$exec_state)
+      } else {
+        NULL
+      }
 
       req_data = .request_to_data(request)
       res_data = cpp_response_to_data(response)
@@ -1933,6 +2005,11 @@ Application = R6::R6Class(
       )
       if (inherits(task, "error")) {
         if (isTRUE(adapter$capacity_error(task))) {
+          private$service_unavailable(request, response)
+          return(NULL)
+        }
+        if (.executor_is_worker_unavailable(executor, task)) {
+          private$rehydrate_executor(executor, worker_generation)
           private$service_unavailable(request, response)
           return(NULL)
         }
@@ -1953,7 +2030,8 @@ Application = R6::R6Class(
           state = state,
           mw_called = mw_called,
           timeout = timeout,
-          deadline = deadline
+          deadline = deadline,
+          worker_generation = worker_generation
         ),
         class = "CiroTask"
       )
@@ -2096,7 +2174,17 @@ Application = R6::R6Class(
         }
       }
       request = task$request
-      response = private$value_to_response(value, request, pooled_response)
+      worker_down = .executor_is_worker_unavailable(task$executor, value)
+      if (worker_down) {
+        private$rehydrate_executor(task$executor, task$worker_generation)
+        self$logger$warn("", context = list(
+          request_id = request$id,
+          message = paste("worker unavailable:", .executor_error_message(value))
+        ))
+        response = private$worker_unavailable_response(request)
+      } else {
+        response = private$value_to_response(value, request, pooled_response)
+      }
       private$run_response_phase(request, response, task$mw_called)
       response = private$apply_request_id(request, response)
       if (!is.null(state)) {

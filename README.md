@@ -156,6 +156,12 @@ app$add_post("/predict", function(.req, .res) {
   deferred and streaming routes use nanonext's streaming handler.
 - **`parse_body = FALSE`** offloads JSON decoding from the coordinator to the
   worker (default on batch routes).
+- **Error contract and rehydration**: handler errors return `500`; dead or
+  unavailable workers return `503` + `Retry-After: 1` (for a batch task, every
+  item in that failed task) and increment `rejected_503`. Ciro automatically
+  rehydrates: `mirai` daemons are reset/re-launched with worker lifecycle hooks
+  re-run, and dead `mizu` slots are respawned without stopping surviving
+  workers; a periodic (~1 s) liveness check recovers idle worker deaths.
 
 **Micro-batching** amortizes vectorized work over a small window of requests:
 
@@ -196,10 +202,11 @@ app$add_get("/events", function(.req, .res) {
 
 Ciro also supports backpressure (`max_in_flight` -> `503` + `Retry-After`),
 per-route timeouts (`timeout` -> `504`), request/stream limits (`max_body` ->
-`413`, `max_streams` -> `503`), Prometheus/JSON metrics (`metrics()`,
-`add_metrics()`), and worker-local state/lifecycle hooks (`worker_setup()`,
-`on_worker_start()`, `on_shutdown()` exposed as `.req$context$worker`). See the
-`Async` vignette for the complete contracts and examples.
+`413`, `max_streams` -> `503`), worker-death recovery (`503` + automatic
+rehydration), Prometheus/JSON metrics (`metrics()`, `add_metrics()`), and
+worker-local state/lifecycle hooks (`worker_setup()`, `on_worker_start()`,
+`on_shutdown()` exposed as `.req$context$worker`). See the `Async` vignette for
+the complete contracts and examples.
 
 ## Guards, plugins and route groups
 

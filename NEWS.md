@@ -1,4 +1,13 @@
 # Ciro 0.1.0.9000
+* Worker/batch error contract and automatic rehydration: async handler errors
+  remain `500`; dead or unavailable `mirai`/`mizu` workers return `503 Service
+  Unavailable` with `Retry-After: 1` (all items of a failed batch task receive
+  `503`) and increment `rejected_503`. `mirai` daemons are reset/relaunched
+  (re-running worker lifecycle hooks) and dead `mizu` worker slots are
+  respawned without stopping surviving workers; a ~1 s periodic liveness
+  check recovers idle worker deaths, and timeouts with no live workers return
+  `503` instead of `504`. `mizu` worker-death conditions are preserved through
+  `process_task()`/`resolve`.
 * HTTP request limits enforced before parsing in the nanonext backend:
   `max_headers` (100) and `max_header_bytes` (16 KiB) return `431 Request
   Header Fields Too Large`; `max_query_params` (256) and `max_query_bytes`

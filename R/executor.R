@@ -74,8 +74,20 @@
   adapter$when_done(task, on_fulfilled, on_rejected)
 }
 
+.executor_generation_mirai = function(state) {
+  g = state$mirai_generation
+  if (is.null(g) || length(g) != 1L || is.na(g)) 0L else as.integer(g)
+}
+
+.executor_generation_mizu = function(state) {
+  g = state$mizu_generation
+  if (is.null(g) || length(g) != 1L || is.na(g)) 0L else as.integer(g)
+}
+
 .executor_start_workers_mirai = function(state, app, private, n) {
   mirai::daemons(n)
+  state$mirai_generation = .executor_generation_mirai(state) + 1L
+  state$mirai_last_check = as.numeric(Sys.time())
   state$daemons_prepared = FALSE
   state$mirai_ready = FALSE
   app$logger$info("", context = sprintf("started %d mirai daemon(s)", n))
@@ -86,7 +98,41 @@
   try(mirai::daemons(0L), silent = TRUE)
   state$daemons_prepared = FALSE
   state$mirai_ready = FALSE
+  state$mirai_last_check = NA_real_
   invisible(NULL)
+}
+
+.executor_rehydrate_mirai = function(state, app, private, generation = NULL) {
+  current = .executor_generation_mirai(state)
+  if (!is.null(generation) && !identical(as.integer(generation), current)) {
+    return(invisible(FALSE))
+  }
+  if (!isTRUE(state$mirai_ready) && !isTRUE(state$daemons_prepared)) {
+    return(invisible(FALSE))
+  }
+  try(mirai::daemons(0L), silent = TRUE)
+  state$mirai_ready = FALSE
+  state$daemons_prepared = FALSE
+  state$mirai_last_check = NA_real_
+  app$logger$warn("", context = "mirai daemons unavailable - resetting for automatic restart")
+  invisible(TRUE)
+}
+
+.executor_worker_unavailable_mirai = function(error) {
+  if (mirai::is_mirai_error(error)) {
+    return(FALSE)
+  }
+  if (mirai::is_mirai_interrupt(error)) {
+    return(TRUE)
+  }
+  if (mirai::is_error_value(error)) {
+    code = suppressWarnings(as.integer(error))
+    if (length(code) == 1L && !is.na(code) && code == 5L) {
+      return(FALSE)
+    }
+    return(TRUE)
+  }
+  FALSE
 }
 
 .executor_submit_mirai = function(state, expr, args, timeout = NULL) {
@@ -112,12 +158,21 @@
 }
 
 .executor_ensure_workers_mirai = function(state, app, private) {
+  expected = private$default_workers
   if (!isTRUE(state$mirai_ready)) {
     st = try(mirai::status(), silent = TRUE)
-    if (inherits(st, "try-error") || is.null(st$daemons) || identical(st$daemons, 0L)) {
-      mirai::daemons(private$default_workers)
+    st_ok = !inherits(st, "try-error") && !is.null(st$daemons) &&
+      !identical(st$daemons, 0L)
+    conns = if (st_ok && !is.null(st$connections)) as.integer(st$connections) else 0L
+    if (!st_ok || is.na(conns) || conns <= 0L) {
+      if (st_ok) {
+        try(mirai::daemons(0L), silent = TRUE)
+      }
+      mirai::daemons(expected)
+      state$mirai_generation = .executor_generation_mirai(state) + 1L
       state$daemons_prepared = FALSE
-      app$logger$info("", context = sprintf("started %d mirai daemon(s)", private$default_workers))
+      state$mirai_last_check = as.numeric(Sys.time())
+      app$logger$info("", context = sprintf("started %d mirai daemon(s)", expected))
     }
     if (!isTRUE(state$daemons_prepared)) {
       mirai::everywhere(library(Ciro))
@@ -153,6 +208,22 @@
       state$daemons_prepared = TRUE
     }
     state$mirai_ready = TRUE
+    state$mirai_last_check = as.numeric(Sys.time())
+    return(invisible(NULL))
+  }
+  now = as.numeric(Sys.time())
+  last = state$mirai_last_check
+  if (is.null(last) || length(last) != 1L || is.na(last) || now - last >= 1) {
+    state$mirai_last_check = now
+    st = try(mirai::status(), silent = TRUE)
+    if (!inherits(st, "try-error") && !is.null(st$connections)) {
+      conns = as.integer(st$connections)
+      if (!is.na(conns) && conns < expected) {
+        .executor_rehydrate_mirai(state, app, private,
+                                  generation = .executor_generation_mirai(state))
+        .executor_ensure_workers_mirai(state, app, private)
+      }
+    }
   }
   invisible(NULL)
 }
@@ -162,6 +233,8 @@
     tryCatch(mizu::mizu_pool_stop(state$mizu_pool), error = function(e) NULL)
   }
   state$mizu_pool = mizu::mizu_pool(n_workers = n)
+  state$mizu_generation = .executor_generation_mizu(state) + 1L
+  state$mizu_last_check = as.numeric(Sys.time())
   app$logger$info("", context = sprintf("started mizu pool with %d worker(s)", n))
   invisible(NULL)
 }
@@ -171,7 +244,44 @@
     mizu::mizu_pool_stop(state$mizu_pool, timeout = timeout)
     state$mizu_pool = NULL
   }
+  state$mizu_last_check = NA_real_
   invisible(NULL)
+}
+
+.executor_worker_unavailable_mizu = function(error) {
+  inherits(error, c("mizu_error_worker_died", "mizu_error_task_lost",
+                    "mizu_error_stopped", "mizu_error_cancelled",
+                    "mizu_error_startup"))
+}
+
+.executor_rehydrate_mizu = function(state, app, private, generation = NULL) {
+  pool = state$mizu_pool
+  if (is.null(pool)) {
+    return(invisible(FALSE))
+  }
+  info = tryCatch(mizu::mizu_pool_info(pool), error = function(e) NULL)
+  if (is.null(info) || is.null(info$workers)) {
+    return(invisible(FALSE))
+  }
+  active = sum(info$workers %in% c("live", "claiming"))
+  missing = private$default_workers - active
+  if (missing <= 0L) {
+    return(invisible(FALSE))
+  }
+  spawned = tryCatch(
+    mizu::mizu_spawn_workers(pool, n = as.integer(missing)),
+    error = function(e) e
+  )
+  if (inherits(spawned, "error")) {
+    app$logger$warn("", context = list(
+      message = paste("failed to respawn mizu worker(s):", conditionMessage(spawned))
+    ))
+    return(invisible(FALSE))
+  }
+  app$logger$warn("", context = sprintf(
+    "respawned %d mizu worker(s) after worker failure", length(spawned)
+  ))
+  invisible(TRUE)
 }
 
 .executor_submit_mizu = function(state, expr, args, timeout = NULL) {
@@ -187,18 +297,55 @@
 
 .executor_resolve_mizu = function(state, task) {
   repeat {
-    value = try(mizu::mizu_collect(task, timeout = 0), silent = TRUE)
-    if (!inherits(value, "mizu_timeout")) {
-      return(value)
+    value = tryCatch(
+      mizu::mizu_collect(task, timeout = 0),
+      error = function(e) e
+    )
+    if (inherits(value, "mizu_timeout")) {
+      later::run_now(0)
+      next
     }
-    later::run_now(0)
+    if (inherits(value, "error") || inherits(value, "condition")) {
+      stop(value)
+    }
+    return(value)
   }
+}
+
+.executor_has_workers_mirai = function(state) {
+  st = try(mirai::status(), silent = TRUE)
+  if (inherits(st, "try-error") || is.null(st$connections)) {
+    return(FALSE)
+  }
+  conns = as.integer(st$connections)
+  !is.na(conns) && conns > 0L
+}
+
+.executor_has_workers_mizu = function(state) {
+  pool = state$mizu_pool
+  if (is.null(pool)) {
+    return(FALSE)
+  }
+  info = tryCatch(mizu::mizu_pool_info(pool), error = function(e) NULL)
+  if (is.null(info) || is.null(info$workers)) {
+    return(FALSE)
+  }
+  any(info$workers %in% c("live", "claiming"))
 }
 
 .executor_ensure_workers_mizu = function(state, app, private) {
   if (is.null(state$mizu_pool)) {
     state$mizu_pool = mizu::mizu_pool(n_workers = private$default_workers)
+    state$mizu_generation = .executor_generation_mizu(state) + 1L
+    state$mizu_last_check = as.numeric(Sys.time())
     app$logger$info("", context = sprintf("started mizu pool with %d worker(s)", private$default_workers))
+    return(invisible(NULL))
+  }
+  now = as.numeric(Sys.time())
+  last = state$mizu_last_check
+  if (is.null(last) || length(last) != 1L || is.na(last) || now - last >= 1) {
+    state$mizu_last_check = now
+    .executor_rehydrate_mizu(state, app, private)
   }
   invisible(NULL)
 }
@@ -222,7 +369,11 @@
   capacity_error = function(error) FALSE,
   resolve = .executor_resolve_mirai,
   cancel = .executor_cancel_mirai,
-  when_done = .when_task_done_mirai
+  when_done = .when_task_done_mirai,
+  worker_unavailable = .executor_worker_unavailable_mirai,
+  rehydrate = .executor_rehydrate_mirai,
+  generation = .executor_generation_mirai,
+  has_workers = .executor_has_workers_mirai
 )
 
 .executor_adapters$mizu = list(
@@ -235,7 +386,11 @@
   capacity_error = .executor_capacity_error_mizu,
   resolve = .executor_resolve_mizu,
   cancel = .executor_cancel_mizu,
-  when_done = .when_task_done_mizu
+  when_done = .when_task_done_mizu,
+  worker_unavailable = .executor_worker_unavailable_mizu,
+  rehydrate = .executor_rehydrate_mizu,
+  generation = .executor_generation_mizu,
+  has_workers = .executor_has_workers_mizu
 )
 
 .get_executor_adapter = function(executor) {
@@ -248,6 +403,21 @@
 
 .executor_capabilities = function(executor) {
   .get_executor_adapter(executor)$capabilities
+}
+
+.executor_is_worker_unavailable = function(executor, error) {
+  adapter = .get_executor_adapter(executor)
+  if (!is.function(adapter$worker_unavailable)) {
+    return(FALSE)
+  }
+  isTRUE(tryCatch(adapter$worker_unavailable(error), error = function(e) FALSE))
+}
+
+.executor_error_message = function(error) {
+  if (inherits(error, "condition")) {
+    return(conditionMessage(error))
+  }
+  paste(as.character(error), collapse = " ")
 }
 
 .executor_cancel = function(executor, task) {

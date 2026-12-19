@@ -218,11 +218,20 @@
     private$ensure_workers(executor)
     TRUE
   }, error = function(e) {
-    .batch_finish_error(app, private, items, e)
+    if (.executor_is_worker_unavailable(executor, e)) {
+      .batch_finish_worker_unavailable(app, private, items, e, executor)
+    } else {
+      .batch_finish_error(app, private, items, e)
+    }
     FALSE
   })
   if (!isTRUE(ensured)) {
     return(invisible(NULL))
+  }
+  generation = if (is.function(adapter$generation)) {
+    adapter$generation(private$exec_state)
+  } else {
+    NULL
   }
   now = as.numeric(Sys.time())
   deadlines = vapply(items, function(it) it$deadline, numeric(1))
@@ -255,6 +264,8 @@
   if (inherits(task, "error")) {
     if (isTRUE(adapter$capacity_error(task))) {
       .batch_finish_unavailable(app, private, items)
+    } else if (.executor_is_worker_unavailable(executor, task)) {
+      .batch_finish_worker_unavailable(app, private, items, task, executor, generation)
     } else {
       .batch_finish_error(app, private, items, task)
     }
@@ -276,7 +287,11 @@
     }
     group$done = TRUE
     cancel_group_timer()
-    .batch_handle_result(app, private, items, value)
+    if (.executor_is_worker_unavailable(executor, value)) {
+      .batch_finish_worker_unavailable(app, private, items, value, executor, generation)
+    } else {
+      .batch_handle_result(app, private, items, value)
+    }
     invisible(NULL)
   }
   on_err = function(error) {
@@ -287,6 +302,8 @@
     cancel_group_timer()
     if (.is_timeout_error(error)) {
       .batch_finish_timeout(app, private, items)
+    } else if (.executor_is_worker_unavailable(executor, error)) {
+      .batch_finish_worker_unavailable(app, private, items, error, executor, generation)
     } else {
       .batch_finish_error(app, private, items, error)
     }
@@ -454,6 +471,24 @@
   invisible(NULL)
 }
 
+.batch_finish_worker_unavailable = function(app, private, items, error,
+                                             executor, generation = NULL) {
+  msg = .executor_error_message(error)
+  app$logger$warn("", context = list(
+    request_id = if (length(items) > 0L) items[[1L]]$request$id else NULL,
+    message = paste("batch worker unavailable:", msg)
+  ))
+  private$rehydrate_executor(executor, generation)
+  for (it in items) {
+    if (isTRUE(it$state$completed)) {
+      next
+    }
+    response = private$worker_unavailable_response(it$request)
+    .batch_finish_response(app, private, it, response)
+  }
+  invisible(NULL)
+}
+
 .batch_finish_error = function(app, private, items, error) {
   msg = if (inherits(error, "CiroDaemonError") ||
              inherits(error, "CiroBatchSizeError")) {
@@ -463,7 +498,10 @@
   } else {
     paste(as.character(error), collapse = " ")
   }
-  try(app$logger$error("", context = list(message = msg)), silent = TRUE)
+  try(app$logger$error("", context = list(
+    request_id = if (length(items) > 0L) items[[1L]]$request$id else NULL,
+    message = msg
+  )), silent = TRUE)
   for (it in items) {
     if (isTRUE(it$state$completed)) {
       next
