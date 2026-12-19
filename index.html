@@ -407,6 +407,7 @@
 <li>The synchronous executor runs handlers on the server thread; use async executors for CPU-heavy work.</li>
 <li>Async/deferred/streaming routes use chunked transfer-encoding (no <code>Content-Length</code>, no HTTP keep-alive); pure sync applications keep HTTP/1.1 keep-alive.</li>
 <li>nanonext/NNG rejects request bodies larger than 1 MiB with <code>400 Bad Request</code> before Ciro sees them. <code>max_body</code> works up to 1 MiB and generated nginx configs set <code>client_max_body_size 1m;</code> for a clean <code>413</code>; larger uploads should use presigned object-storage URLs or a dedicated upload service (streaming request bodies are not supported yet).</li>
+<li>nanonext/NNG overwrites duplicate header names in <code>set_header()</code>, so multiple cookies are combined into one <code>Set-Cookie</code> header with commas instead of separate RFC 6265 <code>Set-Cookie</code> headers; prefer a single cookie per response when strict client/proxy compliance is required.</li>
 <li>Streaming handlers run on the event loop; background workers return one response and cannot stream partial chunks (e.g. token-by-token LLM output).</li>
 <li>WebSockets are supported at the nanonext layer but Ciro does not yet expose a public WebSocket route API.</li>
 <li>
