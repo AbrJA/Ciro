@@ -140,26 +140,23 @@ threads:
 
 ```{r eval = FALSE}
 app$add_get("/proxy", function(.req, .res) {
-  promises::then(
-    ciro_fetch("https://api.example.com/data", .req = .req, response = TRUE),
-    function(value) {
-      .res$json(list(status = value$status, data = value$data))
-    }
+  req_aio = nanonext::ncurl_aio(
+    "https://api.example.com/data",
+    timeout = if (is.null(.req$context$timeout_ms)) 4000L else .req$context$timeout_ms,
+    response = TRUE
   )
+  promises::then(req_aio, function(resp) {
+    .res$json(list(status = resp$status, data = resp$data))
+  })
 }, defer = TRUE, timeout = 5)
 ```
 
-`ciro_fetch(url, .req = .req, ...)` is a convenience wrapper around
-`nanonext::ncurl_aio()` that returns a promise and inherits the route timeout
-from `.req$context$timeout_ms` (milliseconds). The explicit form remains
-available for custom promise composition:
-
-```{r eval = FALSE}
-promises::then(
-  promises::as.promise(nanonext::ncurl_aio(url, timeout = 5000L)),
-  function(value) .res$json(value$data)
-)
-```
+`nanonext::ncurl_aio()` performs the outbound request in NNG's C threads and
+composes directly with `promises::then()`; pass `response = TRUE` when the
+callback needs `resp$status` and `resp$data`. The route timeout is available as
+`.req$context$timeout_ms` (milliseconds), so the outbound NNG timeout can match
+the deferred handler timeout. Default NNG timeout errors are mapped to `504
+Gateway Timeout` by deferred routes.
 
 Deferred handlers receive dedicated per-request `Request`/`Response` objects
 (safe to use from promise callbacks) and may update that response or resolve
@@ -230,10 +227,12 @@ app$add_get("/predict", function(.req, .res) {
 }, async = TRUE, timeout = 5)
 
 app$add_get("/proxy", function(.req, .res) {
-  promises::then(
-    ciro_fetch("https://api.example.com/data", .req = .req, response = TRUE),
-    function(value) .res$json(value$data)
+  req_aio = nanonext::ncurl_aio(
+    "https://api.example.com/data",
+    timeout = 4000L,
+    response = TRUE
   )
+  promises::then(req_aio, function(resp) .res$json(resp$data))
 }, defer = TRUE, timeout = 5)
 
 app$add_metrics("/metrics")  # Prometheus text (default) or format = "json"
@@ -249,8 +248,8 @@ app$add_metrics("/metrics")  # Prometheus text (default) or format = "json"
   settlements are ignored (never double-sent). Timeouts cancel `mirai` and
   `mizu` tasks through their native APIs. For deferred handlers,
   `.req$context$timeout_ms` carries the timeout in milliseconds so it can be
-  passed to `nanonext::ncurl_aio()` (or used via `ciro_fetch()`); outbound NNG
-  timeouts are also reported as `504`.
+  passed directly to `nanonext::ncurl_aio()`; outbound NNG timeouts are also
+  reported as `504`.
 - **Metrics**: `app$metrics()` returns a named list with `in_flight`,
   `queue_depth`, `rejected_503`, `timeouts_504`, `status_4xx` and `status_5xx`
   counters updated on the hot path (the `in_flight` counter is shared with

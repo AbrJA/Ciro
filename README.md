@@ -157,10 +157,14 @@ app$add_post("/predict_batch", function(.reqs, .ctx) {
 
 ```r
 app$add_get("/proxy", function(.req, .res) {
-  promises::then(
-    ciro_fetch("https://api.example.com/data", .req = .req, response = TRUE),
-    function(value) .res$json(list(status = value$status, data = value$data))
+  req_aio = nanonext::ncurl_aio(
+    "https://api.example.com/data",
+    timeout = 4000L,          # or .req$context$timeout_ms for the route timeout
+    response = TRUE
   )
+  promises::then(req_aio, function(resp) {
+    .res$json(list(status = resp$status, data = resp$data))
+  })
 }, defer = TRUE, timeout = 5)
 ```
 
@@ -297,8 +301,9 @@ per-task overhead across requests).
 
 ## Ecosystem patterns
 
-- **Outbound HTTP I/O**: `ciro_fetch()` / `nanonext::ncurl_aio()` with deferred
-  handlers, or `curl::new_pool()`/`curl::multi_run()` for HTTP/2 multiplexing.
+- **Outbound HTTP I/O**: `nanonext::ncurl_aio()` with deferred handlers
+  (compose with `promises::then()`), or `curl::new_pool()`/`curl::multi_run()`
+  for HTTP/2 multiplexing.
 - **Background queues**: `crew` (elastic `mirai` pools) or `redux` + `rrq`
   (persistent Redis queues) called from handlers.
 - **Shared data**: `mori` built into `app$share()`; `duckdb`/Parquet for

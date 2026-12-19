@@ -58,9 +58,8 @@
     and `Ciro` vignettes.
   * `Response$json(body, status = NULL)` and `Response$text(body, status =
     NULL)` helpers set the content type and body in one call.
-  * `ciro_fetch(url, timeout = NULL, ..., .req = NULL)` wraps
-    `nanonext::ncurl_aio()` as a promise and inherits
-    `.req$context$timeout_ms` for concise `defer = TRUE` handlers.
+  * Deferred handlers can pass `request$context$timeout_ms` directly to
+    `nanonext::ncurl_aio()` to match the route timeout.
   * Async routes support `parse_body = FALSE` (`add_route`/`add_get`/
     `add_post`): the coordinator passes the raw body to the worker and the
     worker decodes it with the default content handlers, avoiding JSON parsing

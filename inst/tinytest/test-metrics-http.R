@@ -50,12 +50,14 @@ run_metrics_http = function() {
     response$set_body(paste0("len:", length(request$body)))
   }, async = FALSE)
   app$add_get("/fetch_ping", function(request, response) {
-    promises::then(
-      ciro_fetch(paste0(worker_url, "/ping"), .req = request, response = TRUE),
-      function(value) {
-        response$json(list(status = value$status, data = value$data))
-      }
+    req_aio = nanonext::ncurl_aio(
+      paste0(worker_url, "/ping"),
+      timeout = request$context$timeout_ms,
+      response = TRUE
     )
+    promises::then(req_aio, function(value) {
+      response$json(list(status = value$status, data = value$data))
+    })
   }, defer = TRUE, timeout = 0.8)
   app$add_get("/stream", function(request, response) {
     response$set_content_type("text/event-stream")
@@ -189,8 +191,8 @@ run_metrics_http = function() {
   expect_equal(as.integer(m$status_5xx), 5L)
   expect_equal(as.integer(m$timeouts_504), 2L)
 
-  # ciro_fetch helper returns a promise for deferred outbound HTTP and
-  # inherits the route timeout from request$context$timeout_ms
+  # deferred outbound HTTP via nanonext::ncurl_aio() inherits the route
+  # timeout from request$context$timeout_ms
   res = curl::curl_fetch_memory(paste0(base, "/fetch_ping"))
   expect_equal(res$status_code, 200L)
   body_fetch = yyjsonr::read_json_raw(res$content)

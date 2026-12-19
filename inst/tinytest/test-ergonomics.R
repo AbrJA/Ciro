@@ -1,4 +1,4 @@
-# Ergonomics: Response$json/text, Application$run, ciro_fetch
+# Ergonomics: Response$json/text, Application$run
 
 rs = Response$new()
 expect_true(identical(rs$json(list(x = 1L)), rs))
@@ -44,5 +44,3 @@ expect_true(is.function(serve_background))
 expect_false("background" %in% names(formals(serve)))
 expect_false("background" %in% names(formals(serve_background)))
 expect_true("supervise" %in% names(formals(serve)))
-expect_true(is.function(ciro_fetch))
-expect_true(all(c("url", "timeout", "...", ".req") %in% names(formals(ciro_fetch))))
