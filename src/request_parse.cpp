@@ -76,7 +76,7 @@ List parse_urlencoded(const std::string &s) {
       std::string val = (eq == std::string::npos) ? "" : pair.substr(eq + 1);
       key = url_decode_one(key);
       val = url_decode_one(val);
-      if (!key.empty() && !val.empty()) {
+      if (!key.empty()) {
         keys.push_back(key);
         values.push_back(val);
       }
@@ -406,7 +406,7 @@ void cpp_set_request(SEXP request, SEXP req_sexp,
           if (Rf_isNull(el) || TYPEOF(el) != STRSXP || XLENGTH(el) < 1) continue;
           std::string key = as<std::string>(STRING_ELT(vnames, i));
           std::string val = as<std::string>(STRING_ELT(el, 0));
-          if (!key.empty() && !val.empty()) {
+          if (!key.empty()) {
             kb.push_back(url_decode_one(key));
             vb.push_back(url_decode_one(val));
           }
@@ -584,7 +584,8 @@ void cpp_reset_response(SEXP response, SEXP content_type,
 // Builds a named character vector of wire headers. Returns NULL if a header
 // value is not a character vector (the R fallback in convert_response()),
 // otherwise the caller must PROTECT the result until used.
-static SEXP build_wire_headers(SEXP headers_sexp, SEXP content_type, bool empty_body) {
+static SEXP build_wire_headers(SEXP headers_sexp, SEXP content_type, bool empty_body,
+                               int status_code) {
   std::vector<std::string> hnames;
   std::vector<std::string> hvalues;
   if (!Rf_isNull(headers_sexp) && TYPEOF(headers_sexp) == VECSXP) {
@@ -640,7 +641,8 @@ static SEXP build_wire_headers(SEXP headers_sexp, SEXP content_type, bool empty_
       hvalues.insert(hvalues.begin(), ct);
     }
   }
-  if (empty_body) {
+  bool body_forbidden = status_code < 200 || status_code == 204 || status_code == 304;
+  if (empty_body && !body_forbidden) {
     hnames.push_back("Content-Length");
     hvalues.push_back("0");
   }
@@ -690,6 +692,9 @@ SEXP cpp_wire_response(SEXP response) {
       status_code = static_cast<int>(sv);
     }
   }
+  if (status_code < 200 || status_code == 204 || status_code == 304) {
+    body = shared_empty_str();
+  }
   bool empty_body =
     (TYPEOF(body) == RAWSXP && XLENGTH(body) == 0) ||
     (TYPEOF(body) == STRSXP && XLENGTH(body) == 0) ||
@@ -706,7 +711,7 @@ SEXP cpp_wire_response(SEXP response) {
         wire_cached_src == headers_sexp) {
       out_headers = wire_cached_headers;
     } else {
-      SEXP built = PROTECT(build_wire_headers(headers_sexp, content_type, false));
+      SEXP built = PROTECT(build_wire_headers(headers_sexp, content_type, false, status_code));
       if (Rf_isNull(built)) {
         UNPROTECT(1);
         return R_NilValue;
@@ -722,7 +727,7 @@ SEXP cpp_wire_response(SEXP response) {
       out_headers = wire_cached_headers;
     }
   } else {
-    out_headers = PROTECT(build_wire_headers(headers_sexp, content_type, empty_body));
+    out_headers = PROTECT(build_wire_headers(headers_sexp, content_type, empty_body, status_code));
     if (Rf_isNull(out_headers)) {
       UNPROTECT(1);
       return R_NilValue;

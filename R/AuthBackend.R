@@ -23,14 +23,16 @@ AuthBackend = R6::R6Class(
     #'
     #' @param FUN Authentication handler function.
     #' @param auth_header_prefix Authentication HTTP header prefix.
+    #' @param realm Optional authentication realm shown in `WWW-Authenticate`.
     #'
     #' @note
     #' This object is typically constructed via a derived classes, e.g.
     #' [AuthBackendBasic] or [AuthBackendBearer].
-    initialize = function(FUN, auth_header_prefix) {
+    initialize = function(FUN, auth_header_prefix, realm = NULL) {
       private$auth_fun = FUN
       private$auth_header_prefix = tolower(auth_header_prefix)
       private$auth_header_scheme = auth_header_prefix
+      private$auth_realm = realm
       self$HTTPError = HTTPError
     },
     #' @description
@@ -43,11 +45,19 @@ AuthBackend = R6::R6Class(
     auth_fun = NULL,
     auth_header_prefix = NULL,
     auth_header_scheme = NULL,
+    auth_realm = NULL,
     unauthorized = function(body, extra = NULL) {
-      challenge = if (is.null(extra)) {
-        private$auth_header_scheme
-      } else {
-        paste0(private$auth_header_scheme, " ", extra)
+      challenge = private$auth_header_scheme
+      if (!is.null(private$auth_realm) && nzchar(private$auth_realm)) {
+        realm = gsub('"', '\\"', private$auth_realm)
+        challenge = sprintf('%s realm="%s"', challenge, realm)
+      }
+      if (!is.null(extra)) {
+        challenge = if (grepl(" ", challenge, fixed = TRUE)) {
+          paste0(challenge, ", ", extra)
+        } else {
+          paste0(challenge, " ", extra)
+        }
       }
       self$HTTPError$unauthorized(
         body = body,

@@ -12,7 +12,7 @@ req = list(
 rq = backend$set_request(req)
 expect_equal(rq$path, "/hello")
 expect_equal(rq$method, "GET")
-expect_equal(rq$parameters_query, list(name = "world", x = "1"))
+expect_equal(rq$parameters_query, list(name = "world", x = "1", empty = ""))
 expect_equal(rq$headers[["host"]], "127.0.0.1:8080")
 # comma-separated headers from the standard split list are split
 expect_equal(rq$headers[["accept-language"]], c("en-US", "en;q=0.9"))

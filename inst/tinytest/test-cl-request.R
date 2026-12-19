@@ -64,20 +64,23 @@ expect_equal(r$cookies[["param2"]], "value2")
 r = backend$set_request(list(method = "GET",
   uri = "/?param1=value1&param3=&param4=value4", headers = character(0), body = raw()))
 expect_true(inherits(r$parameters_query, "list"))
-expect_equal(length(r$parameters_query), 2L)
+expect_equal(length(r$parameters_query), 3L)
+expect_equal(names(r$parameters_query), c("param1", "param3", "param4"))
 expect_equal(r$parameters_query[["param1"]], "value1")
+expect_equal(r$parameters_query[["param3"]], "")
 expect_equal(r$parameters_query[["param4"]], "value4")
 
 # Test parse urlencoded form body
 h = c("Content-Type" = "application/x-www-form-urlencoded")
-b = charToRaw("param1=value1&param4=value4+and+others")
+b = charToRaw("param1=value1&param3=&param4=value4+and+others")
 r = backend$set_request(list(method = "POST", uri = "/", headers = h, body = b))
 expect_true(inherits(r$parameters_body, "list"))
-expect_equal(length(r$parameters_body), 2L)
-expect_equal(names(r$parameters_body), c("param1", "param4"))
+expect_equal(length(r$parameters_body), 3L)
+expect_equal(names(r$parameters_body), c("param1", "param3", "param4"))
 expect_equal(r$parameters_body[["param1"]], "value1")
+expect_equal(r$parameters_body[["param3"]], "")
 expect_equal(r$parameters_body[["param4"]], "value4 and others")
-expect_equal(rawToChar(r$body), "param1=value1&param4=value4+and+others")
+expect_equal(rawToChar(r$body), "param1=value1&param3=&param4=value4+and+others")
 expect_equal(r$content_type, "application/x-www-form-urlencoded")
 
 # Test parse null body
@@ -128,7 +131,7 @@ expect_equal(r$get_param_query("param"), "value")
 
 # Test get_param_body method
 h = c("Content-Type" = "application/x-www-form-urlencoded")
-b = charToRaw("param1=value1&param4=value4+and+others")
+b = charToRaw("param1=value1&param3=&param4=value4+and+others")
 r = backend$set_request(list(method = "POST", uri = "/", headers = h, body = b))
 expect_null(r$get_param_body("test"))
 expect_equal(r$get_param_body("param1"), "value1")

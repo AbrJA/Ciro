@@ -608,8 +608,13 @@ BackendNanonext = R6::R6Class(
         headers = c(headers, c("Set-Cookie" = paste(cookies, collapse = ", ")))
       }
 
+      body_forbidden = status < 200L || status == 204L || status == 304L
+      if (body_forbidden) {
+        body = character()
+      }
+
       # serve file bodies "as is" (no encoding applied)
-      if (is_string(body)) {
+      if (!body_forbidden && is_string(body)) {
         body_name = names(body)
         if (isTRUE(body_name %in% c("file", "tmpfile"))) {
           fl = unname(body)
@@ -639,7 +644,8 @@ BackendNanonext = R6::R6Class(
         }
         # nanonext does not set Content-Length for empty bodies, which makes
         # keep-alive clients wait forever (no termination signal on the wire)
-        if (length(body) == 0L || (is_string(body) && !nzchar(body))) {
+        if (!body_forbidden &&
+            (length(body) == 0L || (is_string(body) && !nzchar(body)))) {
           headers = c(headers, c("Content-Length" = "0"))
         }
         return(list(status = status, headers = headers, body = body))

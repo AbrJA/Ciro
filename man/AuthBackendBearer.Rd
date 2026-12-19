@@ -64,7 +64,7 @@ Other AuthBackend:
   Creates AuthBackendBearer class object.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
-    \preformatted{AuthBackendBearer$new(FUN)}
+    \preformatted{AuthBackendBearer$new(FUN, realm = NULL)}
     \if{html}{\out{</div>}}
   }
   \subsection{Arguments}{
@@ -72,6 +72,7 @@ Other AuthBackend:
     \describe{
       \item{\code{FUN}}{Function to perform authentication which takes one arguments - \code{token}.
 Returns boolean - whether access is allowed for a requested \code{token} or not.}
+      \item{\code{realm}}{Optional realm shown in the \code{WWW-Authenticate} challenge.}
     }
     \if{html}{\out{</div>}}
   }

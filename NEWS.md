@@ -1,4 +1,10 @@
 # Ciro 0.1.0.9000
+* RFC conformance quick wins: quoted `ETag` values and validators included
+  on `304 Not Modified`; omit `Content-Length` and message bodies on `204`,
+  `1xx` and `304` responses; Basic authentication challenges include a
+  configurable `realm`; URL-encoded query/form parsing preserves keys with
+  empty values (`?a=&b=1`); `Response$set_status_code()` restricted to
+  `100..599`.
 * Internal route metadata refactored to a Structure-of-Arrays `RouteTable`
   indexed by integer route IDs; `PathRouter` and the C++ router return integer
   IDs directly. Missing-method handling is centralized in

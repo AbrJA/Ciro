@@ -19,7 +19,7 @@ rq = Request$new(path = "/secure")
 rs = app$process_request(rq)
 expect_equal(rs$body, "401 Missing Authorization Header")
 expect_equal(rs$content_type, "text/plain")
-expect_equal(rs$headers, list("WWW-Authenticate" = "Basic"))
+expect_equal(rs$headers, list("WWW-Authenticate" = "Basic realm=\"Restricted\""))
 expect_equal(rs$status_code, 401L)
 
 # Test authorized request with correct credentials
@@ -37,7 +37,7 @@ rq = Request$new(path = "/secure", headers = h)
 rs = app$process_request(rq)
 expect_equal(rs$body, "401 Invalid Username/Password")
 expect_equal(rs$content_type, "text/plain")
-expect_equal(rs$headers, list("WWW-Authenticate" = "Basic"))
+expect_equal(rs$headers, list("WWW-Authenticate" = "Basic realm=\"Restricted\""))
 expect_equal(rs$status_code, 401L)
 
 # Test authorized request with template path
@@ -54,7 +54,7 @@ rq = Request$new(path = "/securearea/param1/param2")
 rs = app$process_request(rq)
 expect_equal(rs$body, "401 Missing Authorization Header")
 expect_equal(rs$content_type, "text/plain")
-expect_equal(rs$headers, list("WWW-Authenticate" = "Basic"))
+expect_equal(rs$headers, list("WWW-Authenticate" = "Basic realm=\"Restricted\""))
 expect_equal(rs$status_code, 401L)
 
 # Test authorized request with not exists path

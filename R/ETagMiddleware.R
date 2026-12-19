@@ -1,3 +1,11 @@
+.etag_quote = function(hash) {
+  h = as.character(hash)[1L]
+  if (is.na(h) || grepl('^W/".*"$|^".*"$', h)) {
+    return(h)
+  }
+  paste0('"', h, '"')
+}
+
 .etag_tokens = function(x) {
   if (is.null(x)) return(character(0))
   x = as.character(x)
@@ -270,13 +278,20 @@ ETagMiddleware = R6::R6Class(
 
         time_fmt = "%a, %d %b %Y %H:%M:%S GMT"
         actual_hash = self$hash_function(response$body)
+        actual_tokens = .etag_tokens(actual_hash)
+        etag_value = .etag_quote(actual_hash)
         last_modified = self$last_modified_function(response$body)
         is_get_head = request$method %in% c("GET", "HEAD")
+        set_validators = function() {
+          response$set_header("Last-Modified", format(last_modified, time_fmt))
+          response$set_header("ETag", etag_value)
+        }
 
         # If-Match takes precedence over If-Unmodified-Since
         im = request$get_header("if-match", NULL)
         im_tokens = .etag_tokens(im)
-        if (length(im_tokens) > 0L && !"*" %in% im_tokens && !actual_hash %in% im_tokens) {
+        if (length(im_tokens) > 0L && !"*" %in% im_tokens &&
+            !any(actual_tokens %in% im_tokens)) {
           response$set_body(NULL)
           response$set_status_code(412L)
           response$set_content_type("text/plain")
@@ -299,10 +314,11 @@ ETagMiddleware = R6::R6Class(
         inm = request$get_header("if-none-match", NULL)
         inm_tokens = .etag_tokens(inm)
         if (length(inm_tokens) > 0L &&
-            ("*" %in% inm_tokens || actual_hash %in% inm_tokens)) {
+            ("*" %in% inm_tokens || any(actual_tokens %in% inm_tokens))) {
           response$set_body(NULL)
           response$set_status_code(if (is_get_head) 304L else 412L)
           response$set_content_type("text/plain")
+          if (is_get_head) set_validators()
           return()
         }
 
@@ -315,13 +331,13 @@ ETagMiddleware = R6::R6Class(
             response$set_body(NULL)
             response$set_status_code(304L)
             response$set_content_type("text/plain")
+            set_validators()
             return()
           }
         }
 
         # No Caching... Add Last Modified and ETag header
-        response$set_header("Last-Modified", format(last_modified, time_fmt))
-        response$set_header("ETag", actual_hash)
+        set_validators()
         invisible(TRUE)
       }
     }

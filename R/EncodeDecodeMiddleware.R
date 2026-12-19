@@ -53,9 +53,12 @@ EncodeDecodeMiddleware = R6::R6Class(
         }
         # bodyless responses (204/304) and NULL bodies are not encoded
         status = response$status_code
-        if (!is.null(status) && !is.na(status) &&
-            as.integer(status) %in% c(204L, 304L)) {
-          return(invisible(TRUE))
+        if (!is.null(status) && !is.na(status)) {
+          status_int = as.integer(status)
+          if ((status_int >= 100L && status_int < 200L) ||
+              status_int %in% c(204L, 304L)) {
+            return(invisible(TRUE))
+          }
         }
         if (is.null(response$body)) {
           return(invisible(TRUE))

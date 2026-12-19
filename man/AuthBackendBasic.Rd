@@ -65,7 +65,7 @@ Other AuthBackend:
   Creates AuthBackendBasic class object.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
-    \preformatted{AuthBackendBasic$new(FUN)}
+    \preformatted{AuthBackendBasic$new(FUN, realm = "Restricted")}
     \if{html}{\out{</div>}}
   }
   \subsection{Arguments}{
@@ -74,6 +74,7 @@ Other AuthBackend:
       \item{\code{FUN}}{Function to perform authentication which takes two arguments -
 \code{user} and \code{password}.  Returns boolean - whether access is allowed for
 a requested \code{user} or not.}
+      \item{\code{realm}}{Realm shown in the \code{WWW-Authenticate} challenge.}
     }
     \if{html}{\out{</div>}}
   }

@@ -47,8 +47,9 @@ AuthBackendBearer = R6::R6Class(
     #' Creates AuthBackendBearer class object.
     #' @param FUN Function to perform authentication which takes one arguments - `token`.
     #'   Returns boolean - whether access is allowed for a requested `token` or not.
-    initialize = function(FUN) {
-      super$initialize(FUN, "Bearer")
+    #' @param realm Optional realm shown in the `WWW-Authenticate` challenge.
+    initialize = function(FUN, realm = NULL) {
+      super$initialize(FUN, "Bearer", realm = realm)
     },
     #' @description
     #' Provide authentication for the given request.

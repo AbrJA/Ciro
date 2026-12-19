@@ -9,7 +9,8 @@ source("setup.R")
 # test that the response is cached, ie status code 304 with no body
 expect_cached = function(rs) {
   expect_equal(rs$status_code, 304)
-  expect_true(!any(c("ETag", "Last-Modified") %in% names(rs$headers)))
+  expect_true(all(c("ETag", "Last-Modified") %in% names(rs$headers)))
+  expect_true(grepl('^".*"$', rs$headers$ETag))
   expect_equal(rs$content_type, "text/plain")
   expect_equal(rs$body, NULL)
 }
@@ -20,7 +21,8 @@ expect_cached = function(rs) {
 expect_no_cached_obj = function(rs, obj) {
   expect_equal(rs$status_code, 200)
   expect_true(all(c("Last-Modified", "ETag") %in% names(rs$headers)))
-  expect_equal(rs$headers$ETag, digest::digest(obj, algo = "crc32"))
+  expect_equal(rs$headers$ETag,
+               paste0('"', digest::digest(obj, algo = "crc32"), '"'))
   expect_equal(yyjsonr::read_json_raw(rs$body), as.list(obj))
 }
 
@@ -36,7 +38,8 @@ expect_no_cached_file = function(rs, file, last_modified) {
   }
   expect_equal(rs$status_code, 200)
   expect_true(all(c("Last-Modified", "ETag") %in% names(rs$headers)))
-  expect_equal(rs$headers$ETag, digest::digest(file = file, algo = "crc32"))
+  expect_equal(rs$headers$ETag,
+               paste0('"', digest::digest(file = file, algo = "crc32"), '"'))
   expect_equal(rs$headers$`Last-Modified`,
                format(last_modified, "%a, %d %b %Y %H:%M:%S GMT"))
   expect_true(file.exists(rs$body))

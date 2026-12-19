@@ -49,8 +49,9 @@ AuthBackendBasic = R6::R6Class(
     #' @param FUN Function to perform authentication which takes two arguments -
     #'  `user` and `password`.  Returns boolean - whether access is allowed for
     #'  a requested `user` or not.
-    initialize = function(FUN) {
-      super$initialize(FUN, "Basic")
+    #' @param realm Realm shown in the `WWW-Authenticate` challenge.
+    initialize = function(FUN, realm = "Restricted") {
+      super$initialize(FUN, "Basic", realm = realm)
     },
     #' @description
     #' Provide authentication for the given request.

@@ -77,7 +77,7 @@ Response = R6::R6Class(
                           ...) {
 
       if (isTRUE(getOption('Ciro.runtime.asserts', TRUE))) {
-        checkmate::assert_int(status_code, lower = 100L, upper = 600L)
+        checkmate::assert_int(status_code, lower = 100L, upper = 599L)
         checkmate::assert_string(content_type, pattern = ".*/.*")
         checkmate::assert_list(headers, names = "named")
         checkmate::assert_function(encode, null.ok = TRUE)
@@ -131,7 +131,7 @@ Response = R6::R6Class(
     #' @param code Status code as integer number.
     set_status_code = function(code) {
       if (isTRUE(getOption('Ciro.runtime.asserts', TRUE))) {
-        checkmate::assert_int(code, lower = 100L, upper = 600L)
+        checkmate::assert_int(code, lower = 100L, upper = 599L)
       }
       self$status_code = as.integer(code)
       return(invisible(self))
@@ -365,7 +365,7 @@ Response = R6::R6Class(
     #' @param content_type content_type Response body content (media) type.
     set_response = function(status_code, body = NULL, content_type = self$content_type) {
       if (isTRUE(getOption('Ciro.runtime.asserts', TRUE))) {
-        checkmate::assert_int(status_code, lower = 100L, upper = 600L)
+        checkmate::assert_int(status_code, lower = 100L, upper = 599L)
         checkmate::assert_string(content_type, pattern = ".*/.*")
       }
 

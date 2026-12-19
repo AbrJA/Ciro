@@ -43,7 +43,7 @@ Other AuthBackend:
   Creates AuthBackend class object.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
-    \preformatted{AuthBackend$new(FUN, auth_header_prefix)}
+    \preformatted{AuthBackend$new(FUN, auth_header_prefix, realm = NULL)}
     \if{html}{\out{</div>}}
   }
   \subsection{Arguments}{
@@ -51,6 +51,7 @@ Other AuthBackend:
     \describe{
       \item{\code{FUN}}{Authentication handler function.}
       \item{\code{auth_header_prefix}}{Authentication HTTP header prefix.}
+      \item{\code{realm}}{Optional authentication realm shown in \code{WWW-Authenticate}.}
     }
     \if{html}{\out{</div>}}
   }
