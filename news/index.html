@@ -105,8 +105,7 @@
 <li>Documentation: README restructured around the common path with detailed guides moved to new vignettes (<code>Routing</code>, <code>Async</code>, <code>Production</code>) alongside the existing <code>Authentication</code>, <code>Middleware</code>, <code>ContentHandlers</code>, <code>Logging</code> and <code>Ciro</code> vignettes.</li>
 <li>
 <code>Response$json(body, status = NULL)</code> and <code>Response$text(body, status = NULL)</code> helpers set the content type and body in one call.</li>
-<li>
-<code>ciro_fetch(url, timeout = NULL, ..., .req = NULL)</code> wraps <code><a href="https://nanonext.r-lib.org/reference/ncurl_aio.html" class="external-link">nanonext::ncurl_aio()</a></code> as a promise and inherits <code>.req$context$timeout_ms</code> for concise <code>defer = TRUE</code> handlers.</li>
+<li>Deferred handlers can pass <code>request$context$timeout_ms</code> directly to <code><a href="https://nanonext.r-lib.org/reference/ncurl_aio.html" class="external-link">nanonext::ncurl_aio()</a></code> to match the route timeout.</li>
 <li>Async routes support <code>parse_body = FALSE</code> (<code>add_route</code>/<code>add_get</code>/ <code>add_post</code>): the coordinator passes the raw body to the worker and the worker decodes it with the default content handlers, avoiding JSON parsing on the event loop.</li>
 <li>
 <code>mirai</code> adapter now uses native <code>.timeout</code> (resolved errorValue 5 mapped to <code>504</code>) and official <code><a href="https://mirai.r-lib.org/reference/stop_mirai.html" class="external-link">mirai::stop_mirai()</a></code> cancellation; capability <code>cancel</code> is now <code>TRUE</code> for both executors.</li>

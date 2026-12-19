@@ -214,10 +214,14 @@
 <p><strong>Deferred handlers</strong> wait on outbound I/O without occupying a worker:</p>
 <div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">app</span><span class="op">$</span><span class="fu">add_get</span><span class="op">(</span><span class="st">"/proxy"</span>, <span class="kw">function</span><span class="op">(</span><span class="va">.req</span>, <span class="va">.res</span><span class="op">)</span> <span class="op">{</span></span>
-<span>  <span class="fu">promises</span><span class="fu">::</span><span class="fu"><a href="https://rstudio.github.io/promises/reference/then.html" class="external-link">then</a></span><span class="op">(</span></span>
-<span>    <span class="fu"><a href="reference/ciro_fetch.html">ciro_fetch</a></span><span class="op">(</span><span class="st">"https://api.example.com/data"</span>, .req <span class="op">=</span> <span class="va">.req</span>, response <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span>,</span>
-<span>    <span class="kw">function</span><span class="op">(</span><span class="va">value</span><span class="op">)</span> <span class="va">.res</span><span class="op">$</span><span class="fu">json</span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>status <span class="op">=</span> <span class="va">value</span><span class="op">$</span><span class="va">status</span>, data <span class="op">=</span> <span class="va">value</span><span class="op">$</span><span class="va">data</span><span class="op">)</span><span class="op">)</span></span>
+<span>  <span class="va">req_aio</span> <span class="op">=</span> <span class="fu">nanonext</span><span class="fu">::</span><span class="fu"><a href="https://nanonext.r-lib.org/reference/ncurl_aio.html" class="external-link">ncurl_aio</a></span><span class="op">(</span></span>
+<span>    <span class="st">"https://api.example.com/data"</span>,</span>
+<span>    timeout <span class="op">=</span> <span class="fl">4000L</span>,          <span class="co"># or .req$context$timeout_ms for the route timeout</span></span>
+<span>    response <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span>  <span class="op">)</span></span>
+<span>  <span class="fu">promises</span><span class="fu">::</span><span class="fu"><a href="https://rstudio.github.io/promises/reference/then.html" class="external-link">then</a></span><span class="op">(</span><span class="va">req_aio</span>, <span class="kw">function</span><span class="op">(</span><span class="va">resp</span><span class="op">)</span> <span class="op">{</span></span>
+<span>    <span class="va">.res</span><span class="op">$</span><span class="fu">json</span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>status <span class="op">=</span> <span class="va">resp</span><span class="op">$</span><span class="va">status</span>, data <span class="op">=</span> <span class="va">resp</span><span class="op">$</span><span class="va">data</span><span class="op">)</span><span class="op">)</span></span>
+<span>  <span class="op">}</span><span class="op">)</span></span>
 <span><span class="op">}</span>, defer <span class="op">=</span> <span class="cn">TRUE</span>, timeout <span class="op">=</span> <span class="fl">5</span><span class="op">)</span></span></code></pre></div>
 <p><strong>Streaming (SSE / NDJSON)</strong> via <code>.res$set_stream()</code> and <code>stream = TRUE</code>:</p>
 <div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
@@ -350,7 +354,7 @@
 </h2>
 <ul>
 <li>
-<strong>Outbound HTTP I/O</strong>: <code><a href="reference/ciro_fetch.html">ciro_fetch()</a></code> / <code><a href="https://nanonext.r-lib.org/reference/ncurl_aio.html" class="external-link">nanonext::ncurl_aio()</a></code> with deferred handlers, or <code><a href="https://rdrr.io/pkg/curl/man/multi.html" class="external-link">curl::new_pool()</a></code>/<code><a href="https://rdrr.io/pkg/curl/man/multi.html" class="external-link">curl::multi_run()</a></code> for HTTP/2 multiplexing.</li>
+<strong>Outbound HTTP I/O</strong>: <code><a href="https://nanonext.r-lib.org/reference/ncurl_aio.html" class="external-link">nanonext::ncurl_aio()</a></code> with deferred handlers (compose with <code><a href="https://rstudio.github.io/promises/reference/then.html" class="external-link">promises::then()</a></code>), or <code><a href="https://rdrr.io/pkg/curl/man/multi.html" class="external-link">curl::new_pool()</a></code>/<code><a href="https://rdrr.io/pkg/curl/man/multi.html" class="external-link">curl::multi_run()</a></code> for HTTP/2 multiplexing.</li>
 <li>
 <strong>Background queues</strong>: <code>crew</code> (elastic <code>mirai</code> pools) or <code>redux</code> + <code>rrq</code> (persistent Redis queues) called from handlers.</li>
 <li>

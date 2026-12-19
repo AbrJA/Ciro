@@ -261,23 +261,23 @@ return a promise. The handler runs on the server’s event loop (no
 NNG’s C threads:</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">app</span><span class="op">$</span><span class="fu">add_get</span><span class="op">(</span><span class="st">"/proxy"</span>, <span class="kw">function</span><span class="op">(</span><span class="va">.req</span>, <span class="va">.res</span><span class="op">)</span> <span class="op">{</span></span>
-<span>  <span class="fu">promises</span><span class="fu">::</span><span class="fu"><a href="https://rstudio.github.io/promises/reference/then.html" class="external-link">then</a></span><span class="op">(</span></span>
-<span>    <span class="fu"><a href="../reference/ciro_fetch.html">ciro_fetch</a></span><span class="op">(</span><span class="st">"https://api.example.com/data"</span>, .req <span class="op">=</span> <span class="va">.req</span>, response <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span>,</span>
-<span>    <span class="kw">function</span><span class="op">(</span><span class="va">value</span><span class="op">)</span> <span class="op">{</span></span>
-<span>      <span class="va">.res</span><span class="op">$</span><span class="fu">json</span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>status <span class="op">=</span> <span class="va">value</span><span class="op">$</span><span class="va">status</span>, data <span class="op">=</span> <span class="va">value</span><span class="op">$</span><span class="va">data</span><span class="op">)</span><span class="op">)</span></span>
-<span>    <span class="op">}</span></span>
+<span>  <span class="va">req_aio</span> <span class="op">=</span> <span class="fu">nanonext</span><span class="fu">::</span><span class="fu"><a href="https://nanonext.r-lib.org/reference/ncurl_aio.html" class="external-link">ncurl_aio</a></span><span class="op">(</span></span>
+<span>    <span class="st">"https://api.example.com/data"</span>,</span>
+<span>    timeout <span class="op">=</span> <span class="kw">if</span> <span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/NULL.html" class="external-link">is.null</a></span><span class="op">(</span><span class="va">.req</span><span class="op">$</span><span class="va">context</span><span class="op">$</span><span class="va">timeout_ms</span><span class="op">)</span><span class="op">)</span> <span class="fl">4000L</span> <span class="kw">else</span> <span class="va">.req</span><span class="op">$</span><span class="va">context</span><span class="op">$</span><span class="va">timeout_ms</span>,</span>
+<span>    response <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span>  <span class="op">)</span></span>
+<span>  <span class="fu">promises</span><span class="fu">::</span><span class="fu"><a href="https://rstudio.github.io/promises/reference/then.html" class="external-link">then</a></span><span class="op">(</span><span class="va">req_aio</span>, <span class="kw">function</span><span class="op">(</span><span class="va">resp</span><span class="op">)</span> <span class="op">{</span></span>
+<span>    <span class="va">.res</span><span class="op">$</span><span class="fu">json</span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>status <span class="op">=</span> <span class="va">resp</span><span class="op">$</span><span class="va">status</span>, data <span class="op">=</span> <span class="va">resp</span><span class="op">$</span><span class="va">data</span><span class="op">)</span><span class="op">)</span></span>
+<span>  <span class="op">}</span><span class="op">)</span></span>
 <span><span class="op">}</span>, defer <span class="op">=</span> <span class="cn">TRUE</span>, timeout <span class="op">=</span> <span class="fl">5</span><span class="op">)</span></span></code></pre></div>
-<p><code>ciro_fetch(url, .req = .req, ...)</code> is a convenience
-wrapper around <code><a href="https://nanonext.r-lib.org/reference/ncurl_aio.html" class="external-link">nanonext::ncurl_aio()</a></code> that returns a promise
-and inherits the route timeout from <code>.req$context$timeout_ms</code>
-(milliseconds). The explicit form remains available for custom promise
-composition:</p>
-<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu">promises</span><span class="fu">::</span><span class="fu"><a href="https://rstudio.github.io/promises/reference/then.html" class="external-link">then</a></span><span class="op">(</span></span>
-<span>  <span class="fu">promises</span><span class="fu">::</span><span class="fu"><a href="https://rstudio.github.io/promises/reference/is.promise.html" class="external-link">as.promise</a></span><span class="op">(</span><span class="fu">nanonext</span><span class="fu">::</span><span class="fu"><a href="https://nanonext.r-lib.org/reference/ncurl_aio.html" class="external-link">ncurl_aio</a></span><span class="op">(</span><span class="va">url</span>, timeout <span class="op">=</span> <span class="fl">5000L</span><span class="op">)</span><span class="op">)</span>,</span>
-<span>  <span class="kw">function</span><span class="op">(</span><span class="va">value</span><span class="op">)</span> <span class="va">.res</span><span class="op">$</span><span class="fu">json</span><span class="op">(</span><span class="va">value</span><span class="op">$</span><span class="va">data</span><span class="op">)</span></span>
-<span><span class="op">)</span></span></code></pre></div>
+<p><code><a href="https://nanonext.r-lib.org/reference/ncurl_aio.html" class="external-link">nanonext::ncurl_aio()</a></code> performs the outbound request in
+NNG’s C threads and composes directly with
+<code><a href="https://rstudio.github.io/promises/reference/then.html" class="external-link">promises::then()</a></code>; pass <code>response = TRUE</code> when
+the callback needs <code>resp$status</code> and <code>resp$data</code>.
+The route timeout is available as <code>.req$context$timeout_ms</code>
+(milliseconds), so the outbound NNG timeout can match the deferred
+handler timeout. Default NNG timeout errors are mapped to
+<code>504 Gateway Timeout</code> by deferred routes.</p>
 <p>Deferred handlers receive dedicated per-request
 <code>Request</code>/<code>Response</code> objects (safe to use from
 promise callbacks) and may update that response or resolve to a new
@@ -299,7 +299,7 @@ receives a <code>Stream</code> object, pushes chunks with
 <code>stream$send()</code> (character or raw) and finishes with
 <code>stream$close()</code>; HTTP headers are sent with the first
 chunk:</p>
-<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">app</span><span class="op">$</span><span class="fu">add_get</span><span class="op">(</span><span class="st">"/events"</span>, <span class="kw">function</span><span class="op">(</span><span class="va">.req</span>, <span class="va">.res</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="va">.res</span><span class="op">$</span><span class="fu">set_content_type</span><span class="op">(</span><span class="st">"text/event-stream"</span><span class="op">)</span></span>
 <span>  <span class="va">.res</span><span class="op">$</span><span class="fu">set_header</span><span class="op">(</span><span class="st">"Cache-Control"</span>, <span class="st">"no-cache"</span><span class="op">)</span></span>
@@ -340,7 +340,7 @@ pattern falls back to streaming mode for the whole server.</p>
 in seconds; the application default can be set in
 <code>Application$new()</code>), body/stream limits and lightweight
 metrics:</p>
-<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">app</span> <span class="op">=</span> <span class="va"><a href="../reference/Application.html">Application</a></span><span class="op">$</span><span class="fu">new</span><span class="op">(</span></span>
 <span>  executor <span class="op">=</span> <span class="st">"mizu"</span>, n_workers <span class="op">=</span> <span class="fl">4</span>,</span>
 <span>  max_in_flight <span class="op">=</span> <span class="fl">64</span>,     <span class="co"># fast-fail above this with 503 + Retry-After: 1</span></span>
@@ -354,10 +354,12 @@ metrics:</p>
 <span><span class="op">}</span>, async <span class="op">=</span> <span class="cn">TRUE</span>, timeout <span class="op">=</span> <span class="fl">5</span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">app</span><span class="op">$</span><span class="fu">add_get</span><span class="op">(</span><span class="st">"/proxy"</span>, <span class="kw">function</span><span class="op">(</span><span class="va">.req</span>, <span class="va">.res</span><span class="op">)</span> <span class="op">{</span></span>
-<span>  <span class="fu">promises</span><span class="fu">::</span><span class="fu"><a href="https://rstudio.github.io/promises/reference/then.html" class="external-link">then</a></span><span class="op">(</span></span>
-<span>    <span class="fu"><a href="../reference/ciro_fetch.html">ciro_fetch</a></span><span class="op">(</span><span class="st">"https://api.example.com/data"</span>, .req <span class="op">=</span> <span class="va">.req</span>, response <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span>,</span>
-<span>    <span class="kw">function</span><span class="op">(</span><span class="va">value</span><span class="op">)</span> <span class="va">.res</span><span class="op">$</span><span class="fu">json</span><span class="op">(</span><span class="va">value</span><span class="op">$</span><span class="va">data</span><span class="op">)</span></span>
+<span>  <span class="va">req_aio</span> <span class="op">=</span> <span class="fu">nanonext</span><span class="fu">::</span><span class="fu"><a href="https://nanonext.r-lib.org/reference/ncurl_aio.html" class="external-link">ncurl_aio</a></span><span class="op">(</span></span>
+<span>    <span class="st">"https://api.example.com/data"</span>,</span>
+<span>    timeout <span class="op">=</span> <span class="fl">4000L</span>,</span>
+<span>    response <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span>  <span class="op">)</span></span>
+<span>  <span class="fu">promises</span><span class="fu">::</span><span class="fu"><a href="https://rstudio.github.io/promises/reference/then.html" class="external-link">then</a></span><span class="op">(</span><span class="va">req_aio</span>, <span class="kw">function</span><span class="op">(</span><span class="va">resp</span><span class="op">)</span> <span class="va">.res</span><span class="op">$</span><span class="fu">json</span><span class="op">(</span><span class="va">resp</span><span class="op">$</span><span class="va">data</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="op">}</span>, defer <span class="op">=</span> <span class="cn">TRUE</span>, timeout <span class="op">=</span> <span class="fl">5</span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">app</span><span class="op">$</span><span class="fu">add_metrics</span><span class="op">(</span><span class="st">"/metrics"</span><span class="op">)</span>  <span class="co"># Prometheus text (default) or format = "json"</span></span></code></pre></div>
@@ -378,9 +380,8 @@ worker results or promise settlements are ignored (never double-sent).
 Timeouts cancel <code>mirai</code> and <code>mizu</code> tasks through
 their native APIs. For deferred handlers,
 <code>.req$context$timeout_ms</code> carries the timeout in milliseconds
-so it can be passed to <code><a href="https://nanonext.r-lib.org/reference/ncurl_aio.html" class="external-link">nanonext::ncurl_aio()</a></code> (or used via
-<code><a href="../reference/ciro_fetch.html">ciro_fetch()</a></code>); outbound NNG timeouts are also reported as
-<code>504</code>.</li>
+so it can be passed directly to <code><a href="https://nanonext.r-lib.org/reference/ncurl_aio.html" class="external-link">nanonext::ncurl_aio()</a></code>;
+outbound NNG timeouts are also reported as <code>504</code>.</li>
 <li>
 <strong>Metrics</strong>: <code>app$metrics()</code> returns a named
 list with <code>in_flight</code>, <code>queue_depth</code>,
@@ -416,7 +417,7 @@ worker-local cache, a Python client - use <code>worker_setup()</code>:
 it runs once per worker process and its return value is kept by
 reference in a persistent worker context exposed to handlers as
 <code>.req$context$worker</code>:</p>
-<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">app</span><span class="op">$</span><span class="fu">worker_setup</span><span class="op">(</span><span class="kw">function</span><span class="op">(</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="va">st</span> <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/environment.html" class="external-link">new.env</a></span><span class="op">(</span>parent <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/environment.html" class="external-link">emptyenv</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span></span>
 <span>  <span class="va">st</span><span class="op">$</span><span class="va">pool</span> <span class="op">=</span> <span class="fu">pool</span><span class="fu">::</span><span class="fu">dbPool</span><span class="op">(</span><span class="fu">DBI</span><span class="fu">::</span><span class="fu">dbConnect</span><span class="op">(</span><span class="fu">RSQLite</span><span class="fu">::</span><span class="fu">SQLite</span><span class="op">(</span><span class="op">)</span>, <span class="st">"app.db"</span><span class="op">)</span><span class="op">)</span></span>
