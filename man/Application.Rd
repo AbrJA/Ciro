@@ -192,6 +192,7 @@ asynchronous handlers (\code{mirai} daemons or \code{mizu} pool size).}
   timeout = NULL,
   max_body = NULL,
   max_streams = NULL,
+  request_id = FALSE,
   ...
 )}
     \if{html}{\out{</div>}}
@@ -238,6 +239,14 @@ requests are rejected with \verb{413 Payload Too Large} before parsing.
 (\code{stream = TRUE}). Additional stream requests are rejected with
 \verb{503 Service Unavailable} and \code{Retry-After: 1}. \code{NULL} (default)
 disables the limit.}
+      \item{\code{request_id}}{Logical; opt in to \code{X-Request-Id} propagation. When
+\code{TRUE}, an inbound \code{X-Request-Id} request header is accepted as
+\code{request$id} if it is a valid token (1-128 visible ASCII characters from
+\verb{[A-Za-z0-9._:/+=-]}, starting with an alphanumeric), otherwise a new
+id is generated; the final response includes \code{X-Request-Id}. The id is
+also propagated to asynchronous, deferred and batch worker requests and
+to coordinator task/deferred requests. Default \code{FALSE} disables header
+parsing and response header emission.}
       \item{\code{...}}{Not used at the moment.}
     }
     \if{html}{\out{</div>}}

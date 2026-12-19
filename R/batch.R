@@ -72,7 +72,7 @@
   cfg = private$route_table$batch[[handler_id]]
   timeout = private$route_timeout(handler_id)
   now = as.numeric(Sys.time())
-  req_data = cpp_request_to_data(request)
+  req_data = .request_to_data(request)
   res_data = cpp_response_to_data(response)
   if (!is.null(cfg$content_type)) {
     res_data$content_type = cfg$content_type
@@ -435,6 +435,7 @@
       )
     }
   )
+  response = private$apply_request_id(item$request, response)
   state$final_response = response
   private$deliver_batch_item(item)
   private$release_task_request(item$request, state)

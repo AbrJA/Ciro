@@ -170,11 +170,20 @@ Application = R6::R6Class(
     #'   (`stream = TRUE`). Additional stream requests are rejected with
     #'   `503 Service Unavailable` and `Retry-After: 1`. `NULL` (default)
     #'   disables the limit.
+    #' @param request_id Logical; opt in to `X-Request-Id` propagation. When
+    #'   `TRUE`, an inbound `X-Request-Id` request header is accepted as
+    #'   `request$id` if it is a valid token (1-128 visible ASCII characters from
+    #'   `[A-Za-z0-9._:/+=-]`, starting with an alphanumeric), otherwise a new
+    #'   id is generated; the final response includes `X-Request-Id`. The id is
+    #'   also propagated to asynchronous, deferred and batch worker requests and
+    #'   to coordinator task/deferred requests. Default `FALSE` disables header
+    #'   parsing and response header emission.
     #' @param ... Not used at the moment.
     initialize = function(middleware = list(EncodeDecodeMiddleware$new()), content_type = "text/plain",
                           executor = c("sync", "mirai", "mizu"), n_workers = 1L,
                           max_in_flight = NULL, timeout = NULL,
-                          max_body = NULL, max_streams = NULL, ...) {
+                          max_body = NULL, max_streams = NULL,
+                          request_id = FALSE, ...) {
       default_mw = missing(middleware)
       private$routes = new.env(parent = emptyenv())
       private$route_ptrs = new.env(parent = emptyenv())
@@ -196,6 +205,7 @@ Application = R6::R6Class(
       private$timeout = timeout
       private$max_body = max_body
       private$max_streams = max_streams
+      private$request_id_enabled = checkmate::assert_flag(request_id)
       private$metrics_env = new.env(parent = emptyenv())
       m = private$metrics_env
       m$in_flight = 0L
@@ -769,6 +779,10 @@ Application = R6::R6Class(
         request$set_id()
         on.exit(private$pooled_request$reset())
       }
+      rid_enabled = isTRUE(private$request_id_enabled)
+      if (rid_enabled) {
+        private$prepare_request_id(request)
+      }
 
       if (isTRUE(private$has_lazy_body) &&
           !is.null(private$lazy_body_methods[[request$method]]) &&
@@ -829,6 +843,9 @@ Application = R6::R6Class(
             )
           } else if (code == 2L || code == 3L) {
             private$apply_error(private$miss_error(request), request, response)
+          }
+          if (rid_enabled) {
+            response = private$apply_request_id(request, response)
           }
           return(response)
         }
@@ -912,6 +929,9 @@ Application = R6::R6Class(
             private$mw_response_funs[[1L]](request, response),
             error = function(e) private$apply_error(e, request, response)
           )
+        }
+        if (rid_enabled) {
+          response = private$apply_request_id(request, response)
         }
         return(response)
       }
@@ -1047,6 +1067,9 @@ Application = R6::R6Class(
           private$apply_error(e, request, response)
         }
       )
+      if (rid_enabled) {
+        response = private$apply_request_id(request, response)
+      }
       return(response)
     },
     #' @description
@@ -1153,9 +1176,9 @@ Application = R6::R6Class(
       state = deferred$state
       if (isTRUE(state$completed)) {
         if (!is.null(state$final_response)) {
-          return(state$final_response)
+          return(private$apply_request_id(deferred$request, state$final_response))
         }
-        return(deferred$response)
+        return(private$apply_request_id(deferred$request, deferred$response))
       }
       if ((inherits(value, "try-error") || inherits(value, "error")) &&
           .is_timeout_error(value)) {
@@ -1177,6 +1200,7 @@ Application = R6::R6Class(
         }
       }
       private$run_response_phase(request, response, deferred$mw_called)
+      response = private$apply_request_id(request, response)
       private$release_task_request(request, state)
       private$metrics_exit()
       state$final_response = response
@@ -1410,6 +1434,7 @@ Application = R6::R6Class(
     exec_state = NULL,
     max_body = NULL,
     max_streams = NULL,
+    request_id_enabled = FALSE,
     worker_id = NULL,
     worker_ctx_version = 0L,
     worker_setup_fun = NULL,
@@ -1424,6 +1449,35 @@ Application = R6::R6Class(
     stream_routes = NULL,
     bus_callbacks = NULL,
     bus_socket = NULL,
+    #------------------------------------------------------------------------
+    prepare_request_id = function(request) {
+      if (!isTRUE(private$request_id_enabled)) {
+        return(invisible(NULL))
+      }
+      rid = request$get_header("X-Request-Id")
+      if (is.character(rid) && length(rid) == 1L && !is.na(rid) &&
+          grepl("^[A-Za-z0-9][A-Za-z0-9._:/+=-]{0,127}$", rid)) {
+        request$set_id(rid)
+      }
+      invisible(NULL)
+    },
+    #------------------------------------------------------------------------
+    apply_request_id = function(request, response) {
+      if (!isTRUE(private$request_id_enabled) || is.null(request) ||
+          !inherits(response, "Response")) {
+        return(response)
+      }
+      headers = response$headers
+      if (length(headers) > 0L && any(tolower(names(headers)) == "x-request-id")) {
+        return(response)
+      }
+      if (is.null(headers)) {
+        headers = list()
+      }
+      headers[["X-Request-Id"]] = request$id
+      response$headers = headers
+      response
+    },
     #------------------------------------------------------------------------
     supported_methods = c("GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"),
     #------------------------------------------------------------------------
@@ -1749,9 +1803,9 @@ Application = R6::R6Class(
       state = task$state
       if (!is.null(state) && isTRUE(state$completed)) {
         if (!is.null(state$final_response)) {
-          return(state$final_response)
+          return(private$apply_request_id(task$request, state$final_response))
         }
-        return(self$HTTPError$gateway_timeout())
+        return(private$apply_request_id(task$request, self$HTTPError$gateway_timeout()))
       }
       if (!is.null(state)) {
         state$completed = TRUE
@@ -1764,6 +1818,7 @@ Application = R6::R6Class(
       request = task$request
       response = private$task_error_to_response(self$HTTPError$gateway_timeout(), request)
       private$run_response_phase(request, response, task$mw_called)
+      response = private$apply_request_id(request, response)
       if (!is.null(state)) {
         private$release_task_request(request, state)
         state$final_response = response
@@ -1776,9 +1831,9 @@ Application = R6::R6Class(
       state = deferred$state
       if (isTRUE(state$completed)) {
         if (!is.null(state$final_response)) {
-          return(state$final_response)
+          return(private$apply_request_id(deferred$request, state$final_response))
         }
-        return(deferred$response)
+        return(private$apply_request_id(deferred$request, deferred$response))
       }
       state$completed = TRUE
       if (is.function(state$timer)) {
@@ -1790,6 +1845,7 @@ Application = R6::R6Class(
       response = deferred$response
       private$apply_error(self$HTTPError$gateway_timeout(), request, response)
       private$run_response_phase(request, response, deferred$mw_called)
+      response = private$apply_request_id(request, response)
       private$release_task_request(request, state)
       private$metrics_exit()
       state$final_response = response
@@ -1839,7 +1895,7 @@ Application = R6::R6Class(
       }
       private$ensure_workers(executor)
 
-      req_data = cpp_request_to_data(request)
+      req_data = .request_to_data(request)
       res_data = cpp_response_to_data(response)
       worker_ctx = private$get_worker_ctx()
       args = list(
@@ -1926,7 +1982,7 @@ Application = R6::R6Class(
           private$metrics_env$in_flight >= private$max_in_flight) {
         private$service_unavailable(request, response)
         private$run_response_phase(request, response, mw_called)
-        return(response)
+        return(private$apply_request_id(request, response))
       }
       timeout = private$route_timeout(handler_id)
       deadline = NULL
@@ -1941,7 +1997,7 @@ Application = R6::R6Class(
       }
       # Per-request objects: the handler may hold references to them from
       # promise callbacks after process_request() returns.
-      def_request = private$acquire_task_request(cpp_request_to_data(request))
+      def_request = private$acquire_task_request(.request_to_data(request))
       if (!is.null(worker_state)) {
         def_request$context$worker = worker_state
       }
@@ -1957,6 +2013,7 @@ Application = R6::R6Class(
       ret = tryCatch(FUN(def_request, def_response), error = function(e) e)
       finalize_immediate = function(final) {
         private$run_response_phase(def_request, final, mw_called)
+        final = private$apply_request_id(def_request, final)
         private$release_task_request(def_request)
         final
       }
@@ -2018,6 +2075,7 @@ Application = R6::R6Class(
       request = task$request
       response = private$value_to_response(value, request, pooled_response)
       private$run_response_phase(request, response, task$mw_called)
+      response = private$apply_request_id(request, response)
       if (!is.null(state)) {
         private$release_task_request(request, state)
         state$final_response = response

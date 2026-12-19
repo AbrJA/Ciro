@@ -1,4 +1,10 @@
 # Ciro 0.1.0.9000
+* Opt-in `X-Request-Id` support via `Application$new(request_id = TRUE)`:
+  accepts a validated inbound `X-Request-Id` token as `request$id` (otherwise
+  generates one), sets `X-Request-Id` on final responses (including errors,
+  async, deferred, batch and streaming), and propagates request ids into
+  async/deferred/batch task requests and worker `Request` objects (also when
+  opt-in is disabled, keeping task/response middleware logs correlated).
 * TLS configuration sugar: `Application$run(tls = ...)`, `serve(..., tls = ...)`
   and `serve_background(..., tls = ...)` accept a PEM file path, `c(cert, key)`
   (paths or PEM strings), `list(cert = , key = , pass = , auth = )`, or a

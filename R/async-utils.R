@@ -15,6 +15,12 @@
 # R6 objects take milliseconds (their environments pull in namespace
 # references which trigger package loading on the receiving side).
 
+.request_to_data = function(request) {
+  data = cpp_request_to_data(request)
+  data$id = request$id
+  data
+}
+
 .response_from_data = function(data) {
   res = Response$new(
     body = data$body,

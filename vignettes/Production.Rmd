@@ -162,6 +162,19 @@ HTTP throughput with `oha` (`--duration`, `--concurrency`, `--workers`,
 README performance table.
 
 
+## Request IDs and tracing
+
+By default each request gets an internal UUID for logs (`request$id`) but
+Ciro does not trust or emit the `X-Request-Id` header. Enable correlation IDs
+with `Application$new(request_id = TRUE)`: a valid inbound `X-Request-Id`
+token (1-128 visible ASCII characters from `[A-Za-z0-9._:/+=-]`) becomes
+`request$id` (invalid or missing headers fall back to a generated id), and
+every final response - synchronous, error, async, deferred, batch or
+streaming - includes `X-Request-Id`. The id is also propagated into async /
+deferred / batch task requests and worker `Request` objects so handler and
+coordinator logs correlate (`request_id` in JSON logs). The flag is
+serialized with the application to `serve()` workers.
+
 ## Direct TLS without nginx
 
 For internal networks where nginx is not used, `app$run()` and

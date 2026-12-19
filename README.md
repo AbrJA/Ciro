@@ -131,6 +131,12 @@ app$request("GET", "/health")$status_code
 app$request("POST", "/addone", body = list(x = 10))$body
 ```
 
+`Application$new(request_id = TRUE)` opts in to request-id propagation: a
+valid inbound `X-Request-Id` header becomes `request$id` (otherwise a UUID is
+generated), the final response includes `X-Request-Id` (including error and
+async/deferred/batch responses), and the id is propagated to worker requests
+and logs.
+
 ## Async, streaming and batching
 
 ```r

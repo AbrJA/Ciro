@@ -77,6 +77,9 @@ static bool fast_conditions_ok(SEXP self, SEXP priv) {
   if (!ciro_is_true(ciro_env_get(priv, "default_mw"))) {
     return false;
   }
+  if (ciro_is_true(ciro_env_get(priv, "request_id_enabled"))) {
+    return false;
+  }
   SEXP logger = ciro_env_get(self, "logger");
   if (!Rf_isEnvironment(logger)) {
     return false;
@@ -326,7 +329,7 @@ void cpp_fill_request_from_data(SEXP request, SEXP data) {
   if (Rf_isEnvironment(enclos)) {
     SEXP priv = ciro_env_get(enclos, "private");
     if (Rf_isEnvironment(priv)) {
-      ciro_env_set(priv, "request_id", R_NilValue);
+      ciro_env_set(priv, "request_id", data_field(data, "id"));
     }
   }
 }
