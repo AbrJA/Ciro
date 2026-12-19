@@ -21,8 +21,8 @@ etag_mid = ETagMiddleware$new(routes = c("/static", "/data.frame"))
 ## ---- create application -----
 
 app = Application$new(
-  content_type = "text/json",
-  middleware = list(etag_mid)
+  content_type = "application/json",
+  middleware = list(EncodeDecodeMiddleware$new(), etag_mid)
 )
 
 

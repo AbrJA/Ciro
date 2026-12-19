@@ -12,10 +12,10 @@ library(htmltools)
 form_handler = function(request, response) {
   doc = tags$html(
     tags$head(
-      tags$title("From page")
+      tags$title("Form page")
     ),
     tags$body(
-      h1("From"),
+      h1("Form"),
       tags$form(
         action = "/sent",
         method = "GET",
@@ -43,7 +43,7 @@ form_handler = function(request, response) {
   response$body = as.character(doc)
 }
 
-sent_hanlder = function(request, response) {
+sent_handler = function(request, response) {
   user_name = request$parameters_query[["uname"]]
   num = request$parameters_query[["num"]]
 
@@ -54,7 +54,7 @@ sent_hanlder = function(request, response) {
     tags$body(
       h1("Form sent success"),
       p("Hi, ", strong(user_name), "."),
-      p("Yor number is ", dQuote(num), ".")
+      p("Your number is ", dQuote(num), ".")
     )
   )
   response$body = as.character(doc)
@@ -77,7 +77,7 @@ app$add_get(
 
 app$add_get(
   path = "/sent",
-  handler = sent_hanlder
+  handler = sent_handler
 )
 
 

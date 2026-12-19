@@ -11,12 +11,20 @@ features = colnames(agaricus.train$data)
 #----------------------------------------
 # train xgboost
 #----------------------------------------
-bst = xgboost(data = agaricus.train$data,
-              label = agaricus.train$label,
-              max_depth = 2, eta = 1,
-              nrounds = 5,
-              save_name = normalizePath(file.path(DIR, "model.xgb")),
-              objective = "binary:logistic")
+dtrain = xgboost::xgb.DMatrix(
+  data = agaricus.train$data,
+  label = agaricus.train$label
+)
+bst = xgboost::xgb.train(
+  params = list(
+    objective = "binary:logistic",
+    max_depth = 2,
+    eta = 1
+  ),
+  data = dtrain,
+  nrounds = 5
+)
+xgboost::xgb.save(bst, file.path(DIR, "model.xgb"))
 #----------------------------------------
 # create function which transforms
 # raw data to the correct representation

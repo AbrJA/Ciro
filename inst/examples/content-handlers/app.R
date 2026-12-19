@@ -62,9 +62,9 @@ app$add_post("/x-www-form-urlencoded", function(request, response) {
 
 app$add_get("/unknown-content-type", function(request, response) {
   response$content_type = "application/x-unknown-content-type"
-  # content types which are not registered in ContentHandlers
-  # will be encoded as character!
-  response$body = serialize("unknown-content-type", NULL)
+  # unknown content types have no registered encoder: choose one explicitly
+  response$body = "unknown-content-type"
+  response$encode = as.character
 })
 
 app$add_get("/rds", function(request, response) {
@@ -103,6 +103,7 @@ app$add_static("/static", static_dir)
 enc_dec_mw = EncodeDecodeMiddleware$new()
 enc_dec_mw$ContentHandlers$set_encode("application/rds2", identity)
 enc_dec_mw$ContentHandlers$set_encode("application/rds", identity)
+enc_dec_mw$ContentHandlers$set_encode("text/csv", function(x) paste(as.character(x), collapse = "\n"))
 app$append_middleware(enc_dec_mw)
 
 ## ---- start application ----

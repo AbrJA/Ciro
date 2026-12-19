@@ -5,24 +5,30 @@
 library(Ciro)
 
 
-## ---- create handler for the HTTP requests ----
+## ---- gzip helper (base R, no extra packages) ----
+
+gzip_raw = function(x) {
+  if (is.character(x)) {
+    x = charToRaw(paste0(x, collapse = ""))
+  }
+  tmp = tempfile()
+  on.exit(unlink(tmp), add = TRUE)
+  con = gzfile(tmp, "wb")
+  writeBin(x, con)
+  close(con)
+  readBin(tmp, raw(), n = file.info(tmp)$size)
+}
+
+
+## ---- gzip response middleware ----
 
 CompressResponse = Middleware$new(
   process_response = function(request, response) {
-
-    # Need "Rcompression" package!
-    # alternatively memCompress can be used, but there some caveats
-    # https://stackoverflow.com/questions/39707388/gzip-byte-array-not-the-same-for-c-sharp-and-r
-
-    if (!requireNamespace("Rcompression", quietly = TRUE)) {
-      stop("Please install \"Rcompression\" package with 'remotes::install_github(\"omegahat/Rcompression\")'")
-    }
-
     enc = request$get_header("Accept-Encoding")
-    if ("gzip" %in% enc) {
+    if (isTRUE("gzip" %in% enc)) {
       response$set_header("Content-Encoding", "gzip")
       response$set_header("Vary", "Accept-Encoding")
-      response$set_body(Rcompression::gzip(response$body))
+      response$set_body(gzip_raw(response$body))
       response$encode = identity
     }
   },

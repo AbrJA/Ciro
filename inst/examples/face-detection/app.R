@@ -21,6 +21,9 @@ check_request = function(request, types, limit) {
   if (length(request$body) > limit) {
     raise(HTTPError$payload_too_large())
   }
+  if (is.null(request$content_type) || !request$content_type %in% types) {
+    raise(HTTPError$unsupported_media_type())
+  }
   return(invisible(TRUE))
 }
 

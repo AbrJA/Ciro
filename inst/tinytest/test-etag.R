@@ -21,7 +21,7 @@ expect_no_cached_obj = function(rs, obj) {
   expect_equal(rs$status_code, 200)
   expect_true(all(c("Last-Modified", "ETag") %in% names(rs$headers)))
   expect_equal(rs$headers$ETag, digest::digest(obj, algo = "crc32"))
-  expect_equal(rs$body, obj)
+  expect_equal(yyjsonr::read_json_raw(rs$body), as.list(obj))
 }
 
 # test that the response is not cached and the body is a file
@@ -49,7 +49,7 @@ expect_no_cached_file = function(rs, file, last_modified) {
 expect_no_etag = function(rs, obj) {
   expect_equal(rs$status_code, 200)
   expect_true(!any(c("Last-Modified", "ETag") %in% names(rs$headers)))
-  expect_equal(rs$body, obj)
+  expect_equal(yyjsonr::read_json_raw(rs$body), as.list(obj))
 }
 
 

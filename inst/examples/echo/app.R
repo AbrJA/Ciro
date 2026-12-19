@@ -18,7 +18,7 @@ echo_handler = function(request, response) {
     ),
     body = list(
       attributes = attributes(request$body),
-      rtpye = typeof(request$body)
+      rtype = typeof(request$body)
     )
   )
 }

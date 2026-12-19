@@ -25,7 +25,12 @@ expect_equal(rs$content_type, "application/x-www-form-urlencoded")
 
 request_uct = Request$new(path = "/unknown-content-type")
 rs = app$process_request(request_uct)
-expect_true(is.character(rs$body))
+expect_equal(rs$body, "unknown-content-type")
+
+request_csv = Request$new(path = "/csv")
+rs = app$process_request(request_csv)
+expect_equal(rs$body, "head1,head2\nval1,val2")
+expect_equal(rs$content_type, "text/csv")
 
 request_rds = Request$new(path = "/rds")
 rs = app$process_request(request_rds)

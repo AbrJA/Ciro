@@ -3,7 +3,6 @@
 ## ---- load packages ----
 
 library(Ciro)
-library(readr)
 
 
 ## ---- create handler for the HTTP requests ----
@@ -13,30 +12,23 @@ echo_handler = function(request, response) {
   # As result you have a raw request$body and metatdata in the request$files.
   # Request object also provides a get_file method to extract body content.
 
-  # for debug
-  str(request$body)
-  str(request$files)
   # extract multipart body field
   cnt = request$get_file("csv") # 'csv' from the upload form field
   # parse CSV
-  dt = read_csv(cnt)
-  # for debug
-  str(dt)
-  # do something with dt
-  identity(dt)
+  dt = utils::read.csv(text = rawToChar(cnt), stringsAsFactors = FALSE)
   # write result to temp file
-  tmp = tempfile()
-  write_csv(dt, tmp)
-  # set output body
+  tmp = tempfile(fileext = ".csv")
+  utils::write.csv(dt, tmp, row.names = FALSE)
+  # set output body and content type
+  response$set_content_type("text/csv")
   response$set_body(c(tmpfile = tmp))
-  # or simply response$set_body(format_csv(dt))
 }
 
 
 ## ---- create application -----
 
 app = Application$new(
-  content_type = "text/html"
+  content_type = "text/csv"
 )
 
 

@@ -42,7 +42,6 @@ pred_xgb_post = function(request, response) {
   x = create_model_matrix(x)
   response$body = as.character(predict(bst, x))
   response$content_type = "text/plain"
-  response$headers = character(0)
   response$status_code = 200L
 }
 pred_xgb_get = function(request, response) {
@@ -78,7 +77,6 @@ pred_xgb_get = function(request, response) {
   x = create_model_matrix(x)
   response$body = as.character(predict(bst, x))
   response$content_type = "text/plain"
-  response$headers = character(0)
   response$status_code = 200L
 }
 #------------------------------------------------------------------------------------------
@@ -87,8 +85,6 @@ pred_xgb_get = function(request, response) {
 app = Ciro::Application$new()
 app$add_post(path = "/predict", handler = pred_xgb_post)
 app$add_get(path = "/predict", handler = pred_xgb_get)
-app$add_openapi()
-app$add_swagger_ui("/")
 
 backend = BackendNanonext$new()
 backend$start(app, 8080)

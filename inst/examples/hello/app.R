@@ -13,7 +13,7 @@ hello_handler = function(request, response) {
 }
 
 # handle query parameter
-heelo_query_handler = function(request, response) {
+hello_query_handler = function(request, response) {
   # user name
   nm = request$parameters_query[["name"]]
   # default value
@@ -47,7 +47,7 @@ app$add_get(
 
 app$add_get(
   path = "/hello/query",
-  handler = heelo_query_handler
+  handler = hello_query_handler
 )
 
 app$add_get(
