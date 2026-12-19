@@ -178,15 +178,9 @@ Application = R6::R6Class(
       default_mw = missing(middleware)
       private$routes = new.env(parent = emptyenv())
       private$route_ptrs = new.env(parent = emptyenv())
-      private$handlers = new.env(parent = emptyenv())
-      private$handler_async = new.env(parent = emptyenv())
-      private$handler_defer = new.env(parent = emptyenv())
-      private$handler_timeout = new.env(parent = emptyenv())
-      private$handler_parse_body = new.env(parent = emptyenv())
-      private$handler_batch = new.env(parent = emptyenv())
+      private$route_table = .new_route_table()
       private$batch_states = new.env(parent = emptyenv())
       private$guards = new.env(parent = emptyenv())
-      private$handler_guards = new.env(parent = emptyenv())
       private$attached_plugins = character(0)
       private$plugin_worker_setups = list()
       private$plugin_start_hooks = list()
@@ -371,59 +365,29 @@ Application = R6::R6Class(
         batch_spec = .batch_parse_config(batch, self$content_type)
       }
 
-      # Add router if no exists
-      router = private$routes[[method]]
-      if (is.null(router)) {
-        router = PathRouter$new()
-        private$routes[[method]] = router
+      # Validate route mode before mutating router or table state
+      if ((isTRUE(stream) || isTRUE(defer)) && !isTRUE(parse_body)) {
+        stop("parse_body = FALSE is only supported for asynchronous routes (async = TRUE)")
       }
-      # Generate ID for handler
-      id = as.character(length(private$handlers) + 1L)
-      private$handler_timeout[[id]] = if (is.null(timeout)) NA_real_ else as.numeric(timeout)
-      private$handler_parse_body[[id]] = isTRUE(parse_body)
-      if (!is.null(batch_spec)) {
-        private$handler_batch[[id]] = batch_spec
-      }
-      if (length(resolved_guards) > 0L) {
-        private$handler_guards[[id]] = resolved_guards
+      if (!isTRUE(parse_body) && !isTRUE(stream) && !isTRUE(defer) && !is_async) {
+        stop("parse_body = FALSE is only supported for asynchronous routes (async = TRUE)")
       }
 
-      # Add path
-      router$add_path(path, match, id)
-      private$route_ptrs[[method]] = router$get_ptr()
-      # Add handler
+      route_kind = NULL
+      is_lazy_body = FALSE
       if (isTRUE(stream)) {
-        if (!isTRUE(parse_body)) {
-          stop("parse_body = FALSE is only supported for asynchronous routes (async = TRUE)")
-        }
         self$stream_enabled = TRUE
-        private$handler_async[[id]] = FALSE
-        private$handler_defer[[id]] = FALSE
         handler = compiler::cmpfun(handler)
         if (length(resolved_guards) > 0L) {
           handler = private$wrap_guards(handler, resolved_guards)
         }
-        private$handlers[[id]] = handler
-        private$stream_routes[[length(private$stream_routes) + 1L]] = list(
-          path = path, method = method, match = match, kind = "stream"
-        )
+        route_kind = "stream"
       } else if (isTRUE(defer)) {
-        if (!isTRUE(parse_body)) {
-          stop("parse_body = FALSE is only supported for asynchronous routes (async = TRUE)")
-        }
-        private$handler_async[[id]] = FALSE
-        private$handler_defer[[id]] = TRUE
-        private$handlers[[id]] = compiler::cmpfun(handler)
-        private$stream_routes[[length(private$stream_routes) + 1L]] = list(
-          path = path, method = method, match = match, kind = "defer"
-        )
+        handler = compiler::cmpfun(handler)
+        route_kind = "defer"
       } else {
         if (!isTRUE(parse_body)) {
-          if (!is_async) {
-            stop("parse_body = FALSE is only supported for asynchronous routes (async = TRUE)")
-          }
-          private$has_lazy_body = TRUE
-          private$lazy_body_methods[[method]] = TRUE
+          is_lazy_body = TRUE
         }
         handler = compiler::cmpfun(handler)
         if (is_async) {
@@ -433,17 +397,47 @@ Application = R6::R6Class(
         } else if (length(resolved_guards) > 0L) {
           handler = private$wrap_guards(handler, resolved_guards)
         }
-        private$handlers[[id]] = handler
-        private$handler_async[[id]] = is_async
-        private$handler_defer[[id]] = FALSE
         if (is_async) {
-          private$stream_routes[[length(private$stream_routes) + 1L]] = list(
-            path = path, method = method, match = match, kind = "async"
-          )
+          route_kind = "async"
         }
         if (isTRUE(async)) {
           self$async_enabled = TRUE
         }
+      }
+
+      # Add router if not exists, then register in the SoA route table
+      router = private$routes[[method]]
+      if (is.null(router)) {
+        router = PathRouter$new()
+        private$routes[[method]] = router
+      }
+      table = private$route_table
+      id = table$n + 1L
+      router$add_path(path, match, id)
+      private$route_ptrs[[method]] = router$get_ptr()
+      is_async_route = if (isTRUE(stream) || isTRUE(defer)) FALSE else is_async
+      .route_table_add(
+        table,
+        handler = handler,
+        async = is_async_route,
+        defer = isTRUE(defer),
+        stream = isTRUE(stream),
+        parse_body = isTRUE(parse_body),
+        timeout = timeout,
+        batch = batch_spec,
+        guards = resolved_guards,
+        method = method,
+        path = path,
+        match = match
+      )
+      if (is_lazy_body) {
+        private$has_lazy_body = TRUE
+        private$lazy_body_methods[[method]] = TRUE
+      }
+      if (!is.null(route_kind)) {
+        private$stream_routes[[length(private$stream_routes) + 1L]] = list(
+          path = path, method = method, match = match, kind = route_kind
+        )
       }
       return(invisible(self))
     },
@@ -783,7 +777,8 @@ Application = R6::R6Class(
         if (!is.null(router) && router$size() > 0L) {
           lazy_id = router$match_path(request$path)
           if (!is.null(lazy_id) && length(lazy_id) == 1L && !is.na(lazy_id)) {
-            if (identical(private$handler_parse_body[[as.character(lazy_id)]], FALSE)) {
+            lazy_id_int = as.integer(lazy_id)
+            if (identical(private$route_table$parse_body[[lazy_id_int]], FALSE)) {
               request$context$.ciro_lazy_decode = TRUE
             }
           }
@@ -832,10 +827,8 @@ Application = R6::R6Class(
               private$mw_response_funs[[1L]](request, response),
               error = function(e) private$apply_error(e, request, response)
             )
-          } else if (code == 2L) {
-            private$apply_error(self$HTTPError$not_found(), request, response)
-          } else if (code == 3L) {
-            private$apply_error(self$HTTPError$method_not_allowed(), request, response)
+          } else if (code == 2L || code == 3L) {
+            private$apply_error(private$miss_error(request), request, response)
           }
           return(response)
         }
@@ -888,11 +881,9 @@ Application = R6::R6Class(
             private$rebuild_route_ptrs()
             handler_id = cpp_route_request(private$route_ptrs, request)
           }
-          if (is.null(handler_id) || length(handler_id) == 0L) {
-            private$apply_error(self$HTTPError$not_found(), request, response)
-          } else if (is.na(handler_id)) {
-            private$apply_error(self$HTTPError$method_not_allowed(), request, response)
-          } else if (isTRUE(private$handler_async[[handler_id]])) {
+          if (is.null(handler_id) || length(handler_id) == 0L || is.na(handler_id)) {
+            private$apply_error(private$miss_error(request), request, response)
+          } else if (isTRUE(private$route_table$async[[handler_id]])) {
             if (private$guards_pass(request, response, handler_id)) {
               task = tryCatch(
                 private$dispatch_async(request, response, handler_id, 1L),
@@ -902,13 +893,13 @@ Application = R6::R6Class(
                 }
               )
             }
-          } else if (isTRUE(private$handler_defer[[handler_id]])) {
+          } else if (isTRUE(private$route_table$defer[[handler_id]])) {
             if (private$guards_pass(request, response, handler_id)) {
               return(private$dispatch_deferred(request, response, handler_id, 1L))
             }
           } else {
             tryCatch(
-              private$handlers[[handler_id]](request, response),
+              private$route_table$handlers[[handler_id]](request, response),
               error = function(e) private$apply_error(e, request, response)
             )
           }
@@ -1009,17 +1000,17 @@ Application = R6::R6Class(
           }
           if (!is.null(handler_id)) {
             guards_ok = TRUE
-            if (isTRUE(private$handler_async[[handler_id]]) ||
-                isTRUE(private$handler_defer[[handler_id]])) {
+            if (isTRUE(private$route_table$async[[handler_id]]) ||
+                isTRUE(private$route_table$defer[[handler_id]])) {
               guards_ok = private$guards_pass(request, response, handler_id)
             }
             if (guards_ok) {
-              if (isTRUE(private$handler_async[[handler_id]])) {
+              if (isTRUE(private$route_table$async[[handler_id]])) {
                 task = private$dispatch_async(request, response, handler_id, mw_called)
-              } else if (isTRUE(private$handler_defer[[handler_id]])) {
+              } else if (isTRUE(private$route_table$defer[[handler_id]])) {
                 deferred = private$dispatch_deferred(request, response, handler_id, mw_called)
               } else {
-                FUN = private$handlers[[handler_id]]
+                FUN = private$route_table$handlers[[handler_id]]
                 if (log_trace) {
                   logger$trace(
                     "",
@@ -1338,15 +1329,9 @@ Application = R6::R6Class(
   private = list(
     routes = NULL,
     route_ptrs = NULL,
-    handlers = NULL,
-    handler_async = NULL,
-    handler_defer = NULL,
-    handler_timeout = NULL,
-    handler_parse_body = NULL,
-    handler_batch = NULL,
+    route_table = NULL,
     batch_states = NULL,
     guards = NULL,
-    handler_guards = NULL,
     attached_plugins = NULL,
     plugin_worker_setups = NULL,
     plugin_start_hooks = NULL,
@@ -1449,7 +1434,6 @@ Application = R6::R6Class(
     },
     #------------------------------------------------------------------------
     match_handler = function(request, response, log_trace = FALSE) {
-      # Early stop if no routes for this method
       router = private$routes[[request$method]]
       if (is.null(router) || router$size() == 0L) {
         if (log_trace) {
@@ -1458,9 +1442,8 @@ Application = R6::R6Class(
                  message = sprintf("no handlers registered for the method '%s'", request$method))
           )
         }
-        raise(self$HTTPError$method_not_allowed())
+        raise(private$miss_error(request))
       }
-      # Get handler UID
       if (log_trace) {
         self$logger$trace("",
           context = list(request_id = request$id,
@@ -1477,9 +1460,8 @@ Application = R6::R6Class(
             )
           )
         }
-        raise(self$HTTPError$not_found())
+        raise(private$miss_error(request))
       }
-
       if (log_trace) {
         self$logger$trace("",
           context = list(
@@ -1488,16 +1470,34 @@ Application = R6::R6Class(
           )
         )
       }
-      # if there are extracted parameters
       parameters_path = attr(id, 'parameters_path')
       if (is.list(parameters_path)) {
         request$parameters_path = parameters_path
       }
-      return(id)
+      id
+    },
+    #------------------------------------------------------------------------
+    miss_error = function(request) {
+      allowed = private$supported_methods
+      matched = logical(length(allowed))
+      for (i in seq_along(allowed)) {
+        m = allowed[[i]]
+        if (identical(m, request$method)) next
+        router = private$routes[[m]]
+        if (is.null(router) || router$size() == 0L) next
+        if (!is.null(router$match_path(request$path, extract_vars = FALSE))) {
+          matched[[i]] = TRUE
+        }
+      }
+      if (!any(matched)) {
+        return(self$HTTPError$not_found())
+      }
+      allow = paste(allowed[matched], collapse = ", ")
+      self$HTTPError$method_not_allowed(headers = list("Allow" = allow))
     },
     #------------------------------------------------------------------------
     handler_is_async = function(handler_id) {
-      return(isTRUE(private$handler_async[[handler_id]]))
+      return(isTRUE(private$route_table$async[[handler_id]]))
     },
     #------------------------------------------------------------------------
     resolve_guards = function(guards) {
@@ -1536,7 +1536,7 @@ Application = R6::R6Class(
     },
     #------------------------------------------------------------------------
     guards_pass = function(request, response, handler_id) {
-      guards = private$handler_guards[[handler_id]]
+      guards = private$route_table$guards[[handler_id]]
       if (is.null(guards) || length(guards) == 0L) {
         return(TRUE)
       }
@@ -1643,7 +1643,7 @@ Application = R6::R6Class(
     },
     #------------------------------------------------------------------------
     route_timeout = function(handler_id) {
-      t = private$handler_timeout[[handler_id]]
+      t = private$route_table$timeout[[handler_id]]
       if (!is.null(t) && !is.na(t)) {
         return(t)
       }
@@ -1742,10 +1742,10 @@ Application = R6::R6Class(
     },
     #------------------------------------------------------------------------
     dispatch_async = function(request, response, handler_id, mw_called) {
-      if (!is.null(private$handler_batch[[handler_id]])) {
+      if (!is.null(private$route_table$batch[[handler_id]])) {
         return(.batch_dispatch(self, private, handler_id, request, response, mw_called))
       }
-      FUN = private$handlers[[handler_id]]
+      FUN = private$route_table$handlers[[handler_id]]
       if (!is.null(private$max_in_flight) &&
           private$metrics_env$in_flight >= private$max_in_flight) {
         private$service_unavailable(request, response)
@@ -1875,7 +1875,7 @@ Application = R6::R6Class(
       }
       timeout = private$route_timeout(handler_id)
       deadline = NULL
-      FUN = private$handlers[[handler_id]]
+      FUN = private$route_table$handlers[[handler_id]]
       worker_state = NULL
       if (exists("worker", envir = request$context, inherits = FALSE)) {
         worker_state = get("worker", envir = request$context, inherits = FALSE)

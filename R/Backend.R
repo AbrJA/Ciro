@@ -364,6 +364,7 @@ BackendNanonext = R6::R6Class(
       request_pool = NULL
       headers_to_split = private$headers_to_split
       apply_error_fn = app_priv$apply_error
+      miss_error_fn = app_priv$miss_error
       record_wire = function(wire) {
         if (is.list(wire) && !is.null(wire$status)) {
           status = wire$status
@@ -423,10 +424,8 @@ BackendNanonext = R6::R6Class(
         if (res == 6L || res == 7L) {
           return(record_wire(async_misrouted(request)))
         }
-        if (res == 2L) {
-          apply_error_fn(app$HTTPError$not_found(), request, response)
-        } else if (res == 3L) {
-          apply_error_fn(app$HTTPError$method_not_allowed(), request, response)
+        if (res == 2L || res == 3L) {
+          apply_error_fn(miss_error_fn(request), request, response)
         } else if (res == 1L) {
           tryCatch(
             app_priv$mw_response_funs[[1L]](request, response),

@@ -40,16 +40,17 @@
 
 .batch_route_state = function(private, handler_id) {
   states = private$batch_states
-  state = states[[handler_id]]
+  key = as.character(handler_id)
+  state = states[[key]]
   if (is.null(state)) {
-    cfg = private$handler_batch[[handler_id]]
+    cfg = private$route_table$batch[[handler_id]]
     state = new.env(parent = emptyenv())
     state$pending = list()
     state$timer = NULL
     state$window_deadline = Inf
     state$max_size = cfg$max_size
     state$max_wait_s = cfg$max_wait_ms / 1000
-    states[[handler_id]] = state
+    states[[key]] = state
   }
   state
 }
@@ -68,7 +69,7 @@
     private$service_unavailable(request, response)
     return(NULL)
   }
-  cfg = private$handler_batch[[handler_id]]
+  cfg = private$route_table$batch[[handler_id]]
   timeout = private$route_timeout(handler_id)
   now = as.numeric(Sys.time())
   req_data = cpp_request_to_data(request)
@@ -137,7 +138,8 @@
 }
 
 .batch_flush = function(app, private, handler_id, force = FALSE, drain = FALSE) {
-  state = private$batch_states[[handler_id]]
+  handler_id = as.integer(handler_id)
+  state = private$batch_states[[as.character(handler_id)]]
   if (is.null(state)) {
     return(invisible(NULL))
   }
@@ -230,15 +232,15 @@
   } else {
     NULL
   }
-  cfg = private$handler_batch[[handler_id]]
+  cfg = private$route_table$batch[[handler_id]]
   args = list(
-    handler = private$handlers[[handler_id]],
+    handler = private$route_table$handlers[[handler_id]],
     batch_items = lapply(items, function(it) {
       list(body = it$body_data, content_type = it$content_type)
     }),
     batch_shared = .batch_shared_list(app, private, items),
     batch_content_type = cfg$content_type,
-    batch_lazy_decode = !isTRUE(private$handler_parse_body[[handler_id]]),
+    batch_lazy_decode = !isTRUE(private$route_table$parse_body[[handler_id]]),
     worker_ctx = private$get_worker_ctx()
   )
   task = tryCatch(

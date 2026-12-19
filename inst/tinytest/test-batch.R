@@ -29,11 +29,11 @@ expect_silent(app_ok$add_post("/explicit", function(reqs, ctx) NULL, async = TRU
                                            content_type = "text/plain")))
 # batch routes default to parse_body = FALSE unless explicitly overridden
 priv_ok = app_ok$.__enclos_env__$private
-expect_false(priv_ok$handler_parse_body[["1"]])
-expect_false(priv_ok$handler_parse_body[["2"]])
+expect_false(priv_ok$route_table$parse_body[1L])
+expect_false(priv_ok$route_table$parse_body[2L])
 app_ok$add_post("/parse-explicit", function(reqs, ctx) NULL, async = TRUE,
                 parse_body = TRUE, batch = list(max_size = 2L, max_wait_ms = 5L))
-expect_true(priv_ok$handler_parse_body[["3"]])
+expect_true(priv_ok$route_table$parse_body[3L])
 
 if (tolower(Sys.getenv("NOT_CRAN", "FALSE")) == "true" &&
     requireNamespace("curl", quietly = TRUE) &&

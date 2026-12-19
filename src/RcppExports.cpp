@@ -218,18 +218,18 @@ BEGIN_RCPP
 END_RCPP
 }
 // cpp_router_build
-SEXP cpp_router_build(CharacterVector exact_paths, CharacterVector exact_ids, CharacterVector prefix_paths, CharacterVector prefix_ids, LogicalVector prefix_is_prefix, CharacterVector tmpl_prefixes, CharacterVector tmpl_templates, CharacterVector tmpl_ids);
+SEXP cpp_router_build(CharacterVector exact_paths, IntegerVector exact_ids, CharacterVector prefix_paths, IntegerVector prefix_ids, LogicalVector prefix_is_prefix, CharacterVector tmpl_prefixes, CharacterVector tmpl_templates, IntegerVector tmpl_ids);
 RcppExport SEXP _Ciro_cpp_router_build(SEXP exact_pathsSEXP, SEXP exact_idsSEXP, SEXP prefix_pathsSEXP, SEXP prefix_idsSEXP, SEXP prefix_is_prefixSEXP, SEXP tmpl_prefixesSEXP, SEXP tmpl_templatesSEXP, SEXP tmpl_idsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< CharacterVector >::type exact_paths(exact_pathsSEXP);
-    Rcpp::traits::input_parameter< CharacterVector >::type exact_ids(exact_idsSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type exact_ids(exact_idsSEXP);
     Rcpp::traits::input_parameter< CharacterVector >::type prefix_paths(prefix_pathsSEXP);
-    Rcpp::traits::input_parameter< CharacterVector >::type prefix_ids(prefix_idsSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type prefix_ids(prefix_idsSEXP);
     Rcpp::traits::input_parameter< LogicalVector >::type prefix_is_prefix(prefix_is_prefixSEXP);
     Rcpp::traits::input_parameter< CharacterVector >::type tmpl_prefixes(tmpl_prefixesSEXP);
     Rcpp::traits::input_parameter< CharacterVector >::type tmpl_templates(tmpl_templatesSEXP);
-    Rcpp::traits::input_parameter< CharacterVector >::type tmpl_ids(tmpl_idsSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type tmpl_ids(tmpl_idsSEXP);
     rcpp_result_gen = Rcpp::wrap(cpp_router_build(exact_paths, exact_ids, prefix_paths, prefix_ids, prefix_is_prefix, tmpl_prefixes, tmpl_templates, tmpl_ids));
     return rcpp_result_gen;
 END_RCPP

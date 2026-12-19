@@ -20,7 +20,7 @@ make_factory_app = function(executor = "mirai") {
 }
 
 app_factory = make_factory_app("mirai")
-handler_factory = app_factory$.__enclos_env__$private$handlers[["1"]]
+handler_factory = app_factory$.__enclos_env__$private$route_table$handlers[[1L]]
 expect_true(length(serialize(handler_factory, NULL)) < 10000)
 rq = Request$new(path = "/calc", parameters_query = list(x = "7"))
 task = app_factory$process_request(rq)
@@ -61,7 +61,7 @@ make_nested_app = function() {
   app_factory()
 }
 app_nested = make_nested_app()
-handler_nested = app_nested$.__enclos_env__$private$handlers[["1"]]
+handler_nested = app_nested$.__enclos_env__$private$route_table$handlers[[1L]]
 expect_true(length(serialize(handler_nested, NULL)) < 10000)
 rq = Request$new(path = "/nested", parameters_query = list(x = "5"))
 rs = app_nested$process_task(app_nested$process_request(rq))
@@ -83,7 +83,7 @@ make_helpers_app = function() {
   app
 }
 app_helpers = make_helpers_app()
-handler_helpers = app_helpers$.__enclos_env__$private$handlers[["1"]]
+handler_helpers = app_helpers$.__enclos_env__$private$route_table$handlers[[1L]]
 expect_true(length(serialize(handler_helpers, NULL)) < 10000)
 rq = Request$new(path = "/helpers", parameters_query = list(n = "5"))
 rs = app_helpers$process_task(app_helpers$process_request(rq))

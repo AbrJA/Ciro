@@ -30,18 +30,18 @@ struct Template {
   std::vector<bool> is_param;
   std::vector<int> param_pos;
   std::vector<std::string> param_names;
-  std::string id;
+  int id = 0;
 };
 
 struct PrefixGroup {
   std::string prefix;
-  std::string id;
+  int id = 0;
   bool has_prefix = false;
   std::vector<Template> templates;
 };
 
 struct CiroRouter {
-  std::unordered_map<std::string, std::string> exact;
+  std::unordered_map<std::string, int> exact;
   std::vector<PrefixGroup> groups;
   std::unordered_map<std::string, std::size_t> group_index;
 };
@@ -69,7 +69,7 @@ std::vector<std::string> split_path(const std::string &path) {
   return out;
 }
 
-Template parse_template(const std::string &path, const std::string &id) {
+Template parse_template(const std::string &path, int id) {
   Template t;
   t.id = id;
   std::vector<std::string> segs = split_path(path);
@@ -101,11 +101,11 @@ bool starts_with(const std::string &path, const std::string &prefix) {
 } // namespace
 
 // [[Rcpp::export(rng = false)]]
-SEXP cpp_router_build(CharacterVector exact_paths, CharacterVector exact_ids,
-                      CharacterVector prefix_paths, CharacterVector prefix_ids,
+SEXP cpp_router_build(CharacterVector exact_paths, IntegerVector exact_ids,
+                      CharacterVector prefix_paths, IntegerVector prefix_ids,
                       LogicalVector prefix_is_prefix,
                       CharacterVector tmpl_prefixes, CharacterVector tmpl_templates,
-                      CharacterVector tmpl_ids) {
+                      IntegerVector tmpl_ids) {
   if (exact_paths.size() != exact_ids.size() ||
       prefix_paths.size() != prefix_ids.size() ||
       prefix_paths.size() != prefix_is_prefix.size() ||
@@ -116,14 +116,14 @@ SEXP cpp_router_build(CharacterVector exact_paths, CharacterVector exact_ids,
   std::unique_ptr<CiroRouter> router(new CiroRouter());
 
   for (R_xlen_t i = 0; i < exact_paths.size(); ++i) {
-    router->exact[as<std::string>(exact_paths[i])] = as<std::string>(exact_ids[i]);
+    router->exact[as<std::string>(exact_paths[i])] = exact_ids[i];
   }
 
   for (R_xlen_t i = 0; i < prefix_paths.size(); ++i) {
     PrefixGroup g;
     g.prefix = as<std::string>(prefix_paths[i]);
-    if (!CharacterVector::is_na(prefix_ids[i])) {
-      g.id = as<std::string>(prefix_ids[i]);
+    if (!IntegerVector::is_na(prefix_ids[i])) {
+      g.id = prefix_ids[i];
     }
     g.has_prefix = prefix_is_prefix[i] == TRUE;
     router->group_index[g.prefix] = router->groups.size();
@@ -137,7 +137,7 @@ SEXP cpp_router_build(CharacterVector exact_paths, CharacterVector exact_ids,
       continue;
     }
     router->groups[it->second].templates.push_back(
-      parse_template(as<std::string>(tmpl_templates[i]), as<std::string>(tmpl_ids[i]))
+      parse_template(as<std::string>(tmpl_templates[i]), tmpl_ids[i])
     );
   }
 
@@ -147,7 +147,7 @@ SEXP cpp_router_build(CharacterVector exact_paths, CharacterVector exact_ids,
 }
 
 static bool router_match_impl(CiroRouter *router, const std::string &path,
-                              std::string &id, List &params, bool &has_params) {
+                              int &id, List &params, bool &has_params) {
   has_params = false;
   if (router == NULL) {
     return false;
@@ -218,7 +218,7 @@ static bool router_match_impl(CiroRouter *router, const std::string &path,
     return true;
   }
 
-  if (matched->has_prefix && !matched->id.empty()) {
+  if (matched->has_prefix && matched->id > 0) {
     id = matched->id;
     return true;
   }
@@ -233,7 +233,7 @@ List cpp_router_match(SEXP router_ptr, const std::string &path) {
     return List::create(_["id"] = R_NilValue, _["parameters"] = R_NilValue);
   }
   XPtr<CiroRouter> router(router_ptr);
-  std::string id;
+  int id = 0;
   List params = List::create();
   bool has_params = false;
   if (!router_match_impl(router.get(), path, id, params, has_params)) {
@@ -262,10 +262,10 @@ bool cpp_router_is_valid(SEXP ptr) {
 }
 
 int route_request_handler(SEXP route_ptrs, SEXP request, SEXP handlers,
-                          SEXP *fun_out, std::string *id_out) {
+                          SEXP *fun_out, int *id_out) {
   *fun_out = R_NilValue;
   if (id_out != NULL) {
-    id_out->clear();
+    *id_out = 0;
   }
   SEXP method_sexp = ciro_env_get(request, "method");
   if (TYPEOF(method_sexp) != STRSXP || XLENGTH(method_sexp) < 1) {
@@ -295,17 +295,20 @@ int route_request_handler(SEXP route_ptrs, SEXP request, SEXP handlers,
       path = CHAR(p0);
     }
   }
-  std::string id;
+  int id = 0;
   List params = List::create();
   bool has_params = false;
-  if (!router_match_impl(router.get(), path, id, params, has_params)) {
+  if (!router_match_impl(router.get(), path, id, params, has_params) || id <= 0) {
     return 2;
   }
   if (has_params) {
     ciro_env_set(request, "parameters_path", params.get__());
   }
-  SEXP fun = ciro_env_get(handlers, id.c_str());
-  if (Rf_isNull(fun)) {
+  if (TYPEOF(handlers) != VECSXP || id > XLENGTH(handlers)) {
+    return 2;
+  }
+  SEXP fun = VECTOR_ELT(handlers, id - 1);
+  if (Rf_isNull(fun) || !(TYPEOF(fun) == CLOSXP || TYPEOF(fun) == BUILTINSXP)) {
     return 2;
   }
   *fun_out = fun;
@@ -319,17 +322,17 @@ int route_request_handler(SEXP route_ptrs, SEXP request, SEXP handlers,
 SEXP cpp_route_request(SEXP route_ptrs, SEXP request) {
   SEXP method_sexp = ciro_env_get(request, "method");
   if (TYPEOF(method_sexp) != STRSXP || XLENGTH(method_sexp) < 1) {
-    return CharacterVector::create(NA_STRING);
+    return IntegerVector::create(NA_INTEGER);
   }
   SEXP m0 = STRING_ELT(method_sexp, 0);
   if (m0 == NA_STRING) {
-    return CharacterVector::create(NA_STRING);
+    return IntegerVector::create(NA_INTEGER);
   }
   std::string method = CHAR(m0);
   SEXP ptr_sexp = ciro_env_get(route_ptrs, method.c_str());
   if (Rf_isNull(ptr_sexp)) {
     // no routes registered for this method (405)
-    return CharacterVector::create(NA_STRING);
+    return IntegerVector::create(NA_INTEGER);
   }
   if (!cpp_router_is_valid(ptr_sexp)) {
     // pointer lost after serialization: ask R to rebuild
@@ -344,14 +347,14 @@ SEXP cpp_route_request(SEXP route_ptrs, SEXP request) {
       path = CHAR(p0);
     }
   }
-  std::string id;
+  int id = 0;
   List params = List::create();
   bool has_params = false;
-  if (!router_match_impl(router.get(), path, id, params, has_params)) {
-    return CharacterVector(0);
+  if (!router_match_impl(router.get(), path, id, params, has_params) || id <= 0) {
+    return IntegerVector(0);
   }
   if (has_params) {
     ciro_env_set(request, "parameters_path", params.get__());
   }
-  return CharacterVector::create(String(id));
+  return IntegerVector::create(id);
 }

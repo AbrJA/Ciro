@@ -10,7 +10,7 @@ void reset_response_impl(SEXP response, SEXP content_type,
 void cpp_set_request(SEXP request, SEXP req_sexp, SEXP headers_to_split_sexp);
 SEXP cpp_wire_response(SEXP response);
 int route_request_handler(SEXP route_ptrs, SEXP request, SEXP handlers,
-                          SEXP *fun_out, std::string *id_out);
+                          SEXP *fun_out, int *id_out);
 SEXP ciro_new_env_public();
 
 // [[Rcpp::export(rng = false)]]
@@ -115,29 +115,32 @@ static bool env_string_equals(SEXP env, const char *name, const char *value) {
 // 7 (matched route is a deferred/event-loop handler).
 static int dispatch_core(SEXP request, SEXP response, SEXP self, SEXP priv) {
   SEXP route_ptrs = ciro_env_get(priv, "route_ptrs");
-  SEXP handlers_env = ciro_env_get(priv, "handlers");
+  SEXP route_table = ciro_env_get(priv, "route_table");
+  SEXP handlers_list = Rf_isEnvironment(route_table)
+    ? ciro_env_get(route_table, "handlers") : R_NilValue;
   SEXP handler_fun = R_NilValue;
   int rstatus;
   bool is_async_handler = false;
   bool is_deferred_handler = false;
   {
-    // keep C++ objects scoped before any Rf_eval (R errors longjmp)
-    std::string matched_id;
-    rstatus = route_request_handler(route_ptrs, request, handlers_env,
-                                    &handler_fun, &matched_id);
+    int handler_id = 0;
+    rstatus = route_request_handler(route_ptrs, request, handlers_list,
+                                    &handler_fun, &handler_id);
     if (rstatus == 0) {
-      SEXP async_env = ciro_env_get(priv, "handler_async");
-      SEXP af = Rf_isEnvironment(async_env)
-        ? ciro_env_get(async_env, matched_id.c_str()) : R_NilValue;
-      if (Rf_isNull(af)) {
-        is_async_handler = !env_string_equals(self, "executor", "sync");
+      SEXP async_flags = Rf_isEnvironment(route_table)
+        ? ciro_env_get(route_table, "async") : R_NilValue;
+      if (TYPEOF(async_flags) == LGLSXP && handler_id >= 1 &&
+          handler_id <= XLENGTH(async_flags)) {
+        is_async_handler = LOGICAL(async_flags)[handler_id - 1] == TRUE;
       } else {
-        is_async_handler = ciro_is_true(af);
+        is_async_handler = !env_string_equals(self, "executor", "sync");
       }
       if (!is_async_handler) {
-        SEXP defer_env = ciro_env_get(priv, "handler_defer");
-        is_deferred_handler = Rf_isEnvironment(defer_env) &&
-          ciro_is_true(ciro_env_get(defer_env, matched_id.c_str()));
+        SEXP defer_flags = Rf_isEnvironment(route_table)
+          ? ciro_env_get(route_table, "defer") : R_NilValue;
+        is_deferred_handler = TYPEOF(defer_flags) == LGLSXP &&
+          handler_id >= 1 && handler_id <= XLENGTH(defer_flags) &&
+          LOGICAL(defer_flags)[handler_id - 1] == TRUE;
       }
     }
   }

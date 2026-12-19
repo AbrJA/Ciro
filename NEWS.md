@@ -1,4 +1,10 @@
 # Ciro 0.1.0.9000
+* Internal route metadata refactored to a Structure-of-Arrays `RouteTable`
+  indexed by integer route IDs; `PathRouter` and the C++ router return integer
+  IDs directly. Missing-method handling is centralized in
+  `Application$miss_error()`: it returns `405 Method Not Allowed` with an
+  `Allow` header when the path exists for other methods, and `404 Not Found`
+  otherwise (empty applications now return `404`).
 * Performance improvements for the synchronous request pipeline: fast exact
   lookup for content handlers (JSON responses), per-method lazy body detection
   so async batch routes do not penalize sync routes, cached shared-state list

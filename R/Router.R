@@ -7,12 +7,12 @@
 #'
 #' @examples
 #' r = Ciro:::PathRouter$new()
-#' r$add_path("/test", "exact", "testid")
-#' r$add_path("/area", "partial", "areaid")
-#' r$add_path("/template/{variable}", "regex", "templateid")
-#' r$match_path("/test") # testid
-#' r$match_path("/area/entry") # areaid
-#' r$match_path("/template/12345") # templateid
+#' r$add_path("/test", "exact", 1L)
+#' r$add_path("/area", "partial", 2L)
+#' r$add_path("/template/{variable}", "regex", 3L)
+#' r$match_path("/test") # 1L
+#' r$match_path("/area/entry") # 2L
+#' r$match_path("/template/12345") # 3L
 #' attr(r$match_path("/template/12345"), "parameters_path") # variables values
 #'
 PathRouter = R6::R6Class(
@@ -43,7 +43,7 @@ PathRouter = R6::R6Class(
     add_path = function(path, match = c("exact", "partial", "regex"), id) {
       private$assert_path(path)
       match = match.arg(match)
-      checkmate::assert_string(id)
+      checkmate::assert_int(id, lower = 1L)
 
       # Prepare path
       path = private$prepare_path(path, match)
@@ -126,18 +126,18 @@ PathRouter = R6::R6Class(
     build_router = function() {
       exact = as.list(private$exact)
       exact_paths = names(exact)
-      exact_ids = vapply(exact, function(x) as.character(x[["id"]]), character(1))
+      exact_ids = vapply(exact, function(x) as.integer(x[["id"]]), integer(1))
 
       partial = as.list(private$partial)
       prefix_paths = names(partial)
       prefix_ids = vapply(partial, function(x) {
-        if (is.null(x[["id"]])) NA_character_ else as.character(x[["id"]])
-      }, character(1))
+        if (is.null(x[["id"]])) NA_integer_ else as.integer(x[["id"]])
+      }, integer(1))
       prefix_is_prefix = vapply(partial, function(x) isTRUE(x[["prefix"]]), logical(1))
 
       tmpl_prefixes = character(0)
       tmpl_templates = character(0)
-      tmpl_ids = character(0)
+      tmpl_ids = integer(0)
       for (pfx in names(partial)) {
         patterns = partial[[pfx]][["patterns"]]
         if (is.null(patterns)) {
@@ -147,14 +147,14 @@ PathRouter = R6::R6Class(
         for (pattern in names(patterns)) {
           tmpl_prefixes = c(tmpl_prefixes, pfx)
           tmpl_templates = c(tmpl_templates, as.character(patterns[[pattern]][["template"]]))
-          tmpl_ids = c(tmpl_ids, as.character(patterns[[pattern]][["id"]]))
+          tmpl_ids = c(tmpl_ids, as.integer(patterns[[pattern]][["id"]]))
         }
       }
 
       private$router_ptr = cpp_router_build(
-        as.character(exact_paths), as.character(exact_ids),
-        as.character(prefix_paths), as.character(prefix_ids), as.logical(prefix_is_prefix),
-        as.character(tmpl_prefixes), as.character(tmpl_templates), as.character(tmpl_ids)
+        as.character(exact_paths), as.integer(exact_ids),
+        as.character(prefix_paths), as.integer(prefix_ids), as.logical(prefix_is_prefix),
+        as.character(tmpl_prefixes), as.character(tmpl_templates), as.integer(tmpl_ids)
       )
       private$router_dirty = FALSE
       return(invisible(NULL))

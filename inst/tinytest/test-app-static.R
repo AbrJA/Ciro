@@ -50,8 +50,7 @@ rq = Request$new(path = "/dir/hello.txt", method = "POST")
 rs = app$process_request(rq)
 expect_equal(rs$body, "405 Method Not Allowed")
 expect_equal(rs$content_type, "text/plain")
-# FIXME: why is it named list?
-expect_equal(rs$headers, list(Server = getOption("Ciro.headers.server")))
+expect_equal(rs$headers, list(Allow = "GET"))
 expect_equal(rs$status_code, 405L)
 
 cleanup_app()

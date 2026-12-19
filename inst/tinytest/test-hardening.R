@@ -185,15 +185,15 @@ expect_equal(srv$variables$env$default, "prod")
 # --- Router matching, normalization and cycles ---
 PathRouter_cls = Ciro:::PathRouter
 pr = PathRouter_cls$new()
-pr$add_path("/users/{id}", "regex", "u")
+pr$add_path("/users/{id}", "regex", 1L)
 expect_null(pr$match_path("/users/users/42"))
 matched = pr$match_path("/users/42")
-expect_equivalent(matched, "u")
+expect_equivalent(matched, 1L)
 expect_equal(attr(matched, "parameters_path"), list(id = "42"))
-pr$add_path("/{p1}/{p2}", "regex", "two")
+pr$add_path("/{p1}/{p2}", "regex", 2L)
 expect_null(pr$match_path("/a/b/c"))
 pr2 = PathRouter_cls$new()
-pr2$add_path("/test1/{var1}", "regex", "t")
+pr2$add_path("/test1/{var1}", "regex", 1L)
 expect_null(pr2$match_path("/test1/test1/foo"))
 
 app_r = Application$new()
@@ -337,3 +337,27 @@ batch = list(max_size = 2L, max_wait_ms = 5L))
 r_hybrid = app_hybrid_lazy$process_request(Request$new(path = "/ok"))
 expect_equal(r_hybrid$status_code, 200L)
 expect_equal(r_hybrid$body, "ok")
+
+# --- centralized 404 vs 405 + Allow header ---
+app_405 = Application$new(content_type = "text/plain")
+app_405$logger$set_log_level("off")
+app_405$add_get("/health", function(.req, .res) .res$text("ok"))
+app_405$add_get("/users/{id}", function(.req, .res) .res$text(.req$get_param_path("id")),
+                match = "regex")
+app_405$add_post("/items", function(.req, .res) .res$text("item"))
+app_405$add_post("/async", function(.req, .res) .res$text("async"), async = TRUE)
+
+r_wrong_method = app_405$process_request(Request$new(path = "/items"))
+expect_equal(r_wrong_method$status_code, 405L)
+expect_equal(r_wrong_method$get_header("Allow"), "POST")
+r_param_method = app_405$process_request(Request$new(
+  path = "/users/42", method = "POST"
+))
+expect_equal(r_param_method$status_code, 405L)
+expect_equal(r_param_method$get_header("Allow"), "GET, HEAD")
+r_async_method = app_405$process_request(Request$new(path = "/async"))
+expect_equal(r_async_method$status_code, 405L)
+expect_equal(r_async_method$get_header("Allow"), "POST")
+r_missing = app_405$process_request(Request$new(path = "/does-not-exist", method = "POST"))
+expect_equal(r_missing$status_code, 404L)
+expect_false(r_missing$has_header("Allow"))

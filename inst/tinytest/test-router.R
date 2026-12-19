@@ -82,14 +82,15 @@ expect_equal(r8$body, "pong")
 # inherited / overridden scalar options are recorded in handler metadata
 priv = app$.__enclos_env__$private
 # users, items, async, batch, lazy, stats, ping GET+HEAD...
-inspect = function(id_name) list(
-  async = priv$handler_async[[id_name]],
-  timeout = priv$handler_timeout[[id_name]],
-  parse_body = priv$handler_parse_body[[id_name]],
-  has_batch = !is.null(priv$handler_batch[[id_name]]),
-  guards = length(priv$handler_guards[[id_name]] %||% list())
+table = priv$route_table
+inspect = function(id) list(
+  async = table$async[[id]],
+  timeout = table$timeout[[id]],
+  parse_body = table$parse_body[[id]],
+  has_batch = !is.null(table$batch[[id]]),
+  guards = length(table$guards[[id]] %||% list())
 )
-meta = lapply(ls(priv$handlers, all.names = TRUE), function(id) inspect(id))
+meta = lapply(seq_len(table$n), function(id) inspect(id))
 timeouts = vapply(meta, function(x) x$timeout, numeric(1))
 expect_true(all(c(2, 1) %in% timeouts))
 expect_true(any(vapply(meta, function(x) identical(x$parse_body, FALSE), logical(1))))
@@ -102,15 +103,15 @@ batch_meta = meta[[which(vapply(meta, function(x) x$has_batch, logical(1)))[1L]]
 expect_false(batch_meta$parse_body)
 # async lazy route has guards inherited (stored for coordinator execution)
 lazy_id = NULL
-for (id in ls(priv$handlers, all.names = TRUE)) {
-  if (isTRUE(priv$handler_async[[id]]) && identical(priv$handler_parse_body[[id]], FALSE) &&
-      is.null(priv$handler_batch[[id]])) {
+for (id in seq_len(table$n)) {
+  if (isTRUE(table$async[[id]]) && identical(table$parse_body[[id]], FALSE) &&
+      is.null(table$batch[[id]])) {
     lazy_id = id
     break
   }
 }
 expect_true(!is.null(lazy_id))
-expect_equal(length(priv$handler_guards[[lazy_id]]), 1L)
+expect_equal(length(table$guards[[lazy_id]]), 1L)
 
 # unknown guard name fails early at mount
 bad_router = Router$new(prefix = "/bad", guards = "does-not-exist")

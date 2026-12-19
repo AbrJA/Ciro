@@ -7,8 +7,8 @@ expect_true(inherits(a$content_type, "character"))
 expect_equal(a$content_type, "text/plain")
 expect_true(inherits(a$HTTPError, "HTTPError"))
 expect_true(inherits(a$logger, "Logger"))
-expect_true(inherits(a$.__enclos_env__$private$handlers, "environment"))
-expect_equal(length(a$.__enclos_env__$private$handlers), 0L)
+expect_true(inherits(a$.__enclos_env__$private$route_table, "environment"))
+expect_equal(a$.__enclos_env__$private$route_table$n, 0L)
 expect_true(inherits(a$.__enclos_env__$private$middleware, "list"))
 expect_equal(length(a$.__enclos_env__$private$middleware), 1L)
 expect_true(inherits(a$.__enclos_env__$private$routes, "environment"))
@@ -23,7 +23,8 @@ rs = Response$new()
 status = try(a$.__enclos_env__$private$match_handler(rq, rs), silent = TRUE)
 status = attr(status, 'condition')
 status = status$response
-expect_equal(status$body, list(error = "405 Method Not Allowed"))
+expect_equal(status$status_code, 404L)
+expect_equal(status$body, list(error = "404 Not Found"))
 
 # Test app with middleware
 mw = Middleware$new(
@@ -60,10 +61,10 @@ f3 = function(rq, rs) {3}
 a$add_route("/", "GET", f1, "exact")
 a$add_route("/test1", "GET", f2, "exact")
 a$add_route("/test1", "POST", f3, "exact")
-expect_equal(length(a$.__enclos_env__$private$handlers), 3L)
-expect_equal(a$.__enclos_env__$private$handlers[["1"]], f1)
-expect_equal(a$.__enclos_env__$private$handlers[["2"]], f2)
-expect_equal(a$.__enclos_env__$private$handlers[["3"]], f3)
+expect_equal(a$.__enclos_env__$private$route_table$n, 3L)
+expect_equal(a$.__enclos_env__$private$route_table$handlers[[1L]], f1)
+expect_equal(a$.__enclos_env__$private$route_table$handlers[[2L]], f2)
+expect_equal(a$.__enclos_env__$private$route_table$handlers[[3L]], f3)
 
 # Test add_get method
 a = Application$new()
@@ -71,10 +72,10 @@ f1 = function(rq, rs) {1}
 f2 = function(rq, rs) {2}
 a$add_get("/test1", f1, "exact", add_head = FALSE)
 a$add_get("/test2", f2, "exact")
-expect_equal(length(a$.__enclos_env__$private$handlers), 3L)
-expect_equal(a$.__enclos_env__$private$handlers[["1"]], f1)
-expect_equal(a$.__enclos_env__$private$handlers[["2"]], f2) # head method
-expect_equal(a$.__enclos_env__$private$handlers[["3"]], f2)
+expect_equal(a$.__enclos_env__$private$route_table$n, 3L)
+expect_equal(a$.__enclos_env__$private$route_table$handlers[[1L]], f1)
+expect_equal(a$.__enclos_env__$private$route_table$handlers[[2L]], f2) # head method
+expect_equal(a$.__enclos_env__$private$route_table$handlers[[3L]], f2)
 
 # Test add_post method
 a = Application$new()
@@ -82,9 +83,9 @@ f1 = function(rq, rs) {1}
 f2 = function(rq, rs) {2}
 id1 = a$add_post("/test1", f1, "exact")
 id2 = a$add_post("/test2", f2, "exact")
-expect_equal(length(a$.__enclos_env__$private$handlers), 2L)
-expect_equal(a$.__enclos_env__$private$handlers[["1"]], f1)
-expect_equal(a$.__enclos_env__$private$handlers[["2"]], f2)
+expect_equal(a$.__enclos_env__$private$route_table$n, 2L)
+expect_equal(a$.__enclos_env__$private$route_table$handlers[[1L]], f1)
+expect_equal(a$.__enclos_env__$private$route_table$handlers[[2L]], f2)
 
 # Test error on duplicates routes
 a = Application$new()
@@ -115,8 +116,8 @@ a$add_route("/", "GET", f1, "exact")
 a$add_route("/regex/{var}", "GET", f2, match = "regex")
 r1 = a$.__enclos_env__$private$match_handler(rq1, rs)
 r2 = a$.__enclos_env__$private$match_handler(rq2, rs)
-expect_equal(r1, "1")
-expect_equivalent(r2, "2")
+expect_equal(r1, 1L)
+expect_equivalent(r2, 2L)
 expect_equal(attr(r2, "parameters_path"), list(var = "value"))
 # match_handler also to add parameters_path to request
 expect_equal(rq2$parameters_path, list(var = "value"))

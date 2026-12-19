@@ -189,15 +189,15 @@ run_hybrid_http = function() {
   }
   expect_true(shared_ok)
 
-  # unmatched path/method on the regular fallback handler (Ciro returns 404
-  # when the method has routes registered but not for this path)
+  # unmatched path/method on the regular fallback handler
   res = curl::curl_fetch_memory(paste0(worker_url, "/missing"))
   expect_equal(res$status_code, 404L)
   res = curl::curl_fetch_memory(
     paste0(worker_url, "/ping"),
     handle = curl::new_handle(postfields = "x")
   )
-  expect_equal(res$status_code, 404L)
+  expect_equal(res$status_code, 405L)
+  expect_true(grepl("allow:", rawToChar(res$headers), ignore.case = TRUE))
 }
 
 if (tolower(Sys.getenv("NOT_CRAN", "FALSE")) == "true" &&

@@ -8,12 +8,12 @@ Creates PathRouter object.
 }
 \examples{
 r = Ciro:::PathRouter$new()
-r$add_path("/test", "exact", "testid")
-r$add_path("/area", "partial", "areaid")
-r$add_path("/template/{variable}", "regex", "templateid")
-r$match_path("/test") # testid
-r$match_path("/area/entry") # areaid
-r$match_path("/template/12345") # templateid
+r$add_path("/test", "exact", 1L)
+r$add_path("/area", "partial", 2L)
+r$add_path("/template/{variable}", "regex", 3L)
+r$match_path("/test") # 1L
+r$match_path("/area/entry") # 2L
+r$match_path("/template/12345") # 3L
 attr(r$match_path("/template/12345"), "parameters_path") # variables values
 
 }
