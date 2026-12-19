@@ -15,59 +15,6 @@
 # R6 objects take milliseconds (their environments pull in namespace
 # references which trigger package loading on the receiving side).
 
-.request_to_data = function(request) {
-  ctx = as.list(request$context, all.names = TRUE)
-  ctx[["worker"]] = NULL
-  ctx[["plugins"]] = NULL
-  list(
-    path = request$path,
-    method = request$method,
-    headers = request$headers,
-    body = request$body,
-    cookies = request$cookies,
-    content_type = request$content_type,
-    parameters_query = request$parameters_query,
-    parameters_body = request$parameters_body,
-    parameters_path = request$parameters_path,
-    files = request$files,
-    decode = request$decode,
-    context = ctx
-  )
-}
-
-.request_from_data = function(data) {
-  request = Request$new(
-    path = data$path,
-    method = data$method,
-    headers = data$headers,
-    body = data$body,
-    cookies = data$cookies,
-    content_type = data$content_type,
-    decode = data$decode
-  )
-  request$parameters_query = data$parameters_query
-  request$parameters_body = data$parameters_body
-  request$parameters_path = data$parameters_path
-  request$files = data$files
-  ctx = request$context
-  for (nm in names(data$context)) {
-    ctx[[nm]] = data$context[[nm]]
-  }
-  request
-}
-
-.response_to_data = function(response) {
-  list(
-    body = response$body,
-    content_type = response$content_type,
-    headers = response$headers,
-    status_code = response$status_code,
-    cookies = response$cookies,
-    encode = response$encode,
-    context = as.list(response$context, all.names = TRUE)
-  )
-}
-
 .response_from_data = function(data) {
   res = Response$new(
     body = data$body,

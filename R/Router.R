@@ -25,7 +25,6 @@ PathRouter = R6::R6Class(
     initialize = function() {
       private$exact = new.env()
       private$partial = new.env()
-      private$vars = new.env()
     },
     #' @description
     #' Returns number of paths added before.
@@ -81,7 +80,6 @@ PathRouter = R6::R6Class(
           }
           private$partial[[prefix]]$patterns[[pattern]]$id = id
           private$partial[[prefix]]$patterns[[pattern]]$template = path
-          private$vars[[path]] = vars
         }
       )
 
@@ -123,7 +121,6 @@ PathRouter = R6::R6Class(
   private = list(
     exact = NULL,
     partial = NULL,
-    vars = NULL,
     router_ptr = NULL,
     router_dirty = TRUE,
     build_router = function() {
@@ -206,19 +203,6 @@ PathRouter = R6::R6Class(
       attr(vars, "prefix") = prefix
       attr(vars, "regex") = regex
       return(vars)
-    },
-    parse_vars = function(path, template) {
-      # checkmate::assert_string(template, pattern = "^/")
-      # Check vars exists
-      if (is.null(private$vars[[template]])) {
-        return(list())
-      }
-      splitted = strsplit(path, "/", fixed = TRUE)[[1L]][-1]
-      res = structure(
-        as.list(splitted[private$vars[[template]]$pos]),
-        names = private$vars[[template]]$name
-      )
-      return(res)
     }
   )
 )

@@ -76,8 +76,7 @@ importFrom(stats,
 )
 importFrom(utils,
   packageName,
-  packageVersion,
-  unzip
+  packageVersion
 )
 importFrom(uuid,UUIDgenerate)
 useDynLib(Ciro, .registration=TRUE)

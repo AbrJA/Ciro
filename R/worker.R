@@ -112,11 +112,3 @@
   }
   invisible(NULL)
 }
-
-.worker_context_shutdown_all = function() {
-  keys = ls(.worker_contexts, all.names = TRUE)
-  for (key in keys) {
-    .worker_context_shutdown(key)
-  }
-  invisible(NULL)
-}
