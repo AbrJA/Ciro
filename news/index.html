@@ -91,7 +91,7 @@
 <li>
 <code>Application$process_task()</code> resolves asynchronous tasks returned by <code>process_request()</code> (handled automatically by the <code>BackendNanonext</code> server).</li>
 <li>
-<code><a href="../reference/to_json.html">to_json()</a></code> / <code>from_json()</code> use <code>yyjsonr</code> (fast C JSON serialization) with fallback to <code>jsonlite</code>.</li>
+<code><a href="../reference/to_json.html">to_json()</a></code> / <code><a href="../reference/from_json.html">from_json()</a></code> use <code>yyjsonr</code> (fast C JSON serialization) with fallback to <code>jsonlite</code>.</li>
 <li>The legacy <code>Rserve</code> backend and its fork-based execution engine were removed.</li>
 <li>Fixed a latent buffer access in multipart parsing (<code>strip_quotes()</code> called on an empty optional regex group).</li>
 <li>
