@@ -120,7 +120,7 @@ order to print useful messages during app execution.</p>
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/AbrJA/Ciro">Ciro</a></span><span class="op">)</span></span>
 <span><span class="va">application</span> <span class="op">=</span> <span class="va"><a href="../reference/Application.html">Application</a></span><span class="op">$</span><span class="fu">new</span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="va">application</span><span class="op">$</span><span class="va">logger</span><span class="op">$</span><span class="fu">info</span><span class="op">(</span><span class="st">"hello from logger"</span><span class="op">)</span></span>
-<span><span class="co">#&gt; {"timestamp":"2026-12-18 22:20:11.662451","level":"INFO","name":"Application","pid":6160,"msg":"hello from logger"}</span></span></code></pre></div>
+<span><span class="co">#&gt; {"timestamp":"2026-12-19 01:54:54.003638","level":"INFO","name":"Application","pid":6348,"msg":"hello from logger"}</span></span></code></pre></div>
 <p><code>logger</code> is an instance of <code>Logger</code> class. We
 believe it is important to have logs in a machine readable format, so by
 default logger writes messages to <code>stdout</code> in JSON
@@ -153,7 +153,7 @@ root of a number:</p>
 <code class="sourceCode R"><span><span class="co"># let's emulate query string "/sqrt?x=10"</span></span>
 <span><span class="va">request</span> <span class="op">=</span> <span class="va"><a href="../reference/Request.html">Request</a></span><span class="op">$</span><span class="fu">new</span><span class="op">(</span>path <span class="op">=</span> <span class="st">"/sqrt"</span>, method <span class="op">=</span> <span class="st">"GET"</span>, parameters_query <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>x <span class="op">=</span> <span class="st">"10"</span><span class="op">)</span><span class="op">)</span> </span>
 <span><span class="va">response</span> <span class="op">=</span> <span class="va">application</span><span class="op">$</span><span class="fu">process_request</span><span class="op">(</span><span class="va">request</span><span class="op">)</span></span>
-<span><span class="co">#&gt; {"timestamp":"2026-12-18 22:20:12.130525","level":"ERROR","name":"Application","pid":6160,"msg":"","context":{"request_id":"311f32bc-fb31-11f1-8af4-7ef2d915d22f","message":{"error":"object 'x' not found","call":["(function (.req, .res) ","{","    .res$set_body(sqrt(x))","})(&lt;environment&gt;, &lt;environment&gt;)"],"traceback":[]}}}</span></span>
+<span><span class="co">#&gt; {"timestamp":"2026-12-19 01:54:54.330439","level":"ERROR","name":"Application","pid":6348,"msg":"","context":{"request_id":"2f82fefc-fb4f-11f1-9d0e-7ef2d915d22f","message":{"error":"object 'x' not found","call":["(function (.req, .res) ","{","    .res$set_body(sqrt(x))","})(&lt;environment&gt;, &lt;environment&gt;)"],"traceback":[]}}}</span></span>
 <span><span class="va">response</span><span class="op">$</span><span class="va">body</span></span>
 <span><span class="co">#&gt; [1] "500 Internal Server Error"</span></span></code></pre></div>
 <p>Surprise! (or not?)</p>
@@ -187,7 +187,7 @@ application.</p>
 <span><span class="op">}</span><span class="op">)</span></span>
 <span><span class="va">request</span> <span class="op">=</span> <span class="va"><a href="../reference/Request.html">Request</a></span><span class="op">$</span><span class="fu">new</span><span class="op">(</span>path <span class="op">=</span> <span class="st">"/sqrt2"</span>, method <span class="op">=</span> <span class="st">"GET"</span>, parameters_query <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>x <span class="op">=</span> <span class="st">"10"</span><span class="op">)</span><span class="op">)</span> </span>
 <span><span class="va">response</span> <span class="op">=</span> <span class="va">application</span><span class="op">$</span><span class="fu">process_request</span><span class="op">(</span><span class="va">request</span><span class="op">)</span></span>
-<span><span class="co">#&gt; {"timestamp":"2026-12-18 22:20:12.444305","level":"ERROR","name":"Application","pid":6160,"msg":"","context":{"request_id":"313e5b92-fb31-11f1-8af4-7ef2d915d22f","message":{"error":"object 'x' not found","call":["(function (.req, .res) ","{","    .res$set_body(fun1(x))","})(&lt;environment&gt;, &lt;environment&gt;)"],"traceback":[]}}}</span></span></code></pre></div>
+<span><span class="co">#&gt; {"timestamp":"2026-12-19 01:54:54.562865","level":"ERROR","name":"Application","pid":6348,"msg":"","context":{"request_id":"2f97b37e-fb4f-11f1-9d0e-7ef2d915d22f","message":{"error":"object 'x' not found","call":["(function (.req, .res) ","{","    .res$set_body(fun1(x))","})(&lt;environment&gt;, &lt;environment&gt;)"],"traceback":[]}}}</span></span></code></pre></div>
 <p>Now we clearly see that error happens inside <code>fun2</code></p>
   </div>
 
