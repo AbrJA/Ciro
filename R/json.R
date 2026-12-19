@@ -40,7 +40,7 @@
 #' serialization library written in C.
 #'
 #' @param x the object to be encoded
-#' @param unbox `TRUE` by default. Whether to unbox (simplify) arrays consists
+#' @param unbox `TRUE` by default. Whether to unbox (simplify) arrays consisting
 #' of a single element
 #' @return JSON string
 #' @export
@@ -65,6 +65,20 @@ to_json_raw = function(x, unbox = TRUE) {
   return(res)
 }
 
+#' @title Simple JSON decoder
+#'
+#' @description
+#' Decode JSON strings or raw vectors into R objects using \code{yyjsonr}, a
+#' high-performance JSON serialization library written in C.
+#'
+#' @param x JSON string or raw vector to be decoded.
+#' @return Decoded R object.
+#' @export
+#'
+#' @examples
+#' from_json('{"name":"value"}')
+#' from_json(charToRaw('{"x":1}'))
+#'
 from_json = function(x) {
   opts = .json_read_opts()
   if (is.raw(x)) {

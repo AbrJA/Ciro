@@ -9,7 +9,7 @@ to_json(x, unbox = TRUE)
 \arguments{
 \item{x}{the object to be encoded}
 
-\item{unbox}{\code{TRUE} by default. Whether to unbox (simplify) arrays consists
+\item{unbox}{\code{TRUE} by default. Whether to unbox (simplify) arrays consisting
 of a single element}
 }
 \value{

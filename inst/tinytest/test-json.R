@@ -34,3 +34,7 @@ expect_equivalent(unclass(to_json(l)), v)
 l = list(q = '"quotes"')
 v = '{"q":"\\"quotes\\""}'
 expect_equivalent(unclass(to_json(l)), v)
+
+# Decode JSON strings and raw vectors
+expect_equal(from_json('{"name":"value"}'), list(name = "value"))
+expect_equal(from_json(charToRaw('{"x":1}')), list(x = 1))
