@@ -227,7 +227,7 @@ Application = R6::R6Class(
       self$shared = new.env(parent = emptyenv())
 
       private$response = Response$new(content_type = self$content_type)
-      private$request = Request$new()
+      private$pooled_request = Request$new()
 
 
       checkmate::assert_list(middleware, types = "Middleware", unique = TRUE)
@@ -762,12 +762,12 @@ Application = R6::R6Class(
     #'   for asynchronous handlers, or a `CiroDeferred` object for deferred
     #'   handlers (promises resolved on the event loop).
     process_request = function(request = NULL) {
-      # when the input request is `private$request` the request id needs to
+      # when the input request is `private$pooled_request` the request id needs to
       # be regenerated manually
       if (is.null(request)) {
-        request = private$request
+        request = private$pooled_request
         request$set_id()
-        on.exit(private$request$reset())
+        on.exit(private$pooled_request$reset())
       }
 
       if (isTRUE(private$has_lazy_body) &&
@@ -1050,6 +1050,60 @@ Application = R6::R6Class(
       return(response)
     },
     #' @description
+    #' Builds a [Request] and runs it through the in-memory request pipeline
+    #' without opening sockets. Useful for fast unit tests of routes, guards,
+    #' middleware and error responses.
+    #' @param method HTTP method.
+    #' @param path Request path (must start with `/`).
+    #' @param query Named list of query parameters.
+    #' @param headers Named list or vector of request headers.
+    #' @param body Optional request body. Raw vectors and character strings are
+    #'   passed as-is; lists/data.frames are JSON-encoded. If `body` is a list
+    #'   or data frame and `content_type` is `NULL`, `content_type` defaults to
+    #'   `"application/json"`; character bodies default to `"text/plain"` and
+    #'   raw bodies to `"application/octet-stream"` when `content_type` is
+    #'   `NULL`.
+    #' @param content_type Optional request `Content-Type`.
+    #' @return The result of [Application]`$process_request()`: normally a
+    #'   [Response], or a task/deferred object for asynchronous routes.
+    request = function(method = "GET", path = "/", query = list(),
+                       headers = list(), body = NULL, content_type = NULL) {
+      checkmate::assert_string(method)
+      checkmate::assert_string(path, pattern = "^/")
+      method = toupper(method)
+      if (!method %in% c("GET", "HEAD", "POST", "PUT", "DELETE",
+                         "CONNECT", "OPTIONS", "TRACE", "PATCH")) {
+        stop("unsupported HTTP method: ", method, call. = FALSE)
+      }
+      if (is.null(query)) query = list()
+      if (!is.list(query)) query = as.list(query)
+      if (is.null(headers)) headers = list()
+      if (!is.list(headers)) headers = as.list(headers)
+      if (!is.null(content_type)) checkmate::assert_string(content_type)
+
+      if (!is.null(body) && (is.list(body) || is.data.frame(body))) {
+        if (is.null(content_type)) {
+          content_type = "application/json"
+        } else if (!identical(.normalize_media_type(content_type), "application/json")) {
+          stop("list/data.frame request bodies require content_type = 'application/json'",
+               call. = FALSE)
+        }
+        body = to_json_raw(body)
+      } else if (!is.null(body) && is.null(content_type)) {
+        content_type = if (is.raw(body)) "application/octet-stream" else "text/plain"
+      }
+
+      rq = Request$new(
+        method = method,
+        path = path,
+        parameters_query = query,
+        headers = headers,
+        body = body,
+        content_type = content_type
+      )
+      self$process_request(rq)
+    },
+    #' @description
     #' Resolves an asynchronous task returned by `Application$process_request()`
     #' and runs the response middlewares. Called automatically by the
     #' `BackendNanonext` server - it keeps the event loop running while
@@ -1204,7 +1258,8 @@ Application = R6::R6Class(
     #' use [serve()].
     #' @param port HTTP port.
     #' @param host Host (interface) to bind to.
-    #' @param tls Path to a PEM certificate or a `nanonext::tls_config()` object.
+    #' @param tls TLS configuration: path to a PEM file, `c(cert, key)`,
+    #'   `list(cert = , key = )`, or a `nanonext::tls_config()` object.
     #' @param n_workers Number of async workers (`mirai`/`mizu`), `NULL` keeps
     #'   the application configuration.
     #' @param shutdown_timeout Seconds to wait for in-flight async/deferred
@@ -1350,7 +1405,7 @@ Application = R6::R6Class(
     mw_response_funs = NULL,
     default_mw = FALSE,
     response = NULL,
-    request = NULL,
+    pooled_request = NULL,
     default_workers = NULL,
     exec_state = NULL,
     max_body = NULL,
@@ -2166,7 +2221,7 @@ Application = R6::R6Class(
     },
     #------------------------------------------------------------------------
     #------------------------------------------------------------------------
-    eval_with_error_handling = function(expr, request = private$request, response = private$response) {
+    eval_with_error_handling = function(expr, request = private$pooled_request, response = private$response) {
       x = private$run_guarded(expr, request, response)
       return(!inherits(x, "CiroGuardError"))
     },
@@ -2201,7 +2256,7 @@ Application = R6::R6Class(
       return(invisible(NULL))
     },
     #------------------------------------------------------------------------
-    run_guarded = function(expr, request = private$request, response = private$response) {
+    run_guarded = function(expr, request = private$pooled_request, response = private$response) {
       expanded_traceback = isTRUE(getOption("Ciro.runtime.traceback", FALSE))
       if (expanded_traceback) {
         # evaluates in the caller frame and captures the call stack on error

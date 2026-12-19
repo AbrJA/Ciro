@@ -246,7 +246,7 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
                         config_dir = file.path(tempdir(), "ciro-serve"),
                         nginx = NULL, startup_timeout = 30,
                         shutdown_timeout = 30, log_level = "info",
-                        backend = BackendNanonext$new(), ...) {
+                        tls = NULL, backend = BackendNanonext$new(), ...) {
   checkmate::assert_r6(app, classes = "Application")
   port = checkmate::assert_int(port, lower = 1L, upper = 65535L)
   workers = checkmate::assert_int(workers, lower = 1L)
@@ -259,6 +259,12 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
   checkmate::assert_string(log_level)
   checkmate::assert_r6(backend, classes = "BackendNanonext")
 
+  if (!is.null(tls)) {
+    if (isTRUE(nginx)) {
+      stop("'tls' is applied directly to worker listeners; use nginx = FALSE (workers serve HTTPS on their own ports) or terminate TLS in nginx", call. = FALSE)
+    }
+    nginx = FALSE
+  }
   if (is.null(nginx)) {
     nginx = nzchar(Sys.which("nginx"))
   }
@@ -304,6 +310,7 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
   }
 
   extra = list(...)
+  if (!is.null(tls)) extra$tls = tls
   spec_files = file.path(config_dir, sprintf("worker-%d.rds", seq_len(workers)))
   pid_files = file.path(config_dir, sprintf("worker-%d.pid", worker_ports))
   log_files = file.path(config_dir, sprintf("worker-%d.log", seq_len(workers)))
@@ -488,13 +495,19 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
 #'   Unavailable`; nginx is asked to quit gracefully first when used. Default
 #'   `30`.
 #' @param log_level Log level passed to each worker application.
+#' @param tls Optional TLS configuration forwarded to each worker (path to a
+#'   combined PEM file, `c(cert, key)`, `list(cert = , key = )`, or a
+#'   `nanonext::tls_config()` object). Direct TLS requires `nginx = FALSE`;
+#'   workers then serve HTTPS on their assigned ports (`port + seq_len(workers)`).
+#'   When using nginx, terminate TLS at nginx (for single-process HTTPS use
+#'   `Application$run(tls = ...)`).
 #' @param backend [BackendNanonext] object used to run each worker (its class and
 #'   configuration are serialized to the workers). Defaults to
 #'   [BackendNanonext].
 #' @param supervise Periodically check that the workers are alive and restart
 #'   the ones that died.
 #' @param ... Additional arguments passed to the backend `start()` method
-#'   inside each worker (e.g. `tls`).
+#'   inside each worker.
 #' @return Invisibly returns the stopped `CiroServe` handle when the server
 #'   exits. Use [serve_background()] to obtain a live handle.
 #' @export
@@ -504,13 +517,13 @@ serve = function(app, port = 8080L, workers = 2L, n_workers = 1L,
                  host = "0.0.0.0", config_dir = file.path(tempdir(), "ciro-serve"),
                  nginx = NULL, startup_timeout = 30,
                  shutdown_timeout = 30, log_level = "info",
-                 backend = BackendNanonext$new(), supervise = TRUE, ...) {
+                 tls = NULL, backend = BackendNanonext$new(), supervise = TRUE, ...) {
   checkmate::assert_flag(supervise)
   started = .serve_start(
     app = app, port = port, workers = workers, n_workers = n_workers,
     host = host, config_dir = config_dir, nginx = nginx,
     startup_timeout = startup_timeout, shutdown_timeout = shutdown_timeout,
-    log_level = log_level, backend = backend, ...
+    log_level = log_level, tls = tls, backend = backend, ...
   )
   handle = started$handle
   spawn_worker = started$spawn_worker
@@ -603,12 +616,12 @@ serve_background = function(app, port = 8080L, workers = 2L, n_workers = 1L,
                             config_dir = file.path(tempdir(), "ciro-serve"),
                             nginx = NULL, startup_timeout = 30,
                             shutdown_timeout = 30, log_level = "info",
-                            backend = BackendNanonext$new(), ...) {
+                            tls = NULL, backend = BackendNanonext$new(), ...) {
   started = .serve_start(
     app = app, port = port, workers = workers, n_workers = n_workers,
     host = host, config_dir = config_dir, nginx = nginx,
     startup_timeout = startup_timeout, shutdown_timeout = shutdown_timeout,
-    log_level = log_level, backend = backend, ...
+    log_level = log_level, tls = tls, backend = backend, ...
   )
   started$handle
 }

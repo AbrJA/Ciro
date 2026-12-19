@@ -338,3 +338,62 @@ assert_http_header_value = function(value, label = "header value") {
   }
   list(global = global, specs = specs)
 }
+
+
+.read_tls_pem = function(x, label) {
+  if (!is_string(x)) {
+    stop(sprintf("TLS %s must be a file path or PEM string", label), call. = FALSE)
+  }
+  if (grepl("-----BEGIN ", x, fixed = TRUE)) {
+    return(x)
+  }
+  if (!file.exists(x)) {
+    stop(sprintf("TLS %s file does not exist: %s", label, x), call. = FALSE)
+  }
+  paste(readLines(x, warn = FALSE), collapse = "\n")
+}
+
+.normalize_tls = function(tls) {
+  if (is.null(tls)) {
+    return(NULL)
+  }
+  if (inherits(tls, "tlsConfig")) {
+    return(tls)
+  }
+  if (is.list(tls)) {
+    if (!is.null(tls$config)) {
+      return(.normalize_tls(tls$config))
+    }
+    cert = tls$cert
+    if (is.null(cert)) cert = tls$certificate
+    key = tls$key
+    if (is.null(key)) key = tls$private_key
+    if (is.null(cert) || is.null(key)) {
+      stop("'tls' list must contain 'cert' and 'key'", call. = FALSE)
+    }
+    cert_pem = .read_tls_pem(cert, "certificate")
+    key_pem = .read_tls_pem(key, "key")
+    pass = tls$pass
+    auth = if (is.null(tls$auth)) FALSE else tls$auth
+    return(nanonext::tls_config(server = c(cert_pem, key_pem),
+                                pass = pass, auth = auth))
+  }
+  if (is.character(tls)) {
+    if (length(tls) == 1L) {
+      if (grepl("-----BEGIN ", tls, fixed = TRUE)) {
+        stop("a combined TLS PEM must be passed as a file path or as c(cert, key)", call. = FALSE)
+      }
+      if (!file.exists(tls)) {
+        stop(sprintf("TLS file does not exist: %s", tls), call. = FALSE)
+      }
+      return(nanonext::tls_config(server = tls))
+    }
+    if (length(tls) == 2L) {
+      cert_pem = .read_tls_pem(tls[[1L]], "certificate")
+      key_pem = .read_tls_pem(tls[[2L]], "key")
+      return(nanonext::tls_config(server = c(cert_pem, key_pem)))
+    }
+    stop("'tls' character vector must have length 1 or 2", call. = FALSE)
+  }
+  stop("'tls' must be a PEM path, c(cert, key), list(cert=, key=), or a nanonext::tls_config() object", call. = FALSE)
+}

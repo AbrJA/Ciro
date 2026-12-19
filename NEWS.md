@@ -1,4 +1,12 @@
 # Ciro 0.1.0.9000
+* TLS configuration sugar: `Application$run(tls = ...)`, `serve(..., tls = ...)`
+  and `serve_background(..., tls = ...)` accept a PEM file path, `c(cert, key)`
+  (paths or PEM strings), `list(cert = , key = , pass = , auth = )`, or a
+  `nanonext::tls_config()` object; `app$run()` reports an `https://` URL.
+* Added `Application$request(method, path, query, headers, body, content_type)`
+  in-memory helper that builds a `Request` and runs the full request pipeline
+  (guards, middleware, routing and error responses) for fast unit tests without
+  sockets; list/data.frame bodies are JSON-encoded automatically.
 * RFC conformance quick wins: quoted `ETag` values and validators included
   on `304 Not Modified`; omit `Content-Length` and message bodies on `204`,
   `1xx` and `304` responses; Basic authentication challenges include a

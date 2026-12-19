@@ -41,7 +41,8 @@ backend = BackendNanonext$new()
 backend$start(
   app,
   port = 8443,
-  tls = nanonext::tls_config(
-    server = c(normalizePath("cert/server.cert"), normalizePath("cert/server.key"))
+  tls = list(
+    cert = normalizePath("cert/server.cert"),
+    key = normalizePath("cert/server.key")
   )
 )

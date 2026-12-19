@@ -82,8 +82,10 @@ routed correctly but use the streaming transport for that prefix.
       \item{\code{app}}{\link{Application} object.}
       \item{\code{port}}{HTTP port for application.}
       \item{\code{host}}{Host (interface) to bind to. \code{"127.0.0.1"} by default.}
-      \item{\code{tls}}{Path to a PEM-encoded server certificate or a
-\code{nanonext::tls_config()} object. When provided the server serves
+      \item{\code{tls}}{TLS configuration: path to a PEM file containing the
+certificate and key, a length-2 \code{c(cert, key)} character vector
+(paths or PEM strings), a \code{list(cert = , key = , pass = , auth = )},
+or a \code{nanonext::tls_config()} object. When provided the server serves
 HTTPS instead of HTTP.}
       \item{\code{n_workers}}{Number of background workers started for asynchronous
 handlers (\code{mirai} daemons or \code{mizu} pool). \code{NULL} (default) keeps the

@@ -162,6 +162,7 @@ asynchronous handlers (\code{mirai} daemons or \code{mizu} pool size).}
     \item \href{#method-Application-on_worker_start}{\code{Application$on_worker_start()}}
     \item \href{#method-Application-on_shutdown}{\code{Application$on_shutdown()}}
     \item \href{#method-Application-process_request}{\code{Application$process_request()}}
+    \item \href{#method-Application-request}{\code{Application$request()}}
     \item \href{#method-Application-process_task}{\code{Application$process_task()}}
     \item \href{#method-Application-finalize_task}{\code{Application$finalize_task()}}
     \item \href{#method-Application-finalize_deferred}{\code{Application$finalize_deferred()}}
@@ -761,6 +762,48 @@ handlers (promises resolved on the event loop).
 }
 
 \if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-Application-request"></a>}}
+\if{latex}{\out{\hypertarget{method-Application-request}{}}}
+\subsection{\code{Application$request()}}{
+  Builds a \link{Request} and runs it through the in-memory request pipeline
+without opening sockets. Useful for fast unit tests of routes, guards,
+middleware and error responses.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{Application$request(
+  method = "GET",
+  path = "/",
+  query = list(),
+  headers = list(),
+  body = NULL,
+  content_type = NULL
+)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{method}}{HTTP method.}
+      \item{\code{path}}{Request path (must start with \code{/}).}
+      \item{\code{query}}{Named list of query parameters.}
+      \item{\code{headers}}{Named list or vector of request headers.}
+      \item{\code{body}}{Optional request body. Raw vectors and character strings are
+passed as-is; lists/data.frames are JSON-encoded. If \code{body} is a list
+or data frame and \code{content_type} is \code{NULL}, \code{content_type} defaults to
+\code{"application/json"}; character bodies default to \code{"text/plain"} and
+raw bodies to \code{"application/octet-stream"} when \code{content_type} is
+\code{NULL}.}
+      \item{\code{content_type}}{Optional request \code{Content-Type}.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    The result of \link{Application}\verb{$process_request()}: normally a
+\link{Response}, or a task/deferred object for asynchronous routes.
+  }
+}
+
+\if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-Application-process_task"></a>}}
 \if{latex}{\out{\hypertarget{method-Application-process_task}{}}}
 \subsection{\code{Application$process_task()}}{
@@ -916,7 +959,8 @@ use \code{\link[=serve]{serve()}}.
     \describe{
       \item{\code{port}}{HTTP port.}
       \item{\code{host}}{Host (interface) to bind to.}
-      \item{\code{tls}}{Path to a PEM certificate or a \code{nanonext::tls_config()} object.}
+      \item{\code{tls}}{TLS configuration: path to a PEM file, \code{c(cert, key)},
+\code{list(cert = , key = )}, or a \code{nanonext::tls_config()} object.}
       \item{\code{n_workers}}{Number of async workers (\code{mirai}/\code{mizu}), \code{NULL} keeps
 the application configuration.}
       \item{\code{shutdown_timeout}}{Seconds to wait for in-flight async/deferred

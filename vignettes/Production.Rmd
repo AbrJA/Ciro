@@ -160,3 +160,14 @@ The benchmark script `inst/bench.R` measures in-process pipeline latency and
 HTTP throughput with `oha` (`--duration`, `--concurrency`, `--workers`,
 `--pipeline`, `--batch-mb`, `--no-http`). For reference numbers see the main
 README performance table.
+
+
+## Direct TLS without nginx
+
+For internal networks where nginx is not used, `app$run()` and
+`serve(..., nginx = FALSE)` accept a `tls` configuration directly (path to a
+combined PEM, `c(cert, key)`, `list(cert = , key = )`, or
+`nanonext::tls_config()`). `app$run(tls = ...)` serves HTTPS in the single
+process; `serve(..., nginx = FALSE, tls = ...)` makes each worker serve HTTPS
+on its assigned port (`port + seq_len(workers)`). With nginx in front,
+terminate TLS at nginx.

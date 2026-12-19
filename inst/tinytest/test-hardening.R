@@ -394,3 +394,40 @@ e_realm = tryCatch(backend_realm$authenticate(Request$new(), Response$new()),
                    error = function(e) e)
 expect_equal(e_realm$response$headers[["WWW-Authenticate"]],
              "Basic realm=\"Admin Area\"")
+
+
+# --- app$request() in-memory helper ---
+app_req = Application$new(content_type = "application/json")
+app_req$logger$set_log_level("off")
+app_req$add_get("/hello/{name}", function(.req, .res) {
+  .res$json(list(name = .req$get_param_path("name"),
+                 x = .req$get_param_query("x")))
+}, match = "regex")
+app_req$add_post("/echo", function(.req, .res) .res$json(list(x = .req$body$x)))
+r_req_get = app_req$request("get", "/hello/Ana", query = list(x = "1"))
+expect_equal(r_req_get$status_code, 200L)
+expect_equal(yyjsonr::read_json_raw(r_req_get$body)$name, "Ana")
+expect_equal(yyjsonr::read_json_raw(r_req_get$body)$x, "1")
+r_req_post = app_req$request("POST", "/echo", body = list(x = 5L))
+expect_equal(r_req_post$status_code, 200L)
+expect_equal(as.integer(yyjsonr::read_json_raw(r_req_post$body)$x), 5L)
+r_req_405 = app_req$request("GET", "/echo")
+expect_equal(r_req_405$status_code, 405L)
+expect_equal(r_req_405$get_header("Allow"), "POST")
+r_req_404 = app_req$request("GET", "/missing")
+expect_equal(r_req_404$status_code, 404L)
+expect_error(app_req$request("POST", "/echo", body = list(x = 1L),
+                             content_type = "text/plain"))
+expect_error(app_req$request("BAD", "/hello/Ana"))
+
+# --- TLS configuration normalization ---
+expect_null(Ciro:::.normalize_tls(NULL))
+empty_cfg = nanonext::tls_config()
+expect_identical(Ciro:::.normalize_tls(empty_cfg), empty_cfg)
+expect_error(Ciro:::.normalize_tls(list(cert = "/nonexistent/cert.pem",
+                                        key = "/nonexistent/key.pem")),
+             "does not exist")
+expect_error(Ciro:::.normalize_tls(list(cert = "x")), "cert.*key")
+expect_error(serve_background(app_req, port = 18999L, workers = 1L,
+                              nginx = TRUE, tls = empty_cfg),
+             "applied directly to worker listeners")

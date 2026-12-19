@@ -42,8 +42,10 @@ BackendNanonext = R6::R6Class(
     #' @param app [Application] object.
     #' @param port HTTP port for application.
     #' @param host Host (interface) to bind to. `"127.0.0.1"` by default.
-    #' @param tls Path to a PEM-encoded server certificate or a
-    #'   `nanonext::tls_config()` object. When provided the server serves
+    #' @param tls TLS configuration: path to a PEM file containing the
+    #'   certificate and key, a length-2 `c(cert, key)` character vector
+    #'   (paths or PEM strings), a `list(cert = , key = , pass = , auth = )`,
+    #'   or a `nanonext::tls_config()` object. When provided the server serves
     #'   HTTPS instead of HTTP.
     #' @param n_workers Number of background workers started for asynchronous
     #'   handlers (`mirai` daemons or `mizu` pool). `NULL` (default) keeps the
@@ -78,7 +80,8 @@ BackendNanonext = R6::R6Class(
         app$start_workers(n_workers)
       }
 
-      url = sprintf("http://%s:%d", host, port)
+      tls_scheme = if (is.null(tls)) "http" else "https"
+      url = sprintf("%s://%s:%d", tls_scheme, host, port)
 
       set_request_fn = self$set_request
       convert_response_fn = self$convert_response
@@ -443,10 +446,6 @@ BackendNanonext = R6::R6Class(
       }
       }
 
-      if (is.character(tls) && length(tls) == 1L) {
-        tls = nanonext::tls_config(server = tls)
-      }
-
       if (use_global_stream) {
         srv_handlers = list(
           nanonext::handler_stream("/", stream_handler_fn, on_close = on_close_fn,
@@ -471,12 +470,6 @@ BackendNanonext = R6::R6Class(
           }
         }
       }
-      server = nanonext::http_server(
-        url = url,
-        handlers = srv_handlers,
-        tls = tls
-      )
-
       if (isTRUE(background)) {
         # spawn a fresh R process (no fork) running a copy of the app through
         # the same packaged worker entry point used by serve()
@@ -515,6 +508,12 @@ BackendNanonext = R6::R6Class(
         pid = as.integer(readLines(spec$pid_file, warn = FALSE)[1L])
         return(ApplicationProcess$new(pid))
       }
+      tls = .normalize_tls(tls)
+      server = nanonext::http_server(
+        url = url,
+        handlers = srv_handlers,
+        tls = tls
+      )
       server$start()
       cat(sprintf("Serving at %s - press Ctrl+C to stop\n", url))
       cpp_install_shutdown_handler()

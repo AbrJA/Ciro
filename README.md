@@ -123,6 +123,14 @@ Built-in extras: middlewares (`Middleware$new()`, `append_middleware()`), CORS
 also shows static Redoc and RapiDoc pages. See the `Routing`, `Authentication`,
 `Middleware` and `ContentHandlers` vignettes for details.
 
+For in-memory tests without sockets, `app$request()` builds a `Request` and
+runs the full pipeline (guards, middleware, routing and error responses):
+
+```r
+app$request("GET", "/health")$status_code
+app$request("POST", "/addone", body = list(x = 10))$body
+```
+
 ## Async, streaming and batching
 
 ```r
@@ -266,6 +274,11 @@ handle$stop()
   provides `r-minimal` + nginx + workers, a Caddy TLS/ACME compose file, and a
   container smoke test covering health/ready, sync/async requests, the 1 MiB
   limit and SIGTERM drain.
+- **Direct TLS**: pass `tls = list(cert = "cert.pem", key = "key.pem")` (or a
+  `nanonext::tls_config()` object / combined PEM path) to `app$run()` for
+  single-process HTTPS. With multi-process `serve()`, terminate TLS at nginx;
+  `serve(..., nginx = FALSE, tls = ...)` makes each worker serve HTTPS on its
+  own port (`port + seq_len(workers)`).
 
 See the `Production` vignette for deployment details.
 

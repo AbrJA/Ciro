@@ -15,6 +15,7 @@ serve_background(
   startup_timeout = 30,
   shutdown_timeout = 30,
   log_level = "info",
+  tls = NULL,
   backend = BackendNanonext$new(),
   ...
 )
@@ -52,12 +53,19 @@ deferred requests to finish when the server receives \code{SIGTERM}/\code{SIGINT
 
 \item{log_level}{Log level passed to each worker application.}
 
+\item{tls}{Optional TLS configuration forwarded to each worker (path to a
+combined PEM file, \code{c(cert, key)}, \code{list(cert = , key = )}, or a
+\code{nanonext::tls_config()} object). Direct TLS requires \code{nginx = FALSE};
+workers then serve HTTPS on their assigned ports (\code{port + seq_len(workers)}).
+When using nginx, terminate TLS at nginx (for single-process HTTPS use
+\code{Application$run(tls = ...)}).}
+
 \item{backend}{\link{BackendNanonext} object used to run each worker (its class and
 configuration are serialized to the workers). Defaults to
 \link{BackendNanonext}.}
 
 \item{...}{Additional arguments passed to the backend \code{start()} method
-inside each worker (e.g. \code{tls}).}
+inside each worker.}
 }
 \value{
 A \code{CiroServe} handle.
