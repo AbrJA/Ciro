@@ -4,11 +4,12 @@
 \name{HTTPDate-class}
 \alias{HTTPDate-class}
 \title{HTTP Date class}
-\arguments{
-\item{from}{\code{numeric}, \code{POSIXct} or \code{HTTPDate} object.}
-}
 \description{
 Conversions between POSIXct to HTTP Date objects.
+}
+\details{
+The coercion methods accept a \code{from} object (\code{numeric}, \code{POSIXct} or
+\code{HTTPDate}).
 }
 \examples{
 # convert POSIXct to HTTP date string

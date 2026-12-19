@@ -3,7 +3,9 @@
 #' @description
 #' Conversions between POSIXct to HTTP Date objects.
 #'
-#' @param from `numeric`, `POSIXct` or `HTTPDate` object.
+#' @details
+#' The coercion methods accept a `from` object (`numeric`, `POSIXct` or
+#' `HTTPDate`).
 #'
 #' @name HTTPDate-class
 #' @rdname HTTPDate-class

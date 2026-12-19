@@ -1,4 +1,4 @@
-# Ciro 0.1.0.9000
+# Ciro 0.1.1
 * Worker/batch error contract and automatic rehydration: async handler errors
   remain `500`; dead or unavailable `mirai`/`mizu` workers return `503 Service
   Unavailable` with `Retry-After: 1` (all items of a failed batch task receive
