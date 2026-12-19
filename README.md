@@ -359,6 +359,10 @@ Guidelines for filing issues / pull requests:
   configs set `client_max_body_size 1m;` for a clean `413`; larger uploads
   should use presigned object-storage URLs or a dedicated upload service
   (streaming request bodies are not supported yet).
+- nanonext/NNG overwrites duplicate header names in `set_header()`, so multiple
+  cookies are combined into one `Set-Cookie` header with commas instead of
+  separate RFC 6265 `Set-Cookie` headers; prefer a single cookie per response
+  when strict client/proxy compliance is required.
 - Streaming handlers run on the event loop; background workers return one
   response and cannot stream partial chunks (e.g. token-by-token LLM output).
 - WebSockets are supported at the nanonext layer but Ciro does not yet expose
