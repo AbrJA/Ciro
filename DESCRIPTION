@@ -10,7 +10,7 @@ Description:
   background workers using 'mirai' or 'mizu', with shared state in shared
   memory via 'mori' and fast JSON encoding/decoding via 'yyjsonr'. Named in
   honor of Ciro Jaimes.
-Version: 0.1.0
+Version: 0.1.0.9000
 Authors@R: c(
   person(given = "Abraham",
          family = "Jaimes",

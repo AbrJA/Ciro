@@ -314,3 +314,26 @@ expect_true(!is.null(m_bad$workers[[1L]]$error))
 r_p = Response$new()
 r_p$set_cookie("session", "abc")
 expect_silent(invisible(capture.output(print(r_p))))
+
+# --- sync shared state directly through process_request ---
+app_sync_shared = Application$new(content_type = "text/plain")
+app_sync_shared$logger$set_log_level("off")
+app_sync_shared$share("answer", 42L)
+app_sync_shared$add_get("/shared", function(.req, .res) {
+  .res$text(as.character(.req$context$shared[["answer"]]))
+})
+r_sync_shared = app_sync_shared$process_request(Request$new(path = "/shared"))
+expect_equal(r_sync_shared$status_code, 200L)
+expect_equal(r_sync_shared$body, "42")
+
+# --- lazy async body route must not break sync routes in the same app ---
+app_hybrid_lazy = Application$new(content_type = "text/plain")
+app_hybrid_lazy$logger$set_log_level("off")
+app_hybrid_lazy$add_get("/ok", function(.req, .res) .res$text("ok"))
+app_hybrid_lazy$add_post("/batch_lazy", function(.reqs, .ctx) {
+  lapply(.reqs, function(b) "ok")
+}, async = TRUE, parse_body = FALSE,
+batch = list(max_size = 2L, max_wait_ms = 5L))
+r_hybrid = app_hybrid_lazy$process_request(Request$new(path = "/ok"))
+expect_equal(r_hybrid$status_code, 200L)
+expect_equal(r_hybrid$body, "ok")

@@ -83,7 +83,6 @@ BackendNanonext = R6::R6Class(
       set_request_fn = self$set_request
       convert_response_fn = self$convert_response
       process_request_fn = app$process_request
-      shared_env = app$shared
       app_priv = app$.__enclos_env__$private
       metrics = app_priv$metrics_env
       private$metrics = metrics
@@ -195,8 +194,9 @@ BackendNanonext = R6::R6Class(
           return(private$send_response(conn, payload_too_large_response()))
         }
         request = set_request_fn(req)
-        if (length(shared_env) > 0L) {
-          request$context$shared = as.list(shared_env)
+        shared_list = app_priv$shared_list
+        if (length(shared_list) > 0L) {
+          request$context$shared = shared_list
         }
         result = tryCatch(process_request_fn(request), error = function(e) e)
         if (inherits(result, "condition")) {
@@ -364,18 +364,18 @@ BackendNanonext = R6::R6Class(
       request_pool = NULL
       headers_to_split = private$headers_to_split
       apply_error_fn = app_priv$apply_error
-      sync_handler_fn = function(req) {
-        record_wire = function(wire) {
-          if (is.list(wire) && !is.null(wire$status)) {
-            status = wire$status
-            if (status >= 500L) {
-              metrics$status_5xx = metrics$status_5xx + 1L
-            } else if (status >= 400L) {
-              metrics$status_4xx = metrics$status_4xx + 1L
-            }
+      record_wire = function(wire) {
+        if (is.list(wire) && !is.null(wire$status)) {
+          status = wire$status
+          if (status >= 500L) {
+            metrics$status_5xx = metrics$status_5xx + 1L
+          } else if (status >= 400L) {
+            metrics$status_4xx = metrics$status_4xx + 1L
           }
-          wire
         }
+        wire
+      }
+      sync_handler_fn = function(req) {
         if (isTRUE(state$draining)) {
           metrics$rejected_503 = metrics$rejected_503 + 1L
           metrics$status_5xx = metrics$status_5xx + 1L
@@ -393,38 +393,17 @@ BackendNanonext = R6::R6Class(
           request_pool <<- Request$new()
         }
         request = request_pool
-        if (length(shared_env) > 0L) {
-          cpp_set_request(request, req, headers_to_split)
-          request$context$shared = as.list(shared_env)
-          response = process_request_fn(request)
-          if (inherits(response, c("CiroTask", "CiroDeferred", "CiroBatchItem"))) {
-            return(record_wire(async_misrouted(request)))
-          }
-          wire = cpp_wire_response(response)
-          if (is.null(wire)) {
-            if (!is.null(response$stream)) {
-              return(record_wire(stream_not_declared(request)))
-            }
-            wire = convert_response_fn(response)
-          }
-          return(record_wire(wire))
-        }
         response = app_priv$response
         res = tryCatch(
-          cpp_http_sync(req, request, response, app, app_priv, headers_to_split, worker_state, worker_plugins),
+          cpp_http_sync(req, request, response, app, app_priv, headers_to_split,
+                        worker_state, worker_plugins, app_priv$shared_list),
           error = function(e) {
             apply_error_fn(e, request, response)
             -1L
           }
         )
         if (is.list(res)) {
-          status = res$status
-          if (status >= 500L) {
-            metrics$status_5xx = metrics$status_5xx + 1L
-          } else if (status >= 400L) {
-            metrics$status_4xx = metrics$status_4xx + 1L
-          }
-          return(res)
+          return(record_wire(res))
         }
         if (is.null(res) || (is.integer(res) && res == 4L)) {
           cpp_set_request(request, req, headers_to_split)

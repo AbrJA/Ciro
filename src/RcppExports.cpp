@@ -31,21 +31,22 @@ BEGIN_RCPP
 END_RCPP
 }
 // cpp_sync_dispatch
-SEXP cpp_sync_dispatch(SEXP request, SEXP response, SEXP self, SEXP priv);
-RcppExport SEXP _Ciro_cpp_sync_dispatch(SEXP requestSEXP, SEXP responseSEXP, SEXP selfSEXP, SEXP privSEXP) {
+SEXP cpp_sync_dispatch(SEXP request, SEXP response, SEXP self, SEXP priv, SEXP shared_list);
+RcppExport SEXP _Ciro_cpp_sync_dispatch(SEXP requestSEXP, SEXP responseSEXP, SEXP selfSEXP, SEXP privSEXP, SEXP shared_listSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< SEXP >::type request(requestSEXP);
     Rcpp::traits::input_parameter< SEXP >::type response(responseSEXP);
     Rcpp::traits::input_parameter< SEXP >::type self(selfSEXP);
     Rcpp::traits::input_parameter< SEXP >::type priv(privSEXP);
-    rcpp_result_gen = Rcpp::wrap(cpp_sync_dispatch(request, response, self, priv));
+    Rcpp::traits::input_parameter< SEXP >::type shared_list(shared_listSEXP);
+    rcpp_result_gen = Rcpp::wrap(cpp_sync_dispatch(request, response, self, priv, shared_list));
     return rcpp_result_gen;
 END_RCPP
 }
 // cpp_http_sync
-SEXP cpp_http_sync(SEXP req, SEXP request, SEXP response, SEXP self, SEXP priv, SEXP headers_to_split, SEXP worker_state, SEXP worker_plugins);
-RcppExport SEXP _Ciro_cpp_http_sync(SEXP reqSEXP, SEXP requestSEXP, SEXP responseSEXP, SEXP selfSEXP, SEXP privSEXP, SEXP headers_to_splitSEXP, SEXP worker_stateSEXP, SEXP worker_pluginsSEXP) {
+SEXP cpp_http_sync(SEXP req, SEXP request, SEXP response, SEXP self, SEXP priv, SEXP headers_to_split, SEXP worker_state, SEXP worker_plugins, SEXP shared_list);
+RcppExport SEXP _Ciro_cpp_http_sync(SEXP reqSEXP, SEXP requestSEXP, SEXP responseSEXP, SEXP selfSEXP, SEXP privSEXP, SEXP headers_to_splitSEXP, SEXP worker_stateSEXP, SEXP worker_pluginsSEXP, SEXP shared_listSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< SEXP >::type req(reqSEXP);
@@ -56,7 +57,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< SEXP >::type headers_to_split(headers_to_splitSEXP);
     Rcpp::traits::input_parameter< SEXP >::type worker_state(worker_stateSEXP);
     Rcpp::traits::input_parameter< SEXP >::type worker_plugins(worker_pluginsSEXP);
-    rcpp_result_gen = Rcpp::wrap(cpp_http_sync(req, request, response, self, priv, headers_to_split, worker_state, worker_plugins));
+    Rcpp::traits::input_parameter< SEXP >::type shared_list(shared_listSEXP);
+    rcpp_result_gen = Rcpp::wrap(cpp_http_sync(req, request, response, self, priv, headers_to_split, worker_state, worker_plugins, shared_list));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -315,8 +317,8 @@ END_RCPP
 static const R_CallMethodDef CallEntries[] = {
     {"_Ciro_cpp_request_needs_middleware", (DL_FUNC) &_Ciro_cpp_request_needs_middleware, 1},
     {"_Ciro_cpp_response_fast", (DL_FUNC) &_Ciro_cpp_response_fast, 1},
-    {"_Ciro_cpp_sync_dispatch", (DL_FUNC) &_Ciro_cpp_sync_dispatch, 4},
-    {"_Ciro_cpp_http_sync", (DL_FUNC) &_Ciro_cpp_http_sync, 8},
+    {"_Ciro_cpp_sync_dispatch", (DL_FUNC) &_Ciro_cpp_sync_dispatch, 5},
+    {"_Ciro_cpp_http_sync", (DL_FUNC) &_Ciro_cpp_http_sync, 9},
     {"_Ciro_cpp_fill_request_from_data", (DL_FUNC) &_Ciro_cpp_fill_request_from_data, 2},
     {"_Ciro_cpp_fill_response_from_data", (DL_FUNC) &_Ciro_cpp_fill_response_from_data, 2},
     {"_Ciro_cpp_request_to_data", (DL_FUNC) &_Ciro_cpp_request_to_data, 1},

@@ -194,6 +194,7 @@ Application = R6::R6Class(
       private$plugin_seq = 0L
       private$coordinator_worker_plugin_states = NULL
       private$has_lazy_body = FALSE
+      private$lazy_body_methods = new.env(parent = emptyenv())
       private$max_in_flight = checkmate::assert_int(max_in_flight, lower = 1L, null.ok = TRUE)
       checkmate::assert_number(timeout, lower = 0, finite = TRUE, null.ok = TRUE)
       checkmate::assert_number(max_body, lower = 0, finite = TRUE, null.ok = TRUE)
@@ -422,6 +423,7 @@ Application = R6::R6Class(
             stop("parse_body = FALSE is only supported for asynchronous routes (async = TRUE)")
           }
           private$has_lazy_body = TRUE
+          private$lazy_body_methods[[method]] = TRUE
         }
         handler = compiler::cmpfun(handler)
         if (is_async) {
@@ -774,7 +776,9 @@ Application = R6::R6Class(
         on.exit(private$request$reset())
       }
 
-      if (isTRUE(private$has_lazy_body) && !isTRUE(request$context$.ciro_lazy_decode)) {
+      if (isTRUE(private$has_lazy_body) &&
+          !is.null(private$lazy_body_methods[[request$method]]) &&
+          !isTRUE(request$context$.ciro_lazy_decode)) {
         router = private$routes[[request$method]]
         if (!is.null(router) && router$size() > 0L) {
           lazy_id = router$match_path(request$path)
@@ -806,7 +810,7 @@ Application = R6::R6Class(
       # common work happens in a single C++ call
       if (private$default_mw) {
         code = tryCatch(
-          cpp_sync_dispatch(request, response, self, private),
+          cpp_sync_dispatch(request, response, self, private, private$shared_list),
           error = function(e) {
             private$apply_error(e, request, response)
             -1L
@@ -815,7 +819,7 @@ Application = R6::R6Class(
         if (!is.null(code) && code == 4L) {
           private$rebuild_route_ptrs()
           code = tryCatch(
-            cpp_sync_dispatch(request, response, self, private),
+            cpp_sync_dispatch(request, response, self, private, private$shared_list),
             error = function(e) {
               private$apply_error(e, request, response)
               -1L
@@ -835,6 +839,10 @@ Application = R6::R6Class(
           }
           return(response)
         }
+      }
+
+      if (length(private$shared_list) > 0L && is.null(request$context$shared)) {
+        request$context$shared = private$shared_list
       }
 
       server_header = getOption("Ciro.headers.server")
@@ -1250,6 +1258,7 @@ Application = R6::R6Class(
         self$logger$warn("", context = "package 'mori' is not installed - object stored without shared memory backing")
         self$shared[[name]] = object
       }
+      private$shared_list = as.list(self$shared)
       return(invisible(self))
     },
     #' @description
@@ -1345,6 +1354,8 @@ Application = R6::R6Class(
     plugin_seq = 0L,
     coordinator_worker_plugin_states = NULL,
     has_lazy_body = FALSE,
+    lazy_body_methods = NULL,
+    shared_list = NULL,
     metrics_env = NULL,
     max_in_flight = NULL,
     timeout = NULL,
@@ -1754,7 +1765,7 @@ Application = R6::R6Class(
       }
       adapter = .get_executor_adapter(executor)
       if (length(self$shared) > 0L && is.null(request$context$shared)) {
-        request$context$shared = as.list(self$shared)
+        request$context$shared = private$shared_list
       }
       logger = self$logger
       level = logger$level_value
@@ -1978,6 +1989,7 @@ Application = R6::R6Class(
     handle_bus_message = function(message) {
       if (inherits(message, "CiroSharedUpdate")) {
         self$shared[[message$name]] = message$value
+        private$shared_list = as.list(self$shared)
         return(invisible(NULL))
       }
       for (cb in private$bus_callbacks) {

@@ -43,13 +43,18 @@ ContentHandlersFactory = R6::R6Class(
           body = list(error = "500 Internal Server Error: can't encode the body - invalid 'content_type'"))
         )
       }
-      content_type = .normalize_media_type(content_type)
-      encode = self$handlers[[content_type]][["encode"]]
+      handlers = self$handlers
+      content_type = tolower(content_type)
+      encode = handlers[[content_type]][["encode"]]
       if (!is.function(encode)) {
-        err = sprintf("500 Internal Server Error: can't encode body with content_type = '%s'", content_type)
-        raise(HTTPError$internal_server_error(
-          body = list(error = err)
-        ))
+        base_type = .normalize_media_type(content_type)
+        encode = handlers[[base_type]][["encode"]]
+        if (!is.function(encode)) {
+          err = sprintf("500 Internal Server Error: can't encode body with content_type = '%s'", base_type)
+          raise(HTTPError$internal_server_error(
+            body = list(error = err)
+          ))
+        }
       }
       return(encode)
     },
@@ -76,19 +81,24 @@ ContentHandlersFactory = R6::R6Class(
         err = "'content-type' header is not set/invalid - don't know how to decode the body"
         raise(HTTPError$unsupported_media_type(body = list(error = err)))
       }
-      content_type = .normalize_media_type(content_type)
-      # ignore content types (exact match)
-      if (content_type %in% private$ignore$equal) {
-        return(identity)
-      }
-      # ignore content types (prefix match)
-      if (any(content_type == private$ignore$prefix)) {
-        return(identity)
-      }
-      decode = self$handlers[[content_type]][["decode"]]
+      handlers = self$handlers
+      content_type = tolower(content_type)
+      decode = handlers[[content_type]][["decode"]]
       if (!is.function(decode)) {
-        err = sprintf("unsupported media type \"%s\"", content_type)
-        raise(HTTPError$unsupported_media_type(body = list(error = err)))
+        base_type = .normalize_media_type(content_type)
+        # ignore content types (exact match)
+        if (base_type %in% private$ignore$equal) {
+          return(identity)
+        }
+        # ignore content types (prefix match)
+        if (any(base_type == private$ignore$prefix)) {
+          return(identity)
+        }
+        decode = handlers[[base_type]][["decode"]]
+        if (!is.function(decode)) {
+          err = sprintf("unsupported media type \"%s\"", base_type)
+          raise(HTTPError$unsupported_media_type(body = list(error = err)))
+        }
       }
       return(decode)
     },

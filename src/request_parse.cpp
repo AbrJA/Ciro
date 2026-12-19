@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cmath>
+#include <algorithm>
 #include "fast_env.h"
 #include "utils.h"
 
@@ -120,6 +121,60 @@ SEXP shared_empty_str() {
   return obj;
 }
 
+namespace {
+
+struct SplitNamesCache {
+  SEXP sexp = NULL;
+  std::vector<std::string> sorted;
+};
+
+SplitNamesCache split_names_cache;
+
+void refresh_split_names(SEXP split_names_sexp) {
+  if (split_names_cache.sexp == split_names_sexp) {
+    return;
+  }
+  std::vector<std::string> names;
+  if (TYPEOF(split_names_sexp) == STRSXP) {
+    R_xlen_t n = XLENGTH(split_names_sexp);
+    for (R_xlen_t i = 0; i < n; ++i) {
+      SEXP el = STRING_ELT(split_names_sexp, i);
+      if (el != NA_STRING) {
+        names.emplace_back(CHAR(el));
+      }
+    }
+  }
+  std::sort(names.begin(), names.end());
+  if (split_names_cache.sexp != NULL &&
+      split_names_cache.sexp != R_NilValue) {
+    R_ReleaseObject(split_names_cache.sexp);
+  }
+  if (split_names_sexp != R_NilValue) {
+    R_PreserveObject(split_names_sexp);
+  }
+  split_names_cache.sexp = split_names_sexp;
+  split_names_cache.sorted = std::move(names);
+}
+
+bool split_name_matches(const char *name) {
+  const std::vector<std::string> &sorted = split_names_cache.sorted;
+  std::size_t lo = 0;
+  std::size_t hi = sorted.size();
+  while (lo < hi) {
+    std::size_t mid = lo + (hi - lo) / 2;
+    int cmp = std::strcmp(name, sorted[mid].c_str());
+    if (cmp == 0) return true;
+    if (cmp < 0) {
+      hi = mid;
+    } else {
+      lo = mid + 1;
+    }
+  }
+  return false;
+}
+
+} // namespace
+
 SEXP parse_headers_fast(SEXP headers_sexp, SEXP split_names_sexp) {
   SEXP empty = shared_empty_list();
   if (Rf_isNull(headers_sexp) || TYPEOF(headers_sexp) != STRSXP ||
@@ -130,8 +185,8 @@ SEXP parse_headers_fast(SEXP headers_sexp, SEXP split_names_sexp) {
   SEXP out = PROTECT(Rf_allocVector(VECSXP, n));
   SEXP names = PROTECT(Rf_allocVector(STRSXP, n));
   SEXP hnames = Rf_getAttrib(headers_sexp, R_NamesSymbol);
-  const R_xlen_t n_split = (TYPEOF(split_names_sexp) == STRSXP)
-    ? XLENGTH(split_names_sexp) : 0;
+  refresh_split_names(split_names_sexp);
+  const bool has_split = !split_names_cache.sorted.empty();
   for (R_xlen_t i = 0; i < n; ++i) {
     SEXP nm = (!Rf_isNull(hnames) && TYPEOF(hnames) == STRSXP)
       ? STRING_ELT(hnames, i) : R_NilValue;
@@ -159,17 +214,8 @@ SEXP parse_headers_fast(SEXP headers_sexp, SEXP split_names_sexp) {
     }
     SET_STRING_ELT(names, i, name_charsxp);
     SEXP value = STRING_ELT(headers_sexp, i);
-    bool split = false;
-    if (n_split > 0) {
-      const char *nm_c = CHAR(name_charsxp);
-      for (R_xlen_t j = 0; j < n_split; ++j) {
-        SEXP sp = STRING_ELT(split_names_sexp, j);
-        if (sp != NA_STRING && strcmp(nm_c, CHAR(sp)) == 0) {
-          split = true;
-          break;
-        }
-      }
-    }
+    const char *nm_c = CHAR(name_charsxp);
+    bool split = has_split && split_name_matches(nm_c);
     if (split && value != NA_STRING) {
       const char *val_s = CHAR(value);
       if (strchr(val_s, ',') != NULL) {

@@ -190,9 +190,9 @@
   invisible(NULL)
 }
 
-.batch_shared_list = function(app, items) {
+.batch_shared_list = function(app, private, items) {
   if (length(app$shared) > 0L) {
-    return(as.list(app$shared))
+    return(private$shared_list)
   }
   if (length(items) > 0L) {
     ctx = items[[1L]]$request$context
@@ -236,7 +236,7 @@
     batch_items = lapply(items, function(it) {
       list(body = it$body_data, content_type = it$content_type)
     }),
-    batch_shared = .batch_shared_list(app, items),
+    batch_shared = .batch_shared_list(app, private, items),
     batch_content_type = cfg$content_type,
     batch_lazy_decode = !isTRUE(private$handler_parse_body[[handler_id]]),
     worker_ctx = private$get_worker_ctx()

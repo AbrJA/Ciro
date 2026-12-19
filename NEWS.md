@@ -1,3 +1,10 @@
+# Ciro 0.1.0.9000
+* Performance improvements for the synchronous request pipeline: fast exact
+  lookup for content handlers (JSON responses), per-method lazy body detection
+  so async batch routes do not penalize sync routes, cached shared-state list
+  with C++ fast path support for `app$share()`, cached header splitting rules
+  and hoisted per-request response recording in the backend.
+
 # Ciro 0.1.0
 * Initial release. Ciro is a new R web API framework derived from RestRserve
   1.2.4 (https://github.com/rexyai/RestRserve, GPL-2; original RestRserve

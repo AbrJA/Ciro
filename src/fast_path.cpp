@@ -201,9 +201,16 @@ static int dispatch_core(SEXP request, SEXP response, SEXP self, SEXP priv) {
 // Used by Application$process_request for direct calls/tests. Returns the
 // dispatch_core status code, or NULL to fall back to the R pipeline.
 // [[Rcpp::export(rng = false)]]
-SEXP cpp_sync_dispatch(SEXP request, SEXP response, SEXP self, SEXP priv) {
+SEXP cpp_sync_dispatch(SEXP request, SEXP response, SEXP self, SEXP priv,
+                       SEXP shared_list) {
   if (!fast_conditions_ok(self, priv)) {
     return R_NilValue;
+  }
+  if (TYPEOF(shared_list) == VECSXP && XLENGTH(shared_list) > 0) {
+    SEXP ctx = ciro_env_get(request, "context");
+    if (Rf_isEnvironment(ctx)) {
+      ciro_env_set(ctx, "shared", shared_list);
+    }
   }
   return ciro_int_code(dispatch_core(request, response, self, priv));
 }
@@ -220,12 +227,13 @@ SEXP cpp_sync_dispatch(SEXP request, SEXP response, SEXP self, SEXP priv) {
 // [[Rcpp::export(rng = false)]]
 SEXP cpp_http_sync(SEXP req, SEXP request, SEXP response, SEXP self,
                    SEXP priv, SEXP headers_to_split, SEXP worker_state,
-                   SEXP worker_plugins) {
+                   SEXP worker_plugins, SEXP shared_list) {
   if (!fast_conditions_ok(self, priv)) {
     return R_NilValue;
   }
   cpp_set_request(request, req, headers_to_split);
-  if (!Rf_isNull(worker_state) || !Rf_isNull(worker_plugins)) {
+  if (!Rf_isNull(worker_state) || !Rf_isNull(worker_plugins) ||
+      (TYPEOF(shared_list) == VECSXP && XLENGTH(shared_list) > 0)) {
     SEXP ctx = ciro_env_get(request, "context");
     if (Rf_isEnvironment(ctx)) {
       if (!Rf_isNull(worker_state)) {
@@ -233,6 +241,9 @@ SEXP cpp_http_sync(SEXP req, SEXP request, SEXP response, SEXP self,
       }
       if (!Rf_isNull(worker_plugins)) {
         ciro_env_set(ctx, "plugins", worker_plugins);
+      }
+      if (TYPEOF(shared_list) == VECSXP && XLENGTH(shared_list) > 0) {
+        ciro_env_set(ctx, "shared", shared_list);
       }
     }
   }
