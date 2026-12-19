@@ -102,8 +102,27 @@ BackendNanonext = R6::R6Class(
       max_body = app_priv$max_body
       max_streams = app_priv$max_streams
       private$max_streams = max_streams
+      limit_headers = if (is.null(app_priv$max_headers)) -1L else as.integer(app_priv$max_headers)
+      limit_header_bytes = if (is.null(app_priv$max_header_bytes)) -1L else as.integer(app_priv$max_header_bytes)
+      limit_query_params = if (is.null(app_priv$max_query_params)) -1L else as.integer(app_priv$max_query_params)
+      limit_query_bytes = if (is.null(app_priv$max_query_bytes)) -1L else as.integer(app_priv$max_query_bytes)
+      has_request_limits = limit_headers >= 0L || limit_header_bytes >= 0L ||
+        limit_query_params >= 0L || limit_query_bytes >= 0L
       payload_too_large_response = function() {
         app_priv$task_error_to_response(app$HTTPError$payload_too_large(), NULL)
+      }
+      request_header_too_large_response = function() {
+        app_priv$task_error_to_response(app$HTTPError$request_header_fields_too_large(), NULL)
+      }
+      uri_too_long_response = function() {
+        app_priv$task_error_to_response(app$HTTPError$uri_too_long(), NULL)
+      }
+      limit_error_response = function(lim) {
+        if (lim == 1L) {
+          request_header_too_large_response()
+        } else {
+          uri_too_long_response()
+        }
       }
       service_unavailable_response = function() {
         resp = app_priv$task_error_to_response(app$HTTPError$service_unavailable(), NULL)
@@ -192,6 +211,15 @@ BackendNanonext = R6::R6Class(
         if (isTRUE(state$draining)) {
           metrics$rejected_503 = metrics$rejected_503 + 1L
           return(private$send_response(conn, draining_response))
+        }
+        if (has_request_limits) {
+          lim = cpp_check_request_limits(
+            req, limit_headers, limit_header_bytes,
+            limit_query_params, limit_query_bytes
+          )
+          if (lim != 0L) {
+            return(private$send_response(conn, limit_error_response(lim)))
+          }
         }
         if (!is.null(max_body) && length(req$body) > max_body) {
           return(private$send_response(conn, payload_too_large_response()))
@@ -384,6 +412,20 @@ BackendNanonext = R6::R6Class(
           metrics$rejected_503 = metrics$rejected_503 + 1L
           metrics$status_5xx = metrics$status_5xx + 1L
           return(draining_error())
+        }
+        if (has_request_limits) {
+          lim = cpp_check_request_limits(
+            req, limit_headers, limit_header_bytes,
+            limit_query_params, limit_query_bytes
+          )
+          if (lim != 0L) {
+            resp = limit_error_response(lim)
+            wire = cpp_wire_response(resp)
+            if (is.null(wire)) {
+              wire = convert_response_fn(resp)
+            }
+            return(record_wire(wire))
+          }
         }
         if (!is.null(max_body) && length(req$body) > max_body) {
           resp = payload_too_large_response()

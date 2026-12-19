@@ -170,6 +170,19 @@ Application = R6::R6Class(
     #'   (`stream = TRUE`). Additional stream requests are rejected with
     #'   `503 Service Unavailable` and `Retry-After: 1`. `NULL` (default)
     #'   disables the limit.
+    #' @param max_headers Maximum number of HTTP request header fields accepted
+    #'   by the HTTP backend. Requests exceeding it are rejected with
+    #'   `431 Request Header Fields Too Large` before parsing. Default `100L`;
+    #'   `NULL` disables the check.
+    #' @param max_header_bytes Maximum total bytes of HTTP request header names
+    #'   and values accepted by the HTTP backend (`431` when exceeded). Default
+    #'   `16384L` (16 KiB); `NULL` disables the check.
+    #' @param max_query_params Maximum number of query parameters accepted.
+    #'   Exceeding requests are rejected with `414 URI Too Long` before parsing
+    #'   query values. Default `256L`; `NULL` disables the check.
+    #' @param max_query_bytes Maximum size in bytes of the query string (the part
+    #'   after `?`). Larger query strings are rejected with `414 URI Too Long`.
+    #'   Default `8192L` (8 KiB); `NULL` disables the check.
     #' @param request_id Logical; opt in to `X-Request-Id` propagation. When
     #'   `TRUE`, an inbound `X-Request-Id` request header is accepted as
     #'   `request$id` if it is a valid token (1-128 visible ASCII characters from
@@ -183,6 +196,8 @@ Application = R6::R6Class(
                           executor = c("sync", "mirai", "mizu"), n_workers = 1L,
                           max_in_flight = NULL, timeout = NULL,
                           max_body = NULL, max_streams = NULL,
+                          max_headers = 100L, max_header_bytes = 16384L,
+                          max_query_params = 256L, max_query_bytes = 8192L,
                           request_id = FALSE, ...) {
       default_mw = missing(middleware)
       private$routes = new.env(parent = emptyenv())
@@ -205,6 +220,10 @@ Application = R6::R6Class(
       private$timeout = timeout
       private$max_body = max_body
       private$max_streams = max_streams
+      private$max_headers = checkmate::assert_int(max_headers, lower = 0L, null.ok = TRUE)
+      private$max_header_bytes = checkmate::assert_int(max_header_bytes, lower = 0L, null.ok = TRUE)
+      private$max_query_params = checkmate::assert_int(max_query_params, lower = 0L, null.ok = TRUE)
+      private$max_query_bytes = checkmate::assert_int(max_query_bytes, lower = 0L, null.ok = TRUE)
       private$request_id_enabled = checkmate::assert_flag(request_id)
       private$metrics_env = new.env(parent = emptyenv())
       m = private$metrics_env
@@ -1434,6 +1453,10 @@ Application = R6::R6Class(
     exec_state = NULL,
     max_body = NULL,
     max_streams = NULL,
+    max_headers = NULL,
+    max_header_bytes = NULL,
+    max_query_params = NULL,
+    max_query_bytes = NULL,
     request_id_enabled = FALSE,
     worker_id = NULL,
     worker_ctx_version = 0L,

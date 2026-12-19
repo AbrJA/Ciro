@@ -1,4 +1,11 @@
 # Ciro 0.1.0.9000
+* HTTP request limits enforced before parsing in the nanonext backend:
+  `max_headers` (100) and `max_header_bytes` (16 KiB) return `431 Request
+  Header Fields Too Large`; `max_query_params` (256) and `max_query_bytes`
+  (8 KiB) return `414 URI Too Long`. All are `Application$new()` options
+  (`NULL` disables), apply to sync and streaming handlers, and `/health`,
+  `/ready` and `/metrics` are documented/tested as synchronous routes that
+  bypass `max_in_flight` backpressure.
 * Opt-in `X-Request-Id` support via `Application$new(request_id = TRUE)`:
   accepts a validated inbound `X-Request-Id` token as `request$id` (otherwise
   generates one), sets `X-Request-Id` on final responses (including errors,

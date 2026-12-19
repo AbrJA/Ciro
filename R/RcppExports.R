@@ -61,6 +61,10 @@ raw_slice <- function(x, offset, size) {
     .Call(`_Ciro_raw_slice`, x, offset, size)
 }
 
+cpp_check_request_limits <- function(req_sexp, max_headers, max_header_bytes, max_query_params, max_query_bytes) {
+    .Call(`_Ciro_cpp_check_request_limits`, req_sexp, max_headers, max_header_bytes, max_query_params, max_query_bytes)
+}
+
 cpp_new_request_id <- function() {
     .Call(`_Ciro_cpp_new_request_id`)
 }

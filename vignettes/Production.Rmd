@@ -110,6 +110,14 @@ When nginx is used and `/health` was added automatically, nginx answers it
 directly at the edge so liveness stays healthy while workers drain; custom
 `/health`/`/ready` handlers always take precedence.
 
+`/health`, `/ready` and `Application$add_metrics()` routes are synchronous
+and bypass `max_in_flight`; they stay responsive while async/deferred slots
+are saturated. The HTTP backend also enforces request limits before parsing,
+configured on `Application$new()`: `max_headers = 100L` and
+`max_header_bytes = 16384L` (`431 Request Header Fields Too Large`), and
+`max_query_params = 256L` and `max_query_bytes = 8192L` (`414 URI Too Long`).
+Set any limit to `NULL` to disable it.
+
 `handle$reload(timeout = NULL)` on a `serve_background()` handle performs an
 explicit rolling restart one worker at a time: the old worker exits gracefully,
 a new worker starts on the same port and the method waits until it is ready

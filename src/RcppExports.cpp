@@ -176,6 +176,20 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// cpp_check_request_limits
+int cpp_check_request_limits(SEXP req_sexp, int max_headers, int max_header_bytes, int max_query_params, int max_query_bytes);
+RcppExport SEXP _Ciro_cpp_check_request_limits(SEXP req_sexpSEXP, SEXP max_headersSEXP, SEXP max_header_bytesSEXP, SEXP max_query_paramsSEXP, SEXP max_query_bytesSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< SEXP >::type req_sexp(req_sexpSEXP);
+    Rcpp::traits::input_parameter< int >::type max_headers(max_headersSEXP);
+    Rcpp::traits::input_parameter< int >::type max_header_bytes(max_header_bytesSEXP);
+    Rcpp::traits::input_parameter< int >::type max_query_params(max_query_paramsSEXP);
+    Rcpp::traits::input_parameter< int >::type max_query_bytes(max_query_bytesSEXP);
+    rcpp_result_gen = Rcpp::wrap(cpp_check_request_limits(req_sexp, max_headers, max_header_bytes, max_query_params, max_query_bytes));
+    return rcpp_result_gen;
+END_RCPP
+}
 // cpp_new_request_id
 std::string cpp_new_request_id();
 RcppExport SEXP _Ciro_cpp_new_request_id() {
@@ -330,6 +344,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_Ciro_cpp_parse_multipart_boundary", (DL_FUNC) &_Ciro_cpp_parse_multipart_boundary, 1},
     {"_Ciro_cpp_parse_multipart_body", (DL_FUNC) &_Ciro_cpp_parse_multipart_body, 2},
     {"_Ciro_raw_slice", (DL_FUNC) &_Ciro_raw_slice, 3},
+    {"_Ciro_cpp_check_request_limits", (DL_FUNC) &_Ciro_cpp_check_request_limits, 5},
     {"_Ciro_cpp_new_request_id", (DL_FUNC) &_Ciro_cpp_new_request_id, 0},
     {"_Ciro_cpp_set_request", (DL_FUNC) &_Ciro_cpp_set_request, 3},
     {"_Ciro_cpp_reset_response", (DL_FUNC) &_Ciro_cpp_reset_response, 3},

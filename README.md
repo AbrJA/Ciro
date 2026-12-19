@@ -267,7 +267,14 @@ handle$stop()
   streams. nginx receives `worker_shutdown_timeout` from the same value.
 - **Health/readiness**: `GET /health` (liveness) and `GET /ready` (readiness,
   `503` during drain) are added if the app does not define them; with nginx an
-  auto-added `/health` is answered directly at the edge.
+  auto-added `/health` is answered directly at the edge. `/health`, `/ready`
+  and `Application$add_metrics()` routes are synchronous and bypass
+  `max_in_flight` backpressure.
+- **Request limits**: the HTTP backend rejects oversized requests before
+  parsing: `max_headers = 100L` and `max_header_bytes = 16384L` return `431
+  Request Header Fields Too Large`; `max_query_params = 256L` and
+  `max_query_bytes = 8192L` return `414 URI Too Long`. Each limit is an
+  `Application$new()` argument and can be set to `NULL` to disable it.
 - **Hot reload/messages**: on a `serve_background()` handle,
   `handle$update_shared("model", v2)` reloads shared mori objects in all
   workers and `handle$broadcast(msg)` triggers `Application$on_message()`

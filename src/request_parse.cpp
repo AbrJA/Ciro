@@ -278,6 +278,77 @@ SEXP ciro_new_env_public() {
   return ciro_new_env();
 }
 
+static SEXP req_field(SEXP req_sexp, const char *name);
+
+// [[Rcpp::export(rng = false)]]
+int cpp_check_request_limits(SEXP req_sexp, int max_headers,
+                             int max_header_bytes, int max_query_params,
+                             int max_query_bytes) {
+  if (max_headers < 0 && max_header_bytes < 0 &&
+      max_query_params < 0 && max_query_bytes < 0) {
+    return 0;
+  }
+  if (max_headers >= 0 || max_header_bytes >= 0) {
+    SEXP headers = req_field(req_sexp, "headers");
+    if (TYPEOF(headers) == STRSXP) {
+      R_xlen_t n = XLENGTH(headers);
+      if (max_headers >= 0 && n > static_cast<R_xlen_t>(max_headers)) {
+        return 1;
+      }
+      if (max_header_bytes >= 0) {
+        long long bytes = 0;
+        SEXP names = Rf_getAttrib(headers, R_NamesSymbol);
+        if (TYPEOF(names) == STRSXP && XLENGTH(names) == n) {
+          for (R_xlen_t i = 0; i < n; ++i) {
+            SEXP nm = STRING_ELT(names, i);
+            if (nm != NA_STRING && nm != R_BlankString) {
+              bytes += static_cast<long long>(std::strlen(CHAR(nm)));
+              if (bytes > max_header_bytes) return 1;
+            }
+          }
+        }
+        for (R_xlen_t i = 0; i < n; ++i) {
+          SEXP v = STRING_ELT(headers, i);
+          if (v != NA_STRING) {
+            bytes += static_cast<long long>(std::strlen(CHAR(v)));
+            if (bytes > max_header_bytes) return 1;
+          }
+        }
+      }
+    }
+  }
+  if (max_query_params >= 0 || max_query_bytes >= 0) {
+    SEXP uri_sexp = req_field(req_sexp, "uri");
+    if (TYPEOF(uri_sexp) == STRSXP && XLENGTH(uri_sexp) > 0) {
+      SEXP u0 = STRING_ELT(uri_sexp, 0);
+      if (u0 != NA_STRING) {
+        const char *uri = CHAR(u0);
+        const char *q = std::strchr(uri, '?');
+        if (q != NULL) {
+          const char *qs = q + 1;
+          std::size_t len = std::strlen(qs);
+          if (max_query_bytes >= 0 &&
+              len > static_cast<std::size_t>(max_query_bytes)) {
+            return 2;
+          }
+          if (max_query_params >= 0 && len > 0) {
+            std::size_t count = 1;
+            for (std::size_t i = 0; i < len; ++i) {
+              if (qs[i] == '&') {
+                ++count;
+                if (count > static_cast<std::size_t>(max_query_params)) {
+                  return 2;
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  return 0;
+}
+
 // [[Rcpp::export(rng = false)]]
 std::string cpp_new_request_id() {
   return ciro_request_id();
