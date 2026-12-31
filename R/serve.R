@@ -159,7 +159,39 @@ serve_worker = function(spec_file) {
 # HTTP/1.0 + Connection: close locations without proxy buffering.
 build_nginx_config = function(config_dir, host, port, worker_ports,
                               global_stream = FALSE, stream_locations = list(),
-                              shutdown_timeout = 30, builtin_health = FALSE) {
+                              shutdown_timeout = 30, builtin_health = FALSE,
+                              rate_limit = NULL) {
+  rate_http = character(0)
+  rate_server = character(0)
+  if (!is.null(rate_limit)) {
+    checkmate::assert_list(rate_limit, names = "named")
+    unknown = setdiff(names(rate_limit), c("rate", "burst", "nodelay", "zone_size"))
+    if (length(unknown) > 0L) {
+      stop("unknown rate_limit argument(s): ", paste(unknown, collapse = ", "),
+           call. = FALSE)
+    }
+    rate = rate_limit$rate %||% "10r/s"
+    checkmate::assert_string(rate, pattern = "^[0-9]+r/[sm]$")
+    burst = rate_limit$burst %||% 20L
+    burst = checkmate::assert_int(burst, lower = 0L)
+    nodelay = rate_limit$nodelay %||% TRUE
+    checkmate::assert_flag(nodelay)
+    zone_size = rate_limit$zone_size %||% "10m"
+    checkmate::assert_string(zone_size, pattern = "^[0-9]+[kKmMgG]?$")
+    zone_name = "ciro_limit"
+    rate_http = c(
+      sprintf("  limit_req_zone $binary_remote_addr zone=%s:%s rate=%s;",
+              zone_name, zone_size, rate),
+      "  limit_req_status 429;"
+    )
+    rate_server = paste0(
+      "    limit_req zone=", zone_name, " burst=", burst,
+      if (isTRUE(nodelay)) " nodelay" else "", ";"
+    )
+    rate_server = c(rate_server, paste0(
+      "    limit_req_status 429;"
+    ))
+  }
   health_lines = if (isTRUE(builtin_health)) {
     c(
       "    location = /health {",
@@ -252,11 +284,13 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
     "  keepalive_requests 100000;",
     sprintf("  client_body_temp_path %s;",
             .nginx_quote(file.path(config_dir, "client_body"))),
+    rate_http,
     http_opts,
     paste0("  ", gsub("\n", "\n  ", upstream)),
     "  server {",
     sprintf("    listen %s:%d;", listen_host, port),
     "    client_max_body_size 1m;",
+    rate_server,
     location_lines,
     "  }",
     "}"
@@ -284,7 +318,8 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
                         config_dir = file.path(tempdir(), "ciro-serve"),
                         nginx = NULL, startup_timeout = 30,
                         shutdown_timeout = 30, log_level = "info",
-                        tls = NULL, backend = BackendNanonext$new(), ...) {
+                        tls = NULL, backend = BackendNanonext$new(),
+                        rate_limit = NULL, ...) {
   checkmate::assert_r6(app, classes = "Application")
   port = checkmate::assert_int(port, lower = 1L, upper = 65535L)
   workers = checkmate::assert_int(workers, lower = 1L)
@@ -461,7 +496,8 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
       global_stream = global_stream,
       stream_locations = stream_locations,
       shutdown_timeout = shutdown_timeout,
-      builtin_health = health_added
+      builtin_health = health_added,
+      rate_limit = rate_limit
     ),
     nginx_conf
   )
@@ -641,6 +677,10 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
 #'   [BackendNanonext].
 #' @param supervise Periodically check that the workers are alive and restart
 #'   the ones that died.
+#' @param rate_limit Optional nginx rate limiting configuration:
+#'   `list(rate = "10r/s", burst = 20L, nodelay = TRUE, zone_size = "10m")`.
+#'   Generates `limit_req_zone`/`limit_req` rules keyed by client address with
+#'   `429` responses, providing a shared limit across all workers.
 #' @param ... Additional arguments passed to the backend `start()` method
 #'   inside each worker.
 #' @return Invisibly returns the stopped `CiroServe` handle when the server
@@ -652,13 +692,15 @@ serve = function(app, port = 8080L, workers = 2L, n_workers = NULL,
                  host = "0.0.0.0", config_dir = file.path(tempdir(), "ciro-serve"),
                  nginx = NULL, startup_timeout = 30,
                  shutdown_timeout = 30, log_level = "info",
-                 tls = NULL, backend = BackendNanonext$new(), supervise = TRUE, ...) {
+                 tls = NULL, backend = BackendNanonext$new(), supervise = TRUE,
+                 rate_limit = NULL, ...) {
   checkmate::assert_flag(supervise)
   started = .serve_start(
     app = app, port = port, workers = workers, n_workers = n_workers,
     host = host, config_dir = config_dir, nginx = nginx,
     startup_timeout = startup_timeout, shutdown_timeout = shutdown_timeout,
-    log_level = log_level, tls = tls, backend = backend, ...
+    log_level = log_level, tls = tls, backend = backend,
+    rate_limit = rate_limit, ...
   )
   handle = started$handle
   spawn_worker = started$spawn_worker
@@ -732,12 +774,14 @@ serve_background = function(app, port = 8080L, workers = 2L, n_workers = NULL,
                             config_dir = file.path(tempdir(), "ciro-serve"),
                             nginx = NULL, startup_timeout = 30,
                             shutdown_timeout = 30, log_level = "info",
-                            tls = NULL, backend = BackendNanonext$new(), ...) {
+                            tls = NULL, backend = BackendNanonext$new(),
+                            rate_limit = NULL, ...) {
   started = .serve_start(
     app = app, port = port, workers = workers, n_workers = n_workers,
     host = host, config_dir = config_dir, nginx = nginx,
     startup_timeout = startup_timeout, shutdown_timeout = shutdown_timeout,
-    log_level = log_level, tls = tls, backend = backend, ...
+    log_level = log_level, tls = tls, backend = backend,
+    rate_limit = rate_limit, ...
   )
   started$handle
 }

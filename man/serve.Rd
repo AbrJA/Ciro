@@ -18,6 +18,7 @@ serve(
   tls = NULL,
   backend = BackendNanonext$new(),
   supervise = TRUE,
+  rate_limit = NULL,
   ...
 )
 }
@@ -68,6 +69,11 @@ configuration are serialized to the workers). Defaults to
 
 \item{supervise}{Periodically check that the workers are alive and restart
 the ones that died.}
+
+\item{rate_limit}{Optional nginx rate limiting configuration:
+\code{list(rate = "10r/s", burst = 20L, nodelay = TRUE, zone_size = "10m")}.
+Generates \code{limit_req_zone}/\code{limit_req} rules keyed by client address with
+\code{429} responses, providing a shared limit across all workers.}
 
 \item{...}{Additional arguments passed to the backend \code{start()} method
 inside each worker.}
