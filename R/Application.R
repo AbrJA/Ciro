@@ -221,6 +221,7 @@ Application = R6::R6Class(
       private$plugin_seq = 0L
       private$coordinator_worker_plugin_states = NULL
       private$has_lazy_body = FALSE
+      private$has_schema = FALSE
       private$lazy_body_methods = new.env(parent = emptyenv())
       private$max_in_flight = checkmate::assert_int(max_in_flight, lower = 1L, null.ok = TRUE)
       checkmate::assert_number(timeout, lower = 0, finite = TRUE, null.ok = TRUE)
@@ -374,17 +375,24 @@ Application = R6::R6Class(
     #'   run in the coordinator before dispatching/queueing work; on sync and
     #'   streaming routes they run inline before the handler. `NULL` (default)
     #'   adds no guard and leaves the C++ fast path untouched.
+    #' @param schema Optional request/response validation schema. Either a JSON
+    #'   Schema (validated as the request body) or a named list with targets
+    #'   `body`, `query`, `params`, `headers` and/or `response` (plus
+    #'   `body_required = FALSE` to allow empty bodies). Validation failures
+    #'   return `422 Unprocessable Entity` with a structured JSON body
+    #'   `list(error = "validation_failed", details = ...)`. Query and path
+    #'   parameters are coerced to schema scalar types when valid.
     #' @param ... Not used.
     add_route = function(path, method, handler, match = c("exact", "partial", "regex"),
                          async = NULL, stream = FALSE, defer = FALSE,
                          timeout = NULL, parse_body = TRUE, batch = NULL,
-                         guards = NULL, ...) {
+                         guards = NULL, schema = NULL, ...) {
       .route_register(
         self, private, path = path, method = method, handler = handler,
         match_mode = match, async = async, stream = stream, defer = defer,
         timeout = timeout, parse_body = parse_body,
         parse_body_missing = missing(parse_body), batch = batch,
-        guards = guards
+        guards = guards, schema = schema
       )
       return(invisible(self))
     },
@@ -804,7 +812,7 @@ Application = R6::R6Class(
       # ultra-fast synchronous dispatch: default EncodeDecode middleware,
       # quiet logging, no expanded traceback, sync-only application - all
       # common work happens in a single C++ call
-      if (private$default_mw) {
+      if (private$default_mw && !isTRUE(private$has_schema)) {
         code = tryCatch(
           cpp_sync_dispatch(request, response, self, private, private$shared_list),
           error = function(e) {
@@ -860,7 +868,7 @@ Application = R6::R6Class(
 
       # fast path for the default EncodeDecode middleware without logging:
       # avoids middleware loops, per-step guards and intermediate allocations
-      if (private$default_mw && !expanded && !log_debug && !log_trace) {
+      if (private$default_mw && !isTRUE(private$has_schema) && !expanded && !log_debug && !log_trace) {
         task = NULL
         need_handler = TRUE
         if (cpp_request_needs_middleware(request)) {
@@ -1019,15 +1027,27 @@ Application = R6::R6Class(
             handler_id = private$match_handler(request, response, log_trace)
           }
           if (!is.null(handler_id)) {
+            route_schema = private$route_table$schema[[handler_id]]
+            if (!is.null(route_schema)) {
+              request$context$.ciro_route_id = handler_id
+            }
+            is_async_route = isTRUE(private$route_table$async[[handler_id]])
+            is_defer_route = isTRUE(private$route_table$defer[[handler_id]])
             guards_ok = TRUE
-            if (isTRUE(private$route_table$async[[handler_id]]) ||
-                isTRUE(private$route_table$defer[[handler_id]])) {
+            if (is_async_route || is_defer_route) {
               guards_ok = private$guards_pass(request, response, handler_id)
+              if (guards_ok && !is.null(route_schema)) {
+                is_lazy_async = is_async_route &&
+                  !isTRUE(private$route_table$parse_body[[handler_id]])
+                .validate_request_schema(
+                  request, route_schema, include_body = !is_lazy_async
+                )
+              }
             }
             if (guards_ok) {
-              if (isTRUE(private$route_table$async[[handler_id]])) {
+              if (is_async_route) {
                 task = private$dispatch_async(request, response, handler_id, mw_called)
-              } else if (isTRUE(private$route_table$defer[[handler_id]])) {
+              } else if (is_defer_route) {
                 deferred = private$dispatch_deferred(request, response, handler_id, mw_called)
               } else {
                 FUN = private$route_table$handlers[[handler_id]]
@@ -1436,6 +1456,7 @@ Application = R6::R6Class(
     plugin_seq = 0L,
     coordinator_worker_plugin_states = NULL,
     has_lazy_body = FALSE,
+    has_schema = FALSE,
     lazy_body_methods = NULL,
     shared_list = NULL,
     metrics_env = NULL,
@@ -1939,7 +1960,10 @@ Application = R6::R6Class(
         FUN = FUN,
         req_data = req_data,
         res_data = res_data,
-        worker_ctx = worker_ctx
+        worker_ctx = worker_ctx,
+        route_schema = if (!isTRUE(private$route_table$parse_body[[handler_id]])) {
+          private$route_table$schema[[handler_id]]
+        } else NULL
       )
       task = tryCatch(
         adapter$submit(private$exec_state, .worker_expr, args, timeout = timeout),

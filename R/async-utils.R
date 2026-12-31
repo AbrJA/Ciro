@@ -124,6 +124,9 @@
           rm(".ciro_lazy_decode", envir = request$context)
         }
       }
+      if (!is.null(route_schema)) {
+        Ciro:::.validate_worker_body(request, route_schema)
+      }
       if (!is.null(worker_ctx)) {
         wctx = Ciro:::.worker_context_ensure(worker_ctx[[1L]], worker_ctx[[2L]])
         if (!is.null(wctx) && !is.null(wctx$state)) {
@@ -207,6 +210,18 @@
         content_type = batch_content_type
       )
       k = length(reqs)
+      body_schema = NULL
+      if (!is.null(route_schema)) {
+        rs_norm = Ciro:::.normalize_route_schema(route_schema)
+        body_schema = rs_norm$body
+      }
+      item_errors = vector("list", k)
+      if (!is.null(body_schema)) {
+        for (i in seq_len(k)) {
+          vres = Ciro:::.schema_validate(reqs[[i]], body_schema, body_schema, path = "#")
+          if (!vres$valid) item_errors[[i]] = vres$errors
+        }
+      }
       out = handler(reqs, ctx)
       valid = (is.list(out) || (is.atomic(out) && is.null(dim(out)))) &&
         length(out) == k
@@ -222,7 +237,16 @@
         if (!is.list(out)) {
           out = as.list(out)
         }
-        lapply(out, function(el) {
+        lapply(seq_len(k), function(i) {
+          if (!is.null(item_errors[[i]])) {
+            return(list(
+              kind = "response",
+              data = Ciro:::cpp_response_to_data(
+                Ciro:::.validation_error_response(item_errors[[i]])
+              )
+            ))
+          }
+          el = out[[i]]
           if (inherits(el, "Response")) {
             if (!is.null(el$stream)) {
               list(kind = "error", message = "streaming responses are not supported in batch handlers")

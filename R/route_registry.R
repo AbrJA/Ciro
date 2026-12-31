@@ -8,7 +8,7 @@
 
 .route_register = function(app, private, path, method, handler, match_mode,
                            async, stream, defer, timeout, parse_body,
-                           parse_body_missing, batch, guards) {
+                           parse_body_missing, batch, guards, schema = NULL) {
   checkmate::assert_string(path, min.chars = 1L, pattern = "^/")
   checkmate::assert_choice(method, private$supported_methods)
   checkmate::assert_function(handler, nargs = 2L)
@@ -48,10 +48,14 @@
     stop("parse_body = FALSE is only supported for asynchronous routes (async = TRUE)")
   }
 
+  schema_spec = .normalize_route_schema(schema)
   route_kind = NULL
   is_lazy_body = FALSE
   if (isTRUE(stream)) {
     handler = compiler::cmpfun(handler)
+    if (!is.null(schema_spec)) {
+      handler = .with_validation(handler, schema_spec)
+    }
     if (length(resolved_guards) > 0L) {
       handler = private$wrap_guards(handler, resolved_guards)
     }
@@ -68,8 +72,13 @@
       # keep the serialized handler payload small when the closure
       # captures its factory environment (which may contain the app)
       handler = .prune_handler_env(handler)
-    } else if (length(resolved_guards) > 0L) {
-      handler = private$wrap_guards(handler, resolved_guards)
+    } else {
+      if (!is.null(schema_spec)) {
+        handler = .with_validation(handler, schema_spec)
+      }
+      if (length(resolved_guards) > 0L) {
+        handler = private$wrap_guards(handler, resolved_guards)
+      }
     }
     if (is_async) {
       route_kind = "async"
@@ -98,13 +107,17 @@
     parse_body = isTRUE(parse_body),
     timeout = timeout,
     batch = batch_spec,
-    guards = resolved_guards
+    guards = resolved_guards,
+    schema = schema_spec
   )
   if (isTRUE(stream)) {
     app$stream_enabled = TRUE
   }
   if (isTRUE(async)) {
     app$async_enabled = TRUE
+  }
+  if (!is.null(schema_spec)) {
+    private$has_schema = TRUE
   }
   if (is_lazy_body) {
     private$has_lazy_body = TRUE

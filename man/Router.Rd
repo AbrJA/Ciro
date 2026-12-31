@@ -67,7 +67,8 @@ app$mount(api)
   timeout = NULL,
   parse_body = NULL,
   batch = NULL,
-  match = NULL
+  match = NULL,
+  schema = NULL
 )}
     \if{html}{\out{</div>}}
   }
@@ -83,6 +84,8 @@ app$mount(api)
       \item{\code{batch}}{Default \code{batch} configuration for routes in this router.}
       \item{\code{match}}{Default route matching mode (\code{"exact"}, \code{"partial"},
 \code{"regex"}).}
+      \item{\code{schema}}{Default route validation schema (see
+\code{Application$add_route()}).}
     }
     \if{html}{\out{</div>}}
   }
@@ -107,6 +110,7 @@ app$mount(api)
   parse_body = NULL,
   batch = NULL,
   guards = NULL,
+  schema = NULL,
   ...
 )}
     \if{html}{\out{</div>}}
@@ -125,6 +129,7 @@ app$mount(api)
       \item{\code{parse_body}}{Override \code{parse_body} flag for this route.}
       \item{\code{batch}}{Override \code{batch} configuration for this route.}
       \item{\code{guards}}{Additional guards concatenated after inherited guards.}
+      \item{\code{schema}}{Optional validation schema for this route.}
       \item{\code{...}}{Not used.}
     }
     \if{html}{\out{</div>}}

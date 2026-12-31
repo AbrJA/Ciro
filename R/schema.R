@@ -294,3 +294,153 @@
   }
   value
 }
+
+.normalize_route_schema = function(schema) {
+  if (is.null(schema)) return(NULL)
+  if (!is.list(schema)) {
+    stop("route 'schema' must be a list", call. = FALSE)
+  }
+  targets = c("body", "query", "params", "headers", "response",
+              "body_required")
+  if (any(names(schema) %in% targets)) {
+    unknown = setdiff(names(schema), targets)
+    if (length(unknown) > 0L) {
+      stop("unknown route schema target(s): ", paste(unknown, collapse = ", "),
+           call. = FALSE)
+    }
+    if (!is.null(schema$body_required) && !is.logical(schema$body_required)) {
+      stop("schema$body_required must be logical", call. = FALSE)
+    }
+    return(schema)
+  }
+  list(body = schema)
+}
+
+.validation_error_response = function(details,
+                                       message = "validation_failed") {
+  body = to_json_raw(list(error = message, details = details))
+  Response$new(
+    body = body,
+    content_type = "application/json",
+    status_code = 422L,
+    encode = identity
+  )
+}
+
+.validation_failed_500_response = function(details) {
+  body = to_json_raw(list(error = "response_validation_failed",
+                          details = details))
+  Response$new(
+    body = body,
+    content_type = "application/json",
+    status_code = 500L,
+    encode = identity
+  )
+}
+
+.validate_request_schema = function(request, schema, include_body = TRUE) {
+  schema = .normalize_route_schema(schema)
+  if (is.null(schema)) return(invisible(TRUE))
+  errors = list()
+  add_errors = function(res, prefix = NULL) {
+    if (length(res$errors) == 0L) return(invisible(NULL))
+    if (is.null(prefix)) {
+      errors <<- c(errors, res$errors)
+    } else {
+      for (e in res$errors) {
+        p = e$path
+        if (startsWith(p, "#/")) {
+          p = paste0("#/", prefix, substring(p, 2L))
+        } else if (identical(p, "#")) {
+          p = paste0("#/", prefix)
+        } else {
+          p = paste0("#/", prefix, "/", p)
+        }
+        errors[[length(errors) + 1L]] <<- list(path = p, message = e$message)
+      }
+    }
+    invisible(NULL)
+  }
+  if (isTRUE(include_body) && !is.null(schema$body)) {
+    body = request$body
+    empty = is.null(body) || (is.raw(body) && length(body) == 0L) ||
+      (is_string(body) && !nzchar(body))
+    body_required = !identical(schema$body_required, FALSE)
+    if (empty) {
+      if (body_required) {
+        errors[[length(errors) + 1L]] = list(
+          path = "#", message = "request body is required"
+        )
+      }
+    } else {
+      add_errors(.schema_validate(body, schema$body, schema$body, path = "#"))
+    }
+  }
+  if (!is.null(schema$query)) {
+    value = request$parameters_query
+    if (is.null(value)) value = list()
+    coerced = .schema_coerce(value, schema$query, schema$query)
+    res = .schema_validate(coerced, schema$query, schema$query, path = "#/query")
+    if (res$valid) request$parameters_query = coerced
+    add_errors(res)
+  }
+  if (!is.null(schema$params)) {
+    value = request$parameters_path
+    if (is.null(value)) value = list()
+    coerced = .schema_coerce(value, schema$params, schema$params)
+    res = .schema_validate(coerced, schema$params, schema$params, path = "#/params")
+    if (res$valid) request$parameters_path = coerced
+    add_errors(res)
+  }
+  if (!is.null(schema$headers)) {
+    value = request$headers
+    if (is.null(value)) value = list()
+    res = .schema_validate(value, schema$headers, schema$headers,
+                           path = "#/headers")
+    add_errors(res)
+  }
+  if (length(errors) > 0L) {
+    raise(.validation_error_response(errors))
+  }
+  invisible(TRUE)
+}
+
+.validate_worker_body = function(request, route_schema) {
+  schema = .normalize_route_schema(route_schema)
+  if (is.null(schema) || is.null(schema$body)) {
+    return(invisible(TRUE))
+  }
+  res = .schema_validate(request$body, schema$body, schema$body, path = "#")
+  if (!res$valid) {
+    raise(.validation_error_response(res$errors))
+  }
+  invisible(TRUE)
+}
+
+.validate_response_schema = function(request, response, private) {
+  rid = request$context$.ciro_route_id
+  if (is.null(rid)) return(invisible(TRUE))
+  schema = tryCatch(private$route_table$schema[[rid]], error = function(e) NULL)
+  if (is.null(schema) || is.null(schema$response)) return(invisible(TRUE))
+  if (!is.null(response$stream)) return(invisible(TRUE))
+  status = response$status_code
+  if (is.null(status) || is.na(status) || status < 200L || status >= 300L) {
+    return(invisible(TRUE))
+  }
+  res = .schema_validate(response$body, schema$response, schema$response, path = "#")
+  if (!res$valid) {
+    err = .pipeline_apply_error
+    bad = .validation_failed_500_response(res$errors)
+    .pipeline_adopt_response(response, bad)
+  }
+  invisible(TRUE)
+}
+
+.with_validation = function(handler, schema) {
+  force(handler)
+  force(schema)
+  function(request, response) {
+    .validate_request_schema(request, schema)
+    handler(request, response)
+  }
+}

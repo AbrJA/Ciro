@@ -303,6 +303,7 @@ parsing and response header emission.}
   parse_body = TRUE,
   batch = NULL,
   guards = NULL,
+  schema = NULL,
   ...
 )}
     \if{html}{\out{</div>}}
@@ -394,6 +395,13 @@ list mixing both. On asynchronous, deferred and batch routes guards
 run in the coordinator before dispatching/queueing work; on sync and
 streaming routes they run inline before the handler. \code{NULL} (default)
 adds no guard and leaves the C++ fast path untouched.}
+      \item{\code{schema}}{Optional request/response validation schema. Either a JSON
+Schema (validated as the request body) or a named list with targets
+\code{body}, \code{query}, \code{params}, \code{headers} and/or \code{response} (plus
+\code{body_required = FALSE} to allow empty bodies). Validation failures
+return \verb{422 Unprocessable Entity} with a structured JSON body
+\code{list(error = "validation_failed", details = ...)}. Query and path
+parameters are coerced to schema scalar types when valid.}
       \item{\code{...}}{Not used.}
     }
     \if{html}{\out{</div>}}

@@ -130,15 +130,18 @@ Router = R6::R6Class(
     #' @param batch Default `batch` configuration for routes in this router.
     #' @param match Default route matching mode (`"exact"`, `"partial"`,
     #'   `"regex"`).
+    #' @param schema Default route validation schema (see
+    #'   `Application$add_route()`).
     initialize = function(prefix = "", guards = NULL, async = NULL,
                           timeout = NULL, parse_body = NULL, batch = NULL,
-                          match = NULL) {
+                          match = NULL, schema = NULL) {
       checkmate::assert_string(prefix)
       .router_validate_guards(guards)
       if (!is.null(async)) checkmate::assert_flag(async)
       if (!is.null(timeout)) checkmate::assert_number(timeout, lower = 0, finite = TRUE)
       if (!is.null(parse_body)) checkmate::assert_flag(parse_body)
       if (!is.null(batch)) checkmate::assert_list(batch, names = "named")
+      if (!is.null(schema)) checkmate::assert_list(schema)
       if (!is.null(match)) match = match.arg(match, c("exact", "partial", "regex"))
       self$prefix = prefix
       self$guards = guards
@@ -147,6 +150,7 @@ Router = R6::R6Class(
       if (!is.null(timeout)) self$defaults$timeout = timeout
       if (!is.null(parse_body)) self$defaults$parse_body = parse_body
       if (!is.null(batch)) self$defaults$batch = batch
+      if (!is.null(schema)) self$defaults$schema = schema
       if (!is.null(match)) self$defaults$match = match
       self$routes = list()
       self$children = list()
@@ -165,11 +169,13 @@ Router = R6::R6Class(
     #' @param parse_body Override `parse_body` flag for this route.
     #' @param batch Override `batch` configuration for this route.
     #' @param guards Additional guards concatenated after inherited guards.
+    #' @param schema Optional validation schema for this route.
     #' @param ... Not used.
     #' @return `self` invisibly.
     add_route = function(path, method, handler, match = NULL, async = NULL,
                          stream = NULL, defer = NULL, timeout = NULL,
-                         parse_body = NULL, batch = NULL, guards = NULL, ...) {
+                         parse_body = NULL, batch = NULL, guards = NULL,
+                         schema = NULL, ...) {
       checkmate::assert_string(path, min.chars = 1L)
       checkmate::assert_choice(method, c("GET", "HEAD", "POST", "PUT",
                                          "DELETE", "OPTIONS", "PATCH"))
@@ -197,6 +203,10 @@ Router = R6::R6Class(
       if (!missing(batch) && !is.null(batch)) {
         checkmate::assert_list(batch, names = "named")
         options$batch = batch
+      }
+      if (!missing(schema) && !is.null(schema)) {
+        checkmate::assert_list(schema)
+        options$schema = schema
       }
       self$routes[[length(self$routes) + 1L]] = list(
         path = path,

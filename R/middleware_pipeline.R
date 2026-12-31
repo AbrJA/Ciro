@@ -133,6 +133,7 @@
 .pipeline_run_response_phase = function(app, private, request, response, mw_called,
                                         log_debug = NULL, log_trace = NULL,
                                         expanded = NULL) {
+  .validate_response_schema(request, response, private)
   if (is.null(log_debug) || is.null(log_trace)) {
     logger = app$logger
     level = logger$level_value

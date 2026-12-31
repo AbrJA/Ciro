@@ -250,7 +250,8 @@
     batch_shared = .batch_shared_list(app, private, items),
     batch_content_type = cfg$content_type,
     batch_lazy_decode = !isTRUE(private$route_table$parse_body[[handler_id]]),
-    worker_ctx = private$get_worker_ctx()
+    worker_ctx = private$get_worker_ctx(),
+    route_schema = private$route_table$schema[[handler_id]]
   )
   task = tryCatch(
     adapter$submit(

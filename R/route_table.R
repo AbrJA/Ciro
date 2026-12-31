@@ -11,12 +11,13 @@
   table$timeout = numeric(0)
   table$batch = list()
   table$guards = list()
+  table$schema = list()
   table
 }
 
 .route_table_add = function(table, handler, async = FALSE, defer = FALSE,
                              parse_body = TRUE, timeout = NULL, batch = NULL,
-                             guards = list()) {
+                             guards = list(), schema = NULL) {
   id = table$n + 1L
   table$handlers[[id]] = handler
   table$async[id] = isTRUE(async)
@@ -25,6 +26,7 @@
   table$timeout[id] = if (is.null(timeout)) NA_real_ else as.numeric(timeout)
   table$batch[id] = list(batch)
   table$guards[id] = list(guards)
+  table$schema[id] = list(schema)
   table$n = id
   id
 }
