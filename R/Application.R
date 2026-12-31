@@ -279,6 +279,8 @@ Application = R6::R6Class(
       private$mw_ids = character(0)
       private$mw_request_funs = list()
       private$mw_response_funs = list()
+      private$mw_request_order = integer(0)
+      private$mw_response_order = integer(0)
 
       for (mw in middleware) {
         self$append_middleware(mw)
@@ -965,7 +967,7 @@ Application = R6::R6Class(
         need_call_handler = TRUE
         if (n_mw > 0L) {
           if (expanded) {
-            for (id in seq_len(n_mw)) {
+            for (id in private$mw_request_order) {
               if (log_trace) {
                 logger$trace(
                   "",
@@ -985,7 +987,7 @@ Application = R6::R6Class(
               }
             }
           } else {
-            for (id in seq_len(n_mw)) {
+            for (id in private$mw_request_order) {
               if (log_trace) {
                 logger$trace(
                   "",
@@ -1443,6 +1445,8 @@ Application = R6::R6Class(
     mw_ids = NULL,
     mw_request_funs = NULL,
     mw_response_funs = NULL,
+    mw_request_order = integer(0),
+    mw_response_order = integer(0),
     default_mw = FALSE,
     response = NULL,
     pooled_request = NULL,

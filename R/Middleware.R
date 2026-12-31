@@ -31,6 +31,12 @@ Middleware = R6::R6Class(
     process_response = NULL,
     #' @field id Middleware id.
     id = NULL,
+    #' @field stage Execution stage: `"pre"` runs request middleware before the
+    #'   default middleware (e.g. rate limiting before body decoding),
+    #'   `"default"` preserves registration order semantics, and
+    #'   `"post_encode"` runs response middleware after encoding/compression
+    #'   (e.g. ETag/compression).
+    stage = "default",
     #' @description
     #' Creates middleware object
     #' @param process_request Modify `request` or `response` objects or  throw
@@ -40,18 +46,23 @@ Middleware = R6::R6Class(
     #'   exception using `[HTTPError]` helper. This function evaluate after
     #'   router handler called.
     #' @param id Middleware id.
+    #' @param stage Middleware execution stage: `"pre"`, `"default"` or
+    #'   `"post_encode"`.
     initialize = function(
       process_request  = function(request, response) TRUE,
       process_response = function(request, response) TRUE,
-      id = "Middleware") {
+      id = "Middleware",
+      stage = c("default", "pre", "post_encode")) {
 
         checkmate::assert_function(process_request, nargs = 2L)
         checkmate::assert_function(process_response, nargs = 2L)
         checkmate::assert_string(id)
+        stage = match.arg(stage)
 
         self$process_request  = process_request
         self$process_response = process_response
         self$id = id
+        self$stage = stage
     }
   )
 )

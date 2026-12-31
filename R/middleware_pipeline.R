@@ -7,6 +7,16 @@
   private$mw_request_funs = c(private$mw_request_funs, list(mw$process_request))
   private$mw_response_funs = c(private$mw_response_funs, list(mw$process_response))
   private$default_mw = FALSE
+  n = length(private$middleware)
+  stages = vapply(private$middleware, function(m) {
+    st = tryCatch(m$stage, error = function(e) NULL)
+    if (!is.character(st) || length(st) != 1L || is.na(st)) "default" else st
+  }, character(1))
+  ranks = match(stages, c("pre", "default", "post_encode"))
+  ranks[is.na(ranks)] = 2L
+  ids = seq_len(n)
+  private$mw_request_order = order(ranks, ids, method = "radix")
+  private$mw_response_order = order(ranks, -ids, method = "radix")
   invisible(app)
 }
 
@@ -144,9 +154,12 @@
     mw_ids = private$mw_ids
     default_fast = private$default_mw && length(resp_funs) == 1L &&
       isTRUE(cpp_response_fast(response))
-    # call in reverse order
-    for (k in seq_len(n_called)) {
-      id = mw_called[[n_called - k + 1L]]
+    order_ids = private$mw_response_order
+    if (is.null(order_ids) || length(order_ids) == 0L) {
+      order_ids = rev(seq_along(resp_funs))
+    }
+    order_ids = order_ids[order_ids %in% mw_called]
+    for (id in order_ids) {
       if (log_trace) {
         app$logger$trace(
           "",

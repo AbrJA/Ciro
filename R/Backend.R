@@ -86,6 +86,15 @@ BackendNanonext = R6::R6Class(
       set_request_fn = self$set_request
       convert_response_fn = self$convert_response
       app_priv = app$.__enclos_env__$private
+      assign_remote_fn = function(request, req) {
+        request$remote_addr = if (!is.null(req$remote_addr)) {
+          as.character(req$remote_addr)[1L]
+        } else NULL
+        request$remote_port = if (!is.null(req$remote_port)) {
+          suppressWarnings(as.integer(req$remote_port)[1L])
+        } else NULL
+        invisible(NULL)
+      }
       process_request_fn = app_priv$process_request_internal
       metrics = app_priv$metrics_env
       private$metrics = metrics
@@ -474,6 +483,7 @@ BackendNanonext = R6::R6Class(
           request_pool <<- Request$new()
         }
         request = request_pool
+        assign_remote_fn(request, req)
         response = app_priv$response
         res = tryCatch(
           cpp_http_sync(req, request, response, app, app_priv, headers_to_split,
@@ -693,6 +703,12 @@ BackendNanonext = R6::R6Class(
         if (is.null(private$max_multipart_parts)) -1L else as.integer(private$max_multipart_parts),
         if (is.null(private$max_multipart_header_bytes)) -1L else as.integer(private$max_multipart_header_bytes)
       )
+      request$remote_addr = if (!is.null(req$remote_addr)) {
+        as.character(req$remote_addr)[1L]
+      } else NULL
+      request$remote_port = if (!is.null(req$remote_port)) {
+        suppressWarnings(as.integer(req$remote_port)[1L])
+      } else NULL
       return(request)
     },
     #' @description

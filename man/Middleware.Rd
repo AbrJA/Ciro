@@ -32,6 +32,12 @@ Function is called after request is processed by handler.
 Usually \code{process_response} is used to perform logging, custom error handling, etc.}
 
     \item{\code{id}}{Middleware id.}
+
+    \item{\code{stage}}{Execution stage: \code{"pre"} runs request middleware before the
+default middleware (e.g. rate limiting before body decoding),
+\code{"default"} preserves registration order semantics, and
+\code{"post_encode"} runs response middleware after encoding/compression
+(e.g. ETag/compression).}
   }
   \if{html}{\out{</div>}}
 }
@@ -52,7 +58,8 @@ Usually \code{process_response} is used to perform logging, custom error handlin
     \preformatted{Middleware$new(
   process_request = function(request, response) TRUE,
   process_response = function(request, response) TRUE,
-  id = "Middleware"
+  id = "Middleware",
+  stage = c("default", "pre", "post_encode")
 )}
     \if{html}{\out{</div>}}
   }
@@ -66,6 +73,8 @@ router handler called.}
 exception using \verb{[HTTPError]} helper. This function evaluate after
 router handler called.}
       \item{\code{id}}{Middleware id.}
+      \item{\code{stage}}{Middleware execution stage: \code{"pre"}, \code{"default"} or
+\code{"post_encode"}.}
     }
     \if{html}{\out{</div>}}
   }

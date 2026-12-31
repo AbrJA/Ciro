@@ -72,6 +72,10 @@ Request = R6::R6Class(
     files = NULL,
     #' @field decode Function to decode body for the specific content type.
     decode = NULL,
+    #' @field remote_addr Remote client address, when provided by the backend.
+    remote_addr = NULL,
+    #' @field remote_port Remote client port, when provided by the backend.
+    remote_port = NULL,
     #' @description
     #' Creates Request object
     #' @param path Character with requested path. Always starts with `/`.
@@ -97,6 +101,8 @@ Request = R6::R6Class(
                           cookies = list(),
                           content_type = NULL,
                           decode = NULL,
+                          remote_addr = NULL,
+                          remote_port = NULL,
                           ...) {
       if (isTRUE(getOption('Ciro.runtime.asserts', TRUE))) {
         checkmate::assert_string(path, pattern = "^/")
@@ -116,6 +122,10 @@ Request = R6::R6Class(
       self$cookies = setNames(cookies, tolower(names(cookies)))
       self$content_type = content_type
       self$decode = decode
+      if (!is.null(remote_addr)) remote_addr = as.character(remote_addr)[1L]
+      if (!is.null(remote_port)) remote_port = suppressWarnings(as.integer(remote_port)[1L])
+      self$remote_addr = remote_addr
+      self$remote_port = remote_port
 
       self$parameters_path = list()
       self$files = list()
@@ -147,6 +157,8 @@ Request = R6::R6Class(
       self$parameters_path = list()
       self$files = list()
       self$decode = NULL
+      self$remote_addr = NULL
+      self$remote_port = NULL
       private$request_id = uuid::UUIDgenerate(TRUE)
       return(invisible(self))
     },

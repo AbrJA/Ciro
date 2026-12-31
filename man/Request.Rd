@@ -74,6 +74,10 @@ and response middleware (but not request middleware!).}
 the multipart body.}
 
     \item{\code{decode}}{Function to decode body for the specific content type.}
+
+    \item{\code{remote_addr}}{Remote client address, when provided by the backend.}
+
+    \item{\code{remote_port}}{Remote client port, when provided by the backend.}
   }
   \if{html}{\out{</div>}}
 }
@@ -125,6 +129,8 @@ the multipart body.}
   cookies = list(),
   content_type = NULL,
   decode = NULL,
+  remote_addr = NULL,
+  remote_port = NULL,
   ...
 )}
     \if{html}{\out{</div>}}
@@ -145,6 +151,8 @@ should be provided explicitly - they won't be derived from \code{headers}.}
       \item{\code{content_type}}{HTTP content type. \strong{Note} that \code{content_type}
 should be provided explicitly - it won't be derived from \code{headers}.}
       \item{\code{decode}}{Function to decode body for the specific content type.}
+      \item{\code{remote_addr}}{Remote client address, when provided by the backend.}
+      \item{\code{remote_port}}{Remote client port, when provided by the backend.}
       \item{\code{...}}{Not used at this moment.}
     }
     \if{html}{\out{</div>}}
