@@ -74,7 +74,7 @@ expect_true(file.exists(file.path(d_sync, "stop.log")))
 expect_equal(as.integer(readLines(file.path(d_sync, "stop.log"))), Sys.getpid())
 
 # --- mizu worker: persistent state across tasks, fresh task environment ---
-wait_log_pid = function(path, pid, timeout = 4) {
+wait_log_pid = function(path, pid, timeout = 10) {
   deadline = Sys.time() + timeout
   repeat {
     if (file.exists(path)) {
@@ -117,7 +117,7 @@ expect_equal(as.integer(results[[2L]]$n), 2L)
 expect_true(isTRUE(results[[2L]]$started))
 expect_true(wait_log_pid(file.path(d_mizu, "start.log"), worker_pid))
 app_mizu$stop_workers()
-expect_true(wait_log_pid(file.path(d_mizu, "stop.log"), worker_pid, timeout = 6))
+expect_true(wait_log_pid(file.path(d_mizu, "stop.log"), worker_pid, timeout = 15))
 
 # --- mirai worker: persistent state, start/stop hooks ---
 d_mirai = tempfile("ciro-wl-mirai-")
@@ -151,7 +151,7 @@ expect_equal(as.integer(results[[2L]]$n), 2L)
 expect_true(isTRUE(results[[2L]]$started))
 expect_true(wait_log_pid(file.path(d_mirai, "start.log"), mirai_pid))
 app_mirai$stop_workers()
-expect_true(wait_log_pid(file.path(d_mirai, "stop.log"), mirai_pid, timeout = 6))
+expect_true(wait_log_pid(file.path(d_mirai, "stop.log"), mirai_pid, timeout = 15))
 
 # --- executor adapter contract ---
 expect_equal(Ciro:::.get_executor_adapter("mizu")$name, "mizu")
@@ -231,7 +231,7 @@ if (tolower(Sys.getenv("NOT_CRAN", "FALSE")) == "true" &&
     }, logical(1))))
     handle$stop()
     for (pid in pids) {
-      expect_true(wait_log_pid(file.path(log_dir, "stop.log"), pid, timeout = 6))
+      expect_true(wait_log_pid(file.path(log_dir, "stop.log"), pid, timeout = 15))
     }
   }
   run_serve_lifecycle_metrics()

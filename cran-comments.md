@@ -19,7 +19,7 @@ generation, rate limiting and gzip compression middleware, together with the
 (`R CMD check --as-cran --no-manual Ciro_0.3.0.tar.gz` with
 `_R_CHECK_CRAN_INCOMING_REMOTE_=false` because the CRAN archive metadata
 endpoint timed out in the local network; local incoming feasibility checks
-passed. Full `NOT_CRAN=true` tinytest suite: 2500 assertions OK.)
+passed. Full `NOT_CRAN=true` tinytest suite: 2524 assertions OK.)
 
 ## Notes
 

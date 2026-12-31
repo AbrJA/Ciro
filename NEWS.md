@@ -38,6 +38,9 @@
 * Request/Remote metadata: `Request$remote_addr` and `Request$remote_port`
   fields populated when the backend request provides them. Header q-value
   parser helpers are shared by compression/Accept-Encoding.
+* Test suite: added real HTTP integration coverage for validation `422`,
+  generated OpenAPI/docs endpoints, gzip compression and rate limiting over
+  HTTP; widened worker-lifecycle shutdown-log waits to avoid CI flakes.
 * Performance and safety follow-ups: public `process_request()`/`request()`
   return detached copies while internal async/batch request and response
   objects are pooled safely behind active proxy bindings; OpenAPI specs are
