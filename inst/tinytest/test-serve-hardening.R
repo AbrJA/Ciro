@@ -50,7 +50,8 @@ expect_true("ready_file" %in% names(formals(BackendNanonext$public_methods$start
 expect_null(formals(BackendNanonext$public_methods$start)$ready_file)
 
 # update_shared keeps only the latest version per name
-bus_path = tempfile("ciro-test-bus-")
+bus_path = Ciro:::.ipc_tempfile("ciro-test-bus-")
+expect_true(nchar(paste0("ipc://", bus_path)) < 104L)
 bus = nanonext::socket("pub", listen = paste0("ipc://", bus_path))
 on.exit({
   try(close(bus), silent = TRUE)

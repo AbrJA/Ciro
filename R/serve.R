@@ -374,14 +374,14 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
 
   # Parent -> workers pub/sub bus (IPC) for hot shared-state updates and
   # custom messages (Application$on_message / CiroServe$broadcast).
-  bus_url = paste0("ipc://", tempfile("ciro-bus-"))
+  bus_url = paste0("ipc://", .ipc_tempfile("ciro-bus-"))
   bus_sock = tryCatch(nanonext::socket("pub", listen = bus_url), error = function(e) NULL)
   if (is.null(bus_sock)) {
     bus_url = NULL
   }
   metrics_urls = vapply(
     seq_len(workers),
-    function(i) paste0("ipc://", tempfile(sprintf("ciro-metrics-%d-", i))),
+    function(i) paste0("ipc://", .ipc_tempfile(sprintf("ciro-metrics-%d-", i))),
     character(1)
   )
   cleanup_bus = function() {

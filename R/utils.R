@@ -452,3 +452,17 @@ assert_http_header_value = function(value, label = "header value") {
   }
   NULL
 }
+
+# Short temporary path for NNG `ipc://` endpoints. On Unix these map to
+# Unix domain sockets; macOS limits the socket path to 104 bytes
+# (sockaddr_un.sun_path), which long tempdir() paths (especially on CI
+# runners) can exceed, failing with "Address invalid". Fall back to /tmp when
+# tempdir() is too long for the requested prefix.
+.ipc_tempfile = function(prefix = "ciro-") {
+  dir = tempdir()
+  budget = 100L - nchar("ipc://") - nchar(prefix) - 8L
+  if (.Platform$OS.type == "unix" && nchar(dir) > budget && dir.exists("/tmp")) {
+    dir = "/tmp"
+  }
+  tempfile(pattern = prefix, tmpdir = dir)
+}
