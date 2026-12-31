@@ -241,7 +241,7 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
 }
 
 # Internal startup shared by serve() and serve_background().
-.serve_start = function(app, port = 8080L, workers = 2L, n_workers = 1L,
+.serve_start = function(app, port = 8080L, workers = 2L, n_workers = NULL,
                         host = "0.0.0.0",
                         config_dir = file.path(tempdir(), "ciro-serve"),
                         nginx = NULL, startup_timeout = 30,
@@ -250,12 +250,12 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
   checkmate::assert_r6(app, classes = "Application")
   port = checkmate::assert_int(port, lower = 1L, upper = 65535L)
   workers = checkmate::assert_int(workers, lower = 1L)
-  n_workers = checkmate::assert_int(n_workers, lower = 1L)
+  n_workers = checkmate::assert_int(n_workers, lower = 1L, null.ok = TRUE)
   checkmate::assert_string(host)
   checkmate::assert_string(config_dir)
   checkmate::assert_flag(nginx, null.ok = TRUE)
   checkmate::assert_number(startup_timeout, lower = 1)
-  checkmate::assert_number(shutdown_timeout, lower = 0)
+  checkmate::assert_number(shutdown_timeout, lower = 0, finite = TRUE)
   checkmate::assert_string(log_level)
   checkmate::assert_r6(backend, classes = "BackendNanonext")
 
@@ -423,7 +423,8 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
                          control = list(spawn_worker = spawn_worker,
                                         read_pid = read_pid,
                                         pid_files = pid_files,
-                                        startup_timeout = startup_timeout))
+                                        startup_timeout = startup_timeout,
+                                        shutdown_timeout = shutdown_timeout))
   list(
     handle = handle,
     spawn_worker = spawn_worker,
@@ -477,8 +478,9 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
 #'   are bound to `port + 1`, `port + 2`, ...
 #' @param workers Number of worker processes (typically one per CPU core).
 #' @param n_workers Number of async executors (`mirai` daemons or `mizu`
-#'   pool) started inside each worker process. Ignored when the application
-#'   executor is `"sync"`.
+#'   pool) started inside each worker process. `NULL` (default) keeps the
+#'   application configuration (`Application$new(n_workers = ...)`). Ignored
+#'   when the application has no asynchronous routes.
 #' @param host Host the nginx proxy binds to (workers always bind to
 #'   `127.0.0.1`).
 #' @param config_dir Directory where the application RDS, worker specs,
@@ -513,7 +515,7 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
 #' @export
 #' @seealso [serve_background()], [Application]`$run()`
 #'
-serve = function(app, port = 8080L, workers = 2L, n_workers = 1L,
+serve = function(app, port = 8080L, workers = 2L, n_workers = NULL,
                  host = "0.0.0.0", config_dir = file.path(tempdir(), "ciro-serve"),
                  nginx = NULL, startup_timeout = 30,
                  shutdown_timeout = 30, log_level = "info",
@@ -541,30 +543,7 @@ serve = function(app, port = 8080L, workers = 2L, n_workers = 1L,
     if (cpp_shutdown_requested()) {
       # graceful shutdown: nginx stops accepting new clients first (SIGQUIT),
       # workers drain in-flight async/deferred requests on SIGTERM.
-      if (!is.null(handle$nginx_pid)) {
-        try(tools::pskill(handle$nginx_pid, 3L), silent = TRUE)
-      }
-      for (pid in handle$pids) {
-        if (!is.na(pid)) {
-          try(tools::pskill(pid, 15L), silent = TRUE)
-        }
-      }
-      deadline = Sys.time() + shutdown_timeout + 2
-      repeat {
-        alive = vapply(handle$pids, function(pid) {
-          !is.na(pid) && isTRUE(suppressWarnings(tools::pskill(pid, 0L)))
-        }, logical(1))
-        if (!any(alive) || Sys.time() >= deadline) break
-        Sys.sleep(0.1)
-      }
-      if (!is.null(handle$nginx_pid)) {
-        nginx_deadline = Sys.time() + min(shutdown_timeout, 30) + 2
-        repeat {
-          alive = isTRUE(suppressWarnings(tools::pskill(handle$nginx_pid, 0L)))
-          if (!alive || Sys.time() >= nginx_deadline) break
-          Sys.sleep(0.1)
-        }
-      }
+      handle$stop(timeout = shutdown_timeout + 2)
       return(invisible(handle))
     }
     if (isTRUE(supervise) && Sys.time() >= next_supervise) {
@@ -611,7 +590,7 @@ serve = function(app, port = 8080L, workers = 2L, n_workers = 1L,
 #' @export
 #' @seealso [serve()], [CiroServe]
 #'
-serve_background = function(app, port = 8080L, workers = 2L, n_workers = 1L,
+serve_background = function(app, port = 8080L, workers = 2L, n_workers = NULL,
                             host = "0.0.0.0",
                             config_dir = file.path(tempdir(), "ciro-serve"),
                             nginx = NULL, startup_timeout = 30,
@@ -659,6 +638,8 @@ CiroServe = R6::R6Class(
     control = NULL,
     #' @field shared Environment retaining shared objects sent to workers.
     shared = NULL,
+    #' @field stopped Whether `$stop()` was already called.
+    stopped = FALSE,
     #' @description
     #' Creates a CiroServe handle.
     #' @param pids Worker process ids.
@@ -685,6 +666,7 @@ CiroServe = R6::R6Class(
       self$metrics_urls = metrics_urls
       self$control = control
       self$shared = new.env(parent = emptyenv())
+      self$stopped = FALSE
     },
     #' @description
     #' Broadcasts an R object to every worker process. Workers invoke the
@@ -844,22 +826,37 @@ CiroServe = R6::R6Class(
       list(total = total, workers = workers_out)
     },
     #' @description
-    #' Stops nginx and all worker processes. By default sends `signal` (15 =
-    #' SIGTERM) and waits up to `timeout` seconds for the workers to exit so
-    #' their graceful drain can finish (`signal = 15L` asks workers to drain
-    #' in-flight requests before exiting).
-    #' @param signal Signal code.
+    #' Stops nginx and all worker processes. nginx receives `SIGQUIT` (graceful
+    #' shutdown on Unix; `signal` is used on Windows), workers receive `signal`
+    #' (15 = `SIGTERM`) to drain in-flight requests. When `wait = TRUE` the
+    #' method waits up to `timeout` seconds for workers to exit and releases
+    #' the IPC sockets; when `wait = FALSE` it only signals the processes and
+    #' keeps the IPC sockets open. Safe to call more than once.
+    #' @param signal Signal code sent to workers.
     #' @param wait Whether to wait for the worker processes to exit.
-    #' @param timeout Seconds to wait for workers when `wait = TRUE`.
-    stop = function(signal = 15L, wait = TRUE, timeout = 10) {
+    #' @param timeout Seconds to wait for workers when `wait = TRUE`; `NULL`
+    #'   (default) uses the configured `shutdown_timeout + 2` seconds.
+    stop = function(signal = 15L, wait = TRUE, timeout = NULL) {
       checkmate::assert_flag(wait)
-      checkmate::assert_number(timeout, lower = 0)
-      if (!is.null(self$nginx_pid)) {
-        tools::pskill(self$nginx_pid, signal)
+      checkmate::assert_number(timeout, lower = 0, null.ok = TRUE)
+      if (isTRUE(self$stopped)) {
+        return(invisible(self))
+      }
+      if (is.null(timeout)) {
+        timeout = if (!is.null(self$control$shutdown_timeout)) {
+          self$control$shutdown_timeout + 2
+        } else {
+          10
+        }
+      }
+      self$stopped = TRUE
+      nginx_signal = if (.Platform$OS.type == "windows") signal else 3L
+      if (!is.null(self$nginx_pid) && !is.na(self$nginx_pid)) {
+        try(tools::pskill(self$nginx_pid, nginx_signal), silent = TRUE)
       }
       for (pid in self$pids) {
         if (!is.na(pid)) {
-          tools::pskill(pid, signal)
+          try(tools::pskill(pid, signal), silent = TRUE)
         }
       }
       if (isTRUE(wait)) {
@@ -871,18 +868,18 @@ CiroServe = R6::R6Class(
           if (!any(alive) || Sys.time() >= deadline) break
           Sys.sleep(0.05)
         }
-      }
-      if (!is.null(self$bus)) {
-        try(close(self$bus), silent = TRUE)
-        self$bus = NULL
-      }
-      if (!is.null(self$bus_url) && startsWith(self$bus_url, "ipc://")) {
-        unlink(sub("^ipc://", "", self$bus_url))
-      }
-      if (!is.null(self$metrics_urls)) {
-        for (u in self$metrics_urls) {
-          if (startsWith(u, "ipc://")) {
-            unlink(sub("^ipc://", "", u))
+        if (!is.null(self$bus)) {
+          try(close(self$bus), silent = TRUE)
+          self$bus = NULL
+        }
+        if (!is.null(self$bus_url) && startsWith(self$bus_url, "ipc://")) {
+          unlink(sub("^ipc://", "", self$bus_url))
+        }
+        if (!is.null(self$metrics_urls)) {
+          for (u in self$metrics_urls) {
+            if (startsWith(u, "ipc://")) {
+              unlink(sub("^ipc://", "", u))
+            }
           }
         }
       }

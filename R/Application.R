@@ -1379,8 +1379,9 @@ Application = R6::R6Class(
       }
       checkmate::assert_int(n, lower = 1L)
       private$default_workers = n
-      if (!identical(self$executor, "sync")) {
-        adapter = .get_executor_adapter(self$executor)
+      executor = private$worker_executor()
+      if (!is.null(executor)) {
+        adapter = .get_executor_adapter(executor)
         adapter$start_workers(private$exec_state, self, private, n)
       }
       return(invisible(self))
@@ -1393,9 +1394,17 @@ Application = R6::R6Class(
     #'   and workers finish on their own. Default `5`.
     stop_workers = function(timeout = 5) {
       checkmate::assert_number(timeout, lower = 0)
-      if (!identical(self$executor, "sync")) {
-        adapter = .get_executor_adapter(self$executor)
-        try(adapter$stop_workers(private$exec_state, timeout = timeout), silent = TRUE)
+      executor = private$worker_executor()
+      if (!is.null(executor)) {
+        adapter = .get_executor_adapter(executor)
+        tryCatch(
+          adapter$stop_workers(private$exec_state, timeout = timeout),
+          error = function(e) {
+            self$logger$warn("", context = list(
+              message = paste("failed to stop workers:", conditionMessage(e))
+            ))
+          }
+        )
       }
       return(invisible(self))
     },
@@ -1792,6 +1801,17 @@ Application = R6::R6Class(
       private$coordinator_worker_ready = FALSE
       private$coordinator_worker_plugin_states = NULL
       invisible(NULL)
+    },
+    #------------------------------------------------------------------------
+    worker_executor = function() {
+      if (!identical(self$executor, "sync")) {
+        return(self$executor)
+      }
+      if (length(private$route_table$async) > 0L &&
+          any(private$route_table$async)) {
+        return("mirai")
+      }
+      NULL
     },
     #------------------------------------------------------------------------
     route_timeout = function(handler_id) {
@@ -2234,24 +2254,24 @@ Application = R6::R6Class(
       if (inherits(x, "HTTPErrorRaise")) {
         x = x$response
       }
-      if (inherits(x, "HTTPError")) {
-        res = Response$new(
-          body = x$body,
-          content_type = x$content_type,
-          headers = x$headers,
-          status_code = x$status_code,
-          encode = identity
+      if (!inherits(x, "HTTPError")) {
+        self$logger$error("",
+          context = list(
+            request_id = if (is.null(request)) NULL else request$id,
+            message = paste(as.character(error), collapse = "\n")
+          )
         )
-        res$body = self$HTTPError$encode(x$body)
-        return(res)
+        x = self$HTTPError$internal_server_error()
       }
-      self$logger$error("",
-        context = list(
-          request_id = request$id,
-          message = paste(as.character(error), collapse = "\n")
-        )
+      res = Response$new(
+        body = x$body,
+        content_type = x$content_type,
+        headers = x$headers,
+        status_code = x$status_code,
+        encode = identity
       )
-      return(self$HTTPError$internal_server_error())
+      res$body = self$HTTPError$encode(x$body)
+      res
     },
     #------------------------------------------------------------------------
     run_response_phase = function(request, response, mw_called, log_debug = NULL,

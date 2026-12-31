@@ -76,10 +76,6 @@ BackendNanonext = R6::R6Class(
       }
       app$logger$info("", context = list(port = port, endpoints = app$endpoints))
 
-      if (!identical(app$executor, "sync") && !is.null(n_workers)) {
-        app$start_workers(n_workers)
-      }
-
       tls_scheme = if (is.null(tls)) "http" else "https"
       url = sprintf("%s://%s:%d", tls_scheme, host, port)
 
@@ -89,6 +85,18 @@ BackendNanonext = R6::R6Class(
       process_request_fn = app_priv$process_request_internal
       metrics = app_priv$metrics_env
       private$metrics = metrics
+      internal_error_response = function(request = NULL) {
+        app_priv$task_error_to_response(app$HTTPError$internal_server_error(), request)
+      }
+      if (!isTRUE(background)) {
+        on.exit({
+          try(app$stop_workers(), silent = TRUE)
+          try(app_priv$shutdown_worker_context(), silent = TRUE)
+        }, add = TRUE)
+        if (!is.null(n_workers)) {
+          app$start_workers(n_workers)
+        }
+      }
       worker_state = if (!isTRUE(background)) {
         app_priv$ensure_coordinator_worker_state()
       } else {
@@ -207,7 +215,7 @@ BackendNanonext = R6::R6Class(
       # and streaming handlers push chunks from a producer function. Note:
       # nanonext hijacks streaming connections, so these responses use
       # chunked encoding and no HTTP keep-alive.
-      stream_handler_fn = function(conn, req) {
+      handle_stream_request = function(conn, req) {
         if (isTRUE(state$draining)) {
           metrics$rejected_503 = metrics$rejected_503 + 1L
           return(private$send_response(conn, draining_response))
@@ -234,13 +242,13 @@ BackendNanonext = R6::R6Class(
           app$logger$error("",
             context = list(request_id = request$id, message = conditionMessage(result))
           )
-          return(private$dispatch_response(conn, app$HTTPError$internal_server_error(), app, request))
+          return(private$dispatch_response(conn, internal_error_response(request), app, request))
         }
         if (inherits(result, "CiroBatchItem")) {
           batch_state = result$state
           batch_state$on_complete = function(response) {
             if (is.null(response)) {
-              response = app$HTTPError$internal_server_error()
+              response = internal_error_response(result$request)
             }
             on.exit(release_response_fn(response), add = TRUE)
             private$dispatch_response(conn, response, app, result$request)
@@ -262,7 +270,7 @@ BackendNanonext = R6::R6Class(
             }
             response = try(app$finalize_task(result, value), silent = TRUE)
             if (inherits(response, "try-error")) {
-              response = app$HTTPError$internal_server_error()
+              response = internal_error_response(result$request)
             }
             on.exit(release_response_fn(response), add = TRUE)
             private$dispatch_response(conn, response, app, result$request)
@@ -279,7 +287,7 @@ BackendNanonext = R6::R6Class(
             }
             response = try(app_priv$timeout_task(result), silent = TRUE)
             if (inherits(response, "try-error")) {
-              response = app$HTTPError$internal_server_error()
+              response = internal_error_response(result$request)
             }
             on.exit(release_response_fn(response), add = TRUE)
             private$dispatch_response(conn, response, app, result$request)
@@ -330,7 +338,7 @@ BackendNanonext = R6::R6Class(
             }
             response = try(app$finalize_deferred(result, value), silent = TRUE)
             if (inherits(response, "try-error")) {
-              response = app$HTTPError$internal_server_error()
+              response = internal_error_response(result$request)
             }
             on.exit(release_response_fn(response), add = TRUE)
             private$dispatch_response(conn, response, app, result$request)
@@ -343,7 +351,7 @@ BackendNanonext = R6::R6Class(
             def_state$timer = NULL
             response = try(app_priv$timeout_deferred(result), silent = TRUE)
             if (inherits(response, "try-error")) {
-              response = app$HTTPError$internal_server_error()
+              response = internal_error_response(result$request)
             }
             on.exit(release_response_fn(response), add = TRUE)
             private$dispatch_response(conn, response, app, result$request)
@@ -385,6 +393,21 @@ BackendNanonext = R6::R6Class(
         private$dispatch_response(conn, result, app, request)
         invisible()
       }
+      stream_handler_fn = function(conn, req) {
+        tryCatch(
+          handle_stream_request(conn, req),
+          error = function(e) {
+            app$logger$error("",
+              context = list(message = conditionMessage(e))
+            )
+            tryCatch(
+              private$send_response(conn, internal_error_response(NULL)),
+              error = function(e2) private$send_fallback_error(conn)
+            )
+            invisible(NULL)
+          }
+        )
+      }
       on_close_fn = function(conn) private$close_stream(conn$id)
       }
 
@@ -399,15 +422,17 @@ BackendNanonext = R6::R6Class(
       record_wire = function(wire) {
         if (is.list(wire) && !is.null(wire$status)) {
           status = wire$status
-          if (status >= 500L) {
-            metrics$status_5xx = metrics$status_5xx + 1L
-          } else if (status >= 400L) {
-            metrics$status_4xx = metrics$status_4xx + 1L
+          if (is.numeric(status) && length(status) == 1L && !is.na(status)) {
+            if (status >= 500L) {
+              metrics$status_5xx = metrics$status_5xx + 1L
+            } else if (status >= 400L) {
+              metrics$status_4xx = metrics$status_4xx + 1L
+            }
           }
         }
         wire
       }
-      sync_handler_fn = function(req) {
+      sync_handler_impl = function(req) {
         if (isTRUE(state$draining)) {
           metrics$rejected_503 = metrics$rejected_503 + 1L
           metrics$status_5xx = metrics$status_5xx + 1L
@@ -486,6 +511,19 @@ BackendNanonext = R6::R6Class(
         }
         record_wire(wire)
       }
+      sync_handler_fn = function(req) {
+        tryCatch(
+          sync_handler_impl(req),
+          error = function(e) {
+            app$logger$error("", context = list(message = conditionMessage(e)))
+            record_wire(list(
+              status = 500L,
+              headers = c("Content-Type" = "text/plain; charset=utf-8"),
+              body = "500 Internal Server Error"
+            ))
+          }
+        )
+      }
       }
 
       if (use_global_stream) {
@@ -560,8 +598,8 @@ BackendNanonext = R6::R6Class(
       cat(sprintf("Serving at %s - press Ctrl+C to stop\n", url))
       cpp_install_shutdown_handler()
       on.exit(try(cpp_uninstall_shutdown_handler(), silent = TRUE), add = TRUE)
+      on.exit(try(private$close_all_streams(), silent = TRUE), add = TRUE)
       on.exit(try(server$close(), silent = TRUE), add = TRUE)
-      on.exit(try(app_priv$shutdown_worker_context(), silent = TRUE), add = TRUE)
       drain_deadline = NA_real_
       repeat {
         later::run_now(0.05)
@@ -570,19 +608,26 @@ BackendNanonext = R6::R6Class(
           drain_deadline = as.numeric(Sys.time()) + shutdown_timeout
           app$logger$info(
             "",
-            context = sprintf("shutdown requested - draining %d in-flight request(s)", metrics$in_flight)
+            context = sprintf(
+              "shutdown requested - draining %d in-flight request(s) and %d active stream(s)",
+              metrics$in_flight, private$stream_count
+            )
           )
           try(app_priv$flush_batches(), silent = TRUE)
         }
         if (isTRUE(state$draining)) {
-          if (metrics$in_flight == 0L) {
+          active_streams = private$stream_count
+          if (metrics$in_flight == 0L && active_streams == 0L) {
             later::run_now(0.02)
             break
           }
           if (as.numeric(Sys.time()) >= drain_deadline) {
             app$logger$warn(
               "",
-              context = sprintf("shutdown timeout reached with %d in-flight request(s)", metrics$in_flight)
+              context = sprintf(
+                "shutdown timeout reached with %d in-flight request(s) and %d active stream(s)",
+                metrics$in_flight, active_streams
+              )
             )
             try(app$stop_workers(timeout = 0.1), silent = TRUE)
             break
@@ -707,7 +752,8 @@ BackendNanonext = R6::R6Class(
     metrics = NULL,
     record_status = function(status) {
       metrics = private$metrics
-      if (is.null(metrics) || is.null(status) || is.na(status)) {
+      if (is.null(metrics) || is.null(status) ||
+          !is.numeric(status) || length(status) != 1L || is.na(status)) {
         return(invisible(NULL))
       }
       if (status >= 500L) {
@@ -717,10 +763,44 @@ BackendNanonext = R6::R6Class(
       }
       invisible(NULL)
     },
+    send_fallback_error = function(conn) {
+      tryCatch({
+        conn$set_status(500L)
+        conn$set_header("Content-Type", "text/plain; charset=utf-8")
+        conn$set_header("Connection", "close")
+        conn$send("500 Internal Server Error")
+      }, error = function(e) NULL)
+      try(conn$close(), silent = TRUE)
+      invisible(NULL)
+    },
     send_response = function(conn, response) {
-      private$record_status(response$status_code)
-      wire = self$convert_response(response)
+      if (inherits(response, "Response")) {
+        private$record_status(response$status_code)
+      } else {
+        private$record_status(500L)
+      }
+      wire = tryCatch({
+        if (!inherits(response, "Response")) {
+          stop("not a Response object")
+        }
+        self$convert_response(response)
+      }, error = function(e) NULL)
+      if (is.null(wire) || !is.list(wire)) {
+        wire = list(
+          status = 500L,
+          headers = c("Content-Type" = "text/plain; charset=utf-8",
+                      "Connection" = "close"),
+          body = "500 Internal Server Error"
+        )
+      }
+      status = wire$status
+      if (is.null(status) || !is.numeric(status) || length(status) != 1L || is.na(status)) {
+        status = 500L
+      }
       headers = wire$headers
+      if (is.null(headers)) {
+        headers = character(0)
+      }
       # chunked transfer encoding is managed by the server - these headers
       # must not be forwarded
       headers = headers[!tolower(names(headers)) %in% c("content-length", "transfer-encoding")]
@@ -731,17 +811,19 @@ BackendNanonext = R6::R6Class(
       }
       body = wire$body
       if (is.null(body)) {
-        body = character()
-      }
-      if (length(body) == 0L) {
         body = ""
       }
-      conn$set_status(wire$status)
-      for (i in seq_along(headers)) {
-        conn$set_header(names(headers)[[i]], headers[[i]])
+      if (is.character(body)) {
+        body = paste0(body, collapse = "")
       }
-      conn$send(body)
-      conn$close()
+      tryCatch({
+        conn$set_status(as.integer(status))
+        for (i in seq_along(headers)) {
+          conn$set_header(names(headers)[[i]], headers[[i]])
+        }
+        conn$send(body)
+      }, error = function(e) NULL)
+      try(conn$close(), silent = TRUE)
       invisible()
     },
     dispatch_response = function(conn, response, app, request = NULL) {
@@ -837,7 +919,10 @@ BackendNanonext = R6::R6Class(
               # regular 500 response
               try(stream$abort(), silent = TRUE)
               failed_before_sent <<- TRUE
-              private$send_response(conn, app$HTTPError$internal_server_error())
+              internal_error = app$.__enclos_env__$private$task_error_to_response(
+                app$HTTPError$internal_server_error(), request
+              )
+              private$send_response(conn, internal_error)
             }
           }
           invisible(NULL)

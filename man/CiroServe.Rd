@@ -32,6 +32,8 @@ the nginx proxy, and provides \verb{$stop()}, \verb{$metrics()}, \verb{$broadcas
     \item{\code{control}}{Internal worker control closures used by \verb{$reload()}.}
 
     \item{\code{shared}}{Environment retaining shared objects sent to workers.}
+
+    \item{\code{stopped}}{Whether \verb{$stop()} was already called.}
   }
   \if{html}{\out{</div>}}
 }
@@ -197,21 +199,24 @@ entries with \code{port}, \code{pid}, \code{metrics} and \code{error}).
 \if{html}{\out{<a id="method-CiroServe-stop"></a>}}
 \if{latex}{\out{\hypertarget{method-CiroServe-stop}{}}}
 \subsection{\code{CiroServe$stop()}}{
-  Stops nginx and all worker processes. By default sends \code{signal} (15 =
-SIGTERM) and waits up to \code{timeout} seconds for the workers to exit so
-their graceful drain can finish (\code{signal = 15L} asks workers to drain
-in-flight requests before exiting).
+  Stops nginx and all worker processes. nginx receives \code{SIGQUIT} (graceful
+shutdown on Unix; \code{signal} is used on Windows), workers receive \code{signal}
+(15 = \code{SIGTERM}) to drain in-flight requests. When \code{wait = TRUE} the
+method waits up to \code{timeout} seconds for workers to exit and releases
+the IPC sockets; when \code{wait = FALSE} it only signals the processes and
+keeps the IPC sockets open. Safe to call more than once.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
-    \preformatted{CiroServe$stop(signal = 15L, wait = TRUE, timeout = 10)}
+    \preformatted{CiroServe$stop(signal = 15L, wait = TRUE, timeout = NULL)}
     \if{html}{\out{</div>}}
   }
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{signal}}{Signal code.}
+      \item{\code{signal}}{Signal code sent to workers.}
       \item{\code{wait}}{Whether to wait for the worker processes to exit.}
-      \item{\code{timeout}}{Seconds to wait for workers when \code{wait = TRUE}.}
+      \item{\code{timeout}}{Seconds to wait for workers when \code{wait = TRUE}; \code{NULL}
+(default) uses the configured \code{shutdown_timeout + 2} seconds.}
     }
     \if{html}{\out{</div>}}
   }

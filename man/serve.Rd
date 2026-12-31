@@ -8,7 +8,7 @@ serve(
   app,
   port = 8080L,
   workers = 2L,
-  n_workers = 1L,
+  n_workers = NULL,
   host = "0.0.0.0",
   config_dir = file.path(tempdir(), "ciro-serve"),
   nginx = NULL,
@@ -30,8 +30,9 @@ are bound to \code{port + 1}, \code{port + 2}, ...}
 \item{workers}{Number of worker processes (typically one per CPU core).}
 
 \item{n_workers}{Number of async executors (\code{mirai} daemons or \code{mizu}
-pool) started inside each worker process. Ignored when the application
-executor is \code{"sync"}.}
+pool) started inside each worker process. \code{NULL} (default) keeps the
+application configuration (\code{Application$new(n_workers = ...)}). Ignored
+when the application has no asynchronous routes.}
 
 \item{host}{Host the nginx proxy binds to (workers always bind to
 \verb{127.0.0.1}).}
