@@ -1,21 +1,23 @@
 # Shared HTTP header parsing helpers (q-values, encodings).
 
-# Parses a comma-separated header with optional q-values and returns a
-# data.frame with lowercased tokens and numeric weights in preference order
-# (highest q first, preserving header order for ties).
+# Parses a comma-separated header with optional q-values and returns a list
+# with lowercased tokens and numeric weights in preference order (highest q
+# first, preserving header order for ties). Returns plain vectors instead of
+# a data.frame to keep this per-response header path allocation-light.
 .parse_q_list = function(header, default_q = 1) {
+  empty = list(token = character(0), q = numeric(0))
   if (is.null(header) || length(header) == 0L) {
-    return(data.frame(token = character(0), q = numeric(0),
-                      stringsAsFactors = FALSE))
+    return(empty)
   }
   raw = paste(as.character(header), collapse = ",")
   if (!nzchar(trimws(raw))) {
-    return(data.frame(token = character(0), q = numeric(0),
-                      stringsAsFactors = FALSE))
+    return(empty)
   }
   pieces = strsplit(raw, ",", fixed = TRUE)[[1L]]
-  tokens = character(0)
-  weights = numeric(0)
+  n = length(pieces)
+  tokens = character(n)
+  weights = numeric(n)
+  k = 0L
   for (piece in pieces) {
     piece = trimws(piece)
     if (!nzchar(piece)) next
@@ -36,15 +38,19 @@
         }
       }
     }
-    tokens = c(tokens, token)
-    weights = c(weights, q)
+    k = k + 1L
+    tokens[k] = token
+    weights[k] = q
   }
-  if (length(tokens) == 0L) {
-    return(data.frame(token = character(0), q = numeric(0),
-                      stringsAsFactors = FALSE))
+  if (k == 0L) {
+    return(empty)
+  }
+  if (k < n) {
+    tokens = tokens[seq_len(k)]
+    weights = weights[seq_len(k)]
   }
   ord = order(-weights, seq_along(tokens), method = "radix")
-  data.frame(token = tokens[ord], q = weights[ord], stringsAsFactors = FALSE)
+  list(token = tokens[ord], q = weights[ord])
 }
 
 .parse_accept_encoding = function(header) {
@@ -55,7 +61,7 @@
 # encoding is explicitly rejected or rejected by a wildcard.
 .encoding_q = function(header, encoding = "gzip") {
   parsed = .parse_accept_encoding(header)
-  if (nrow(parsed) == 0L) {
+  if (length(parsed$token) == 0L) {
     return(0)
   }
   enc = tolower(encoding)

@@ -171,5 +171,5 @@ Priority-ordered; see `UPGRADE-PLAN.md` for the working plan with code.
 3. **[P1 · DONE in Phase 3]** C3 — mizu private promise-field access replaced with the public `promises::then(promises::as.promise(task))` path; nanonext hook detection cached and documented (`.keep`/`.unresolved` verified exported).
 4. **[P1 · DONE in Phase 4]** H1 (re-classified: IETF delta-seconds is correct; naming/comment/test improved), H2 status validation in `json()`/`text()`, H5 NA-safe URL helpers, H9 CRLF-separated `Set-Cookie` lines.
 5. **[P1 · DONE in Phase 5]** H3/H4/H6/H7 — dead code and tests removed, minimal roxygen imports (NAMESPACE regenerated), schema `items` condition + dead assignment fixed, `call. = FALSE` everywhere user-facing; unified `.pipeline_copy_response`/`.pipeline_adopt_response`; added dispatch-strategy comment to `Application$process_request()`.
-6. **[P2]** P1, P2 — vectorize router build & q-list parse; T2 align uvr/R version pins; T3 delete stale tarball.
+6. **[P2 · DONE in Phase 6]** P1/P2 — preallocated router template build, list-based `.parse_q_list` (no data.frame); T2 uvr.toml `r_version` aligned locally (file is gitignored); T3 stale tarball removed.
 7. **[P2]** Add valgrind/rchk + benchmark CI job (T1); re-run `R CMD check --as-cran` on R 4.3–4.6 with `NOT_CRAN=true` before CRAN submission.

@@ -190,31 +190,21 @@ already validated control-char-free in `cpp_format_cookies`). Test added in
 
 ---
 
-## Phase 6 — Performance & build hygiene (P1, P2, T2, T3)
+## Phase 6 — Performance & build hygiene (P1, P2, T2, T3) — DONE
 
-1. `R/Router.R:141-152` — preallocate:
+1. `R/Router.R` `build_router()` — template vectors are now preallocated
+   (count pass + index fill) instead of growing with `c()` inside the loop.
+2. `R/http_utils.R` — `.parse_q_list()` returns
+   `list(token = character(), q = numeric())` built with preallocated vectors
+   (no `data.frame()` allocation, no `c()`-growth); `.encoding_q()` updated to
+   `length(parsed$token)` (test-phase3-infra assertions only use `$token`/`$q`).
+3. `uvr.toml` `r_version` aligned to `>=4.3.0` (dev-only file: it is
+   `.gitignore`d, so this change is local to the working copy; the lockfile
+   still pins R 4.6.1). CI coverage for R 4.3 remains a Phase 7 follow-up.
+4. Deleted the stale `Ciro_0.1.1.tar.gz` from the working copy (untracked;
+   `Ciro*.tar.gz` is already in `.gitignore`).
 
-```r
-n = length(partial)
-tmpl_prefixes = character(n); tmpl_templates = character(n); tmpl_ids = integer(n)
-k = 0L
-for (pfx in names(partial)) {
-  patterns = partial[[pfx]][["patterns"]]
-  if (is.null(patterns)) next
-  patterns = as.list(patterns)
-  for (pattern in names(patterns)) {
-    k = k + 1L
-    tmpl_prefixes[k] = pfx
-    tmpl_templates[k] = as.character(patterns[[pattern]][["template"]])
-    tmpl_ids[k] = as.integer(patterns[[pattern]][["id"]])
-  }
-}
-length(tmpl_prefixes) = length(tmpl_templates) = length(tmpl_ids) = k
-```
-
-2. `R/http_utils.R` — return `list(token = character(), q = numeric())` from `.parse_q_list` (callers `.encoding_q` only index `$token`/`$q`); avoid `data.frame()` and `c()`-growth.
-3. Align `uvr.toml` `r_version` with `DESCRIPTION` (`>=4.3.0`) and add a CI matrix entry that runs the FULL `NOT_CRAN=true` suite on oldrel-1 (not just CRAN-style check) — this is how C1/C2-class bugs escape.
-4. Delete `Ciro_0.1.1.tar.gz` from the repo and add `*.tar.gz` to `.gitignore`.
+Full suite after the change: 2,217 assertions OK, 0 failures.
 
 ---
 

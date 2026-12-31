@@ -138,16 +138,30 @@ PathRouter = R6::R6Class(
       tmpl_prefixes = character(0)
       tmpl_templates = character(0)
       tmpl_ids = integer(0)
+      n_tmpl = 0L
       for (pfx in names(partial)) {
         patterns = partial[[pfx]][["patterns"]]
-        if (is.null(patterns)) {
-          next
+        if (!is.null(patterns)) {
+          n_tmpl = n_tmpl + length(patterns)
         }
-        patterns = as.list(patterns)
-        for (pattern in names(patterns)) {
-          tmpl_prefixes = c(tmpl_prefixes, pfx)
-          tmpl_templates = c(tmpl_templates, as.character(patterns[[pattern]][["template"]]))
-          tmpl_ids = c(tmpl_ids, as.integer(patterns[[pattern]][["id"]]))
+      }
+      if (n_tmpl > 0L) {
+        tmpl_prefixes = character(n_tmpl)
+        tmpl_templates = character(n_tmpl)
+        tmpl_ids = integer(n_tmpl)
+        k = 0L
+        for (pfx in names(partial)) {
+          patterns = partial[[pfx]][["patterns"]]
+          if (is.null(patterns)) {
+            next
+          }
+          patterns = as.list(patterns)
+          for (pattern in names(patterns)) {
+            k = k + 1L
+            tmpl_prefixes[k] = pfx
+            tmpl_templates[k] = as.character(patterns[[pattern]][["template"]])
+            tmpl_ids[k] = as.integer(patterns[[pattern]][["id"]])
+          }
         }
       }
 
