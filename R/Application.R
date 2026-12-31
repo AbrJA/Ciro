@@ -377,112 +377,13 @@ Application = R6::R6Class(
                          async = NULL, stream = FALSE, defer = FALSE,
                          timeout = NULL, parse_body = TRUE, batch = NULL,
                          guards = NULL, ...) {
-      parse_body_missing = missing(parse_body)
-      checkmate::assert_string(path, min.chars = 1L, pattern = "^/")
-      checkmate::assert_choice(method, private$supported_methods)
-      checkmate::assert_function(handler, nargs = 2L)
-      checkmate::assert_flag(async, null.ok = TRUE)
-      checkmate::assert_flag(stream)
-      checkmate::assert_flag(defer)
-      checkmate::assert_number(timeout, lower = 0, finite = TRUE, null.ok = TRUE)
-      checkmate::assert_flag(parse_body)
-      if (!is.null(batch) && parse_body_missing) {
-        parse_body = FALSE
-      }
-      if (!is.null(batch) && (isTRUE(stream) || isTRUE(defer))) {
-        stop("batch is only supported for asynchronous routes (async = TRUE)")
-      }
-      if (isTRUE(stream) && isTRUE(async)) {
-        stop("streaming handlers cannot run asynchronously: use stream = TRUE with async = FALSE or omit async")
-      }
-      if (isTRUE(defer) && (isTRUE(stream) || isTRUE(async))) {
-        stop("deferred handlers cannot be combined with stream = TRUE or async = TRUE")
-      }
-      match = match.arg(match)
-      resolved_guards = private$resolve_guards(guards)
-      is_async = if (is.null(async)) !identical(self$executor, "sync") else isTRUE(async)
-      batch_spec = NULL
-      if (!is.null(batch)) {
-        if (!is_async || isTRUE(stream) || isTRUE(defer)) {
-          stop("batch is only supported for asynchronous routes (async = TRUE)")
-        }
-        batch_spec = .batch_parse_config(batch, self$content_type)
-      }
-
-      # Validate route mode before mutating router or table state
-      if ((isTRUE(stream) || isTRUE(defer)) && !isTRUE(parse_body)) {
-        stop("parse_body = FALSE is only supported for asynchronous routes (async = TRUE)")
-      }
-      if (!isTRUE(parse_body) && !isTRUE(stream) && !isTRUE(defer) && !is_async) {
-        stop("parse_body = FALSE is only supported for asynchronous routes (async = TRUE)")
-      }
-
-      route_kind = NULL
-      is_lazy_body = FALSE
-      if (isTRUE(stream)) {
-        self$stream_enabled = TRUE
-        handler = compiler::cmpfun(handler)
-        if (length(resolved_guards) > 0L) {
-          handler = private$wrap_guards(handler, resolved_guards)
-        }
-        route_kind = "stream"
-      } else if (isTRUE(defer)) {
-        handler = compiler::cmpfun(handler)
-        route_kind = "defer"
-      } else {
-        if (!isTRUE(parse_body)) {
-          is_lazy_body = TRUE
-        }
-        handler = compiler::cmpfun(handler)
-        if (is_async) {
-          # keep the serialized handler payload small when the closure
-          # captures its factory environment (which may contain the app)
-          handler = .prune_handler_env(handler)
-        } else if (length(resolved_guards) > 0L) {
-          handler = private$wrap_guards(handler, resolved_guards)
-        }
-        if (is_async) {
-          route_kind = "async"
-        }
-        if (isTRUE(async)) {
-          self$async_enabled = TRUE
-        }
-      }
-
-      # Add router if not exists, then register in the SoA route table
-      router = private$routes[[method]]
-      if (is.null(router)) {
-        router = PathRouter$new()
-        private$routes[[method]] = router
-      }
-      table = private$route_table
-      id = table$n + 1L
-      router$add_path(path, match, id)
-      private$route_ptrs[[method]] = router$get_ptr()
-      is_async_route = if (isTRUE(stream) || isTRUE(defer)) FALSE else is_async
-      .route_table_add(
-        table,
-        handler = handler,
-        async = is_async_route,
-        defer = isTRUE(defer),
-        stream = isTRUE(stream),
-        parse_body = isTRUE(parse_body),
-        timeout = timeout,
-        batch = batch_spec,
-        guards = resolved_guards,
-        method = method,
-        path = path,
-        match = match
+      .route_register(
+        self, private, path = path, method = method, handler = handler,
+        match_mode = match, async = async, stream = stream, defer = defer,
+        timeout = timeout, parse_body = parse_body,
+        parse_body_missing = missing(parse_body), batch = batch,
+        guards = guards
       )
-      if (is_lazy_body) {
-        private$has_lazy_body = TRUE
-        private$lazy_body_methods[[method]] = TRUE
-      }
-      if (!is.null(route_kind)) {
-        private$stream_routes[[length(private$stream_routes) + 1L]] = list(
-          path = path, method = method, match = match, kind = route_kind
-        )
-      }
       return(invisible(self))
     },
     #' @description
@@ -501,11 +402,12 @@ Application = R6::R6Class(
     #' @param ... Passed to `Application$add_route()` (for example
     #'   `async = TRUE` or `stream = TRUE`).
     #' @param add_head Adds HEAD method.
-    add_get = function(path, handler, match = c("exact", "partial", "regex"), ..., add_head = TRUE) {
+    add_get = function(path, handler, match = c("exact", "partial", "regex"),
+                       add_head = TRUE, ...) {
+      self$add_route(path, "GET", handler, match, ...)
       if (isTRUE(add_head)) {
         self$add_route(path, "HEAD", handler, match, ...)
       }
-      self$add_route(path, "GET", handler, match, ...)
       return(invisible(self))
     },
     #' @description
@@ -525,6 +427,56 @@ Application = R6::R6Class(
     #'   `async = TRUE` or `stream = TRUE`).
     add_post = function(path, handler, match = c("exact", "partial", "regex"), ...) {
       self$add_route(path, "POST", handler, match, ...)
+      return(invisible(self))
+    },
+    #' @description
+    #' Shorthand to `Application$add_route()` with `PUT` method.
+    #' @param path Endpoint path.
+    #' @param handler Handler function `function(request, response)`.
+    #' @param match Route matching mode (`"exact"`, `"partial"` or `"regex"`).
+    #' @param ... Passed to `Application$add_route()`.
+    add_put = function(path, handler, match = c("exact", "partial", "regex"), ...) {
+      self$add_route(path, "PUT", handler, match, ...)
+      return(invisible(self))
+    },
+    #' @description
+    #' Shorthand to `Application$add_route()` with `DELETE` method.
+    #' @param path Endpoint path.
+    #' @param handler Handler function `function(request, response)`.
+    #' @param match Route matching mode (`"exact"`, `"partial"` or `"regex"`).
+    #' @param ... Passed to `Application$add_route()`.
+    add_delete = function(path, handler, match = c("exact", "partial", "regex"), ...) {
+      self$add_route(path, "DELETE", handler, match, ...)
+      return(invisible(self))
+    },
+    #' @description
+    #' Shorthand to `Application$add_route()` with `PATCH` method.
+    #' @param path Endpoint path.
+    #' @param handler Handler function `function(request, response)`.
+    #' @param match Route matching mode (`"exact"`, `"partial"` or `"regex"`).
+    #' @param ... Passed to `Application$add_route()`.
+    add_patch = function(path, handler, match = c("exact", "partial", "regex"), ...) {
+      self$add_route(path, "PATCH", handler, match, ...)
+      return(invisible(self))
+    },
+    #' @description
+    #' Shorthand to `Application$add_route()` with `OPTIONS` method.
+    #' @param path Endpoint path.
+    #' @param handler Handler function `function(request, response)`.
+    #' @param match Route matching mode (`"exact"`, `"partial"` or `"regex"`).
+    #' @param ... Passed to `Application$add_route()`.
+    add_options = function(path, handler, match = c("exact", "partial", "regex"), ...) {
+      self$add_route(path, "OPTIONS", handler, match, ...)
+      return(invisible(self))
+    },
+    #' @description
+    #' Shorthand to `Application$add_route()` with `HEAD` method.
+    #' @param path Endpoint path.
+    #' @param handler Handler function `function(request, response)`.
+    #' @param match Route matching mode (`"exact"`, `"partial"` or `"regex"`).
+    #' @param ... Passed to `Application$add_route()`.
+    add_head = function(path, handler, match = c("exact", "partial", "regex"), ...) {
+      self$add_route(path, "HEAD", handler, match, ...)
       return(invisible(self))
     },
     #' @description
@@ -812,6 +764,9 @@ Application = R6::R6Class(
         request = private$pooled_request
         request$set_id()
         on.exit(private$pooled_request$reset())
+      }
+      if (isTRUE(private$routes_dirty)) {
+        private$rebuild_route_ptrs()
       }
       rid_enabled = isTRUE(private$request_id_enabled)
       if (rid_enabled) {
@@ -1443,13 +1398,7 @@ Application = R6::R6Class(
         cat("  <Middlewares>")
         cat("\n")
         for (m in mw) {
-          if (!identical(m$process_request, TRUE)) {
-            cat(" [request]")
-          }
-          if (!identical(m$process_response, TRUE)) {
-            cat("[response]")
-          }
-          cat(":", m$id)
+          cat(" [request][response]:", m$id)
           cat("\n")
         }
       }
@@ -1477,6 +1426,7 @@ Application = R6::R6Class(
   ),
   private = list(
     routes = NULL,
+    routes_dirty = TRUE,
     route_ptrs = NULL,
     route_table = NULL,
     batch_states = NULL,
@@ -1616,6 +1566,7 @@ Application = R6::R6Class(
           ptrs[[method]] = router$get_ptr()
         }
       }
+      private$routes_dirty = FALSE
       invisible(NULL)
     },
     #------------------------------------------------------------------------
@@ -1680,10 +1631,6 @@ Application = R6::R6Class(
       }
       allow = paste(allowed[matched], collapse = ", ")
       self$HTTPError$method_not_allowed(headers = list("Allow" = allow))
-    },
-    #------------------------------------------------------------------------
-    handler_is_async = function(handler_id) {
-      return(isTRUE(private$route_table$async[[handler_id]]))
     },
     #------------------------------------------------------------------------
     resolve_guards = function(guards) {
@@ -1921,49 +1868,11 @@ Application = R6::R6Class(
     },
     #------------------------------------------------------------------------
     timeout_task = function(task) {
-      state = task$state
-      if (!is.null(state) && isTRUE(state$completed)) {
-        if (!is.null(state$final_response)) {
-          return(state$final_response)
-        }
-        return(private$apply_request_id(task$request, self$HTTPError$gateway_timeout()))
-      }
-      if (!is.null(state)) {
-        state$completed = TRUE
-      }
-      request = task$request
-      response = tryCatch({
-        if (!private$executor_has_workers(task$executor)) {
-          private$rehydrate_executor(task$executor, task$worker_generation)
-          self$logger$warn("", context = list(
-            request_id = request$id,
-            message = "worker unavailable: no live workers at timeout"
-          ))
-          private$worker_unavailable_response(request)
-        } else {
-          private$metrics_env$timeouts_504 = private$metrics_env$timeouts_504 + 1L
-          private$task_error_to_response(self$HTTPError$gateway_timeout(), request)
-        }
-      }, error = function(e) private$task_error_to_response(e, request))
-      private$finalize_async_response(request, response, task$mw_called, state)
-    },
-    #------------------------------------------------------------------------
+      .coord_timeout_task(self, private, task)
+    },    #------------------------------------------------------------------------
     timeout_deferred = function(deferred) {
-      state = deferred$state
-      if (isTRUE(state$completed)) {
-        if (!is.null(state$final_response)) {
-          return(state$final_response)
-        }
-        return(private$apply_request_id(deferred$request, deferred$response))
-      }
-      state$completed = TRUE
-      private$metrics_env$timeouts_504 = private$metrics_env$timeouts_504 + 1L
-      request = deferred$request
-      response = deferred$response
-      private$apply_error(self$HTTPError$gateway_timeout(), request, response)
-      private$finalize_async_response(request, response, deferred$mw_called, state)
-    },
-    #------------------------------------------------------------------------
+      .coord_timeout_deferred(self, private, deferred)
+    },    #------------------------------------------------------------------------
     dispatch_async = function(request, response, handler_id, mw_called) {
       if (!is.null(private$route_table$batch[[handler_id]])) {
         return(.batch_dispatch(self, private, handler_id, request, response, mw_called))
@@ -2085,18 +1994,11 @@ Application = R6::R6Class(
     },
     #------------------------------------------------------------------------
     acquire_task_request = function(req_data) {
-      request = Request$new()
-      cpp_fill_request_from_data(request, req_data)
-      return(request)
-    },
-    #------------------------------------------------------------------------
+      .coord_acquire_task_request(req_data)
+    },    #------------------------------------------------------------------------
     release_task_request = function(request, state = NULL) {
-      if (!is.null(state)) {
-        state$released = TRUE
-      }
-      invisible(NULL)
-    },
-    #------------------------------------------------------------------------
+      .coord_release_task_request(request, state)
+    },    #------------------------------------------------------------------------
     dispatch_deferred = function(request, response, handler_id, mw_called) {
       if (!is.null(private$max_in_flight) &&
           private$metrics_env$in_flight >= private$max_in_flight) {
@@ -2175,41 +2077,11 @@ Application = R6::R6Class(
     },
     #------------------------------------------------------------------------
     complete_task = function(task, value, pooled_response = FALSE) {
-      state = task$state
-      if (!is.null(state) && isTRUE(state$completed)) {
-        if (!is.null(state$final_response)) {
-          return(state$final_response)
-        }
-        return(private$apply_request_id(task$request, self$HTTPError$gateway_timeout()))
-      }
-      if (inherits(value, "errorValue") && length(value) == 1L &&
-          !is.na(as.integer(value)) && as.integer(value) == 5L) {
-        return(private$timeout_task(task))
-      }
-      if (!is.null(state)) {
-        state$completed = TRUE
-      }
-      request = task$request
-      response = tryCatch({
-        worker_down = .executor_is_worker_unavailable(task$executor, value)
-        if (worker_down) {
-          private$rehydrate_executor(task$executor, task$worker_generation)
-          self$logger$warn("", context = list(
-            request_id = request$id,
-            message = paste("worker unavailable:", .executor_error_message(value))
-          ))
-          private$worker_unavailable_response(request)
-        } else {
-          private$value_to_response(value, request, pooled_response)
-        }
-      }, error = function(e) private$task_error_to_response(e, request))
-      private$finalize_async_response(request, response, task$mw_called, state)
-    },
-    #------------------------------------------------------------------------
+      .coord_complete_task(self, private, task, value, pooled_response)
+    },    #------------------------------------------------------------------------
     acquire_pooled_response = function(data) {
-      .response_from_data(data)
-    },
-    #------------------------------------------------------------------------
+      .coord_acquire_pooled_response(data)
+    },    #------------------------------------------------------------------------
     handle_bus_message = function(message) {
       if (inherits(message, "CiroSharedUpdate")) {
         self$shared[[message$name]] = message$value
@@ -2229,76 +2101,14 @@ Application = R6::R6Class(
     },
     #------------------------------------------------------------------------
     release_response = function(response) {
-      invisible(NULL)
-    },
-    #------------------------------------------------------------------------
+      .coord_release_response(response)
+    },    #------------------------------------------------------------------------
     value_to_response = function(value, request, pooled_response = FALSE) {
-      if (inherits(value, "try-error") || inherits(value, "condition") ||
-          mirai::is_error_value(value)) {
-        return(private$task_error_to_response(value, request))
-      }
-      if (inherits(value, "CiroDaemonError")) {
-        self$logger$error("",
-          context = list(
-            request_id = request$id,
-            message = paste(value$message, deparse(value$call), collapse = "\n")
-          )
-        )
-        return(self$HTTPError$internal_server_error())
-      }
-      if (!is.list(value)) {
-        self$logger$error("",
-          context = list(
-            request_id = request$id,
-            message = sprintf("worker returned object of class '%s' instead of response data", paste(class(value), collapse = "/"))
-          )
-        )
-        return(self$HTTPError$internal_server_error())
-      }
-      if (isTRUE(pooled_response)) {
-        return(private$acquire_pooled_response(value))
-      }
-      return(.response_from_data(value))
-    },
-    #------------------------------------------------------------------------
+      .coord_value_to_response(self, private, value, request, pooled_response)
+    },    #------------------------------------------------------------------------
     task_error_to_response = function(error, request) {
-      x = error
-      # mirai wraps R errors as 'miraiError' character strings carrying the
-      # original condition fields as attributes
-      if (inherits(x, "miraiError")) {
-        response_attr = attr(x, "response", exact = TRUE)
-        if (!is.null(response_attr)) {
-          x = response_attr
-        } else if (!is.null(attr(x, "class", exact = TRUE))) {
-          x = structure(list(
-            message = attr(x, "message", exact = TRUE),
-            call = attr(x, "call", exact = TRUE)
-          ), class = attr(x, "class", exact = TRUE))
-        }
-      }
-      if (inherits(x, "HTTPErrorRaise")) {
-        x = x$response
-      }
-      if (!inherits(x, "HTTPError")) {
-        self$logger$error("",
-          context = list(
-            request_id = if (is.null(request)) NULL else request$id,
-            message = paste(as.character(error), collapse = "\n")
-          )
-        )
-        x = self$HTTPError$internal_server_error()
-      }
-      res = Response$new(
-        body = x$body,
-        content_type = x$content_type,
-        headers = x$headers,
-        status_code = x$status_code,
-        encode = identity
-      )
-      res$body = self$HTTPError$encode(x$body)
-      res
-    },
-    #------------------------------------------------------------------------
+      .coord_task_error_to_response(self, private, error, request)
+    },    #------------------------------------------------------------------------
     run_response_phase = function(request, response, mw_called, log_debug = NULL,
                                   log_trace = NULL, expanded = NULL) {
       if (is.null(log_debug) || is.null(log_trace)) {
@@ -2441,56 +2251,13 @@ Application = R6::R6Class(
     #------------------------------------------------------------------------
     finalize_async_response = function(request, response, mw_called, state = NULL,
                                        exit_metrics = TRUE) {
-      if (!is.null(state) && is.function(state$timer)) {
-        try(state$timer(), silent = TRUE)
-        state$timer = NULL
-      }
-      on.exit({
-        if (!is.null(state)) {
-          private$release_task_request(request, state)
-        }
-        if (isTRUE(exit_metrics)) {
-          private$metrics_exit()
-        }
-      }, add = TRUE)
-      final = tryCatch({
-        private$run_response_phase(request, response, mw_called)
-        response
-      }, error = function(e) {
-        private$apply_error(e, request, response)
-        tryCatch(
-          private$run_response_phase(request, response, mw_called),
-          error = function(e2) NULL
-        )
-        response
-      })
-      final = tryCatch(
-        private$apply_request_id(request, final),
-        error = function(e) {
-          err_resp = Response$new()
-          private$apply_error(e, request, err_resp)
-          tryCatch(
-            private$apply_request_id(request, err_resp),
-            error = function(e2) err_resp
-          )
-        }
-      )
-      if (!is.null(state)) {
-        state$final_response = final
-      }
-      final
+      .coord_finalize_async(self, private, request, response, mw_called,
+                            state, exit_metrics)
     },
     #------------------------------------------------------------------------
     eval_with_error_handling = function(expr, request = private$pooled_request, response = private$response) {
       x = private$run_guarded(expr, request, response)
       return(!inherits(x, "CiroGuardError"))
-    },
-    #------------------------------------------------------------------------
-    step_guard = function(expr) {
-      if (isTRUE(getOption("Ciro.runtime.traceback", FALSE))) {
-        return(private$run_guarded(expr))
-      }
-      return(force(expr))
     },
     #------------------------------------------------------------------------
     apply_error = function(x, request, response) {

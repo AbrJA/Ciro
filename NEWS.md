@@ -35,6 +35,14 @@
   the application `n_workers` when `n_workers = NULL`; `CiroServe$stop()` is
   idempotent, sends `SIGQUIT` to nginx on Unix, derives its timeout from
   `shutdown_timeout`, and `wait = FALSE` no longer closes IPC sockets.
+* Internal refactor and API polish: route registration moved to a dedicated
+  `route_registry` collaborator with atomic mutation on validation/duplicate
+  errors and lazy compiled-router rebuilds (no O(n^2) rebuilding per route);
+  async/deferred/batch finalization and error conversion moved to
+  `task_coordinator`; `Application` now provides `add_put()`, `add_delete()`,
+  `add_patch()`, `add_options()` and `add_head()` shorthands matching
+  `Router`; `add_get(..., add_head = )` moved before `...` (breaking positional
+  callers); removed unused route-table columns and dead internal methods.
 * Production serving hardening: generated nginx paths/locations are validated
   and quoted (including IPv6 listen addresses and streaming proxy timeouts);
   workers signal readiness via a ready file written after the HTTP server has

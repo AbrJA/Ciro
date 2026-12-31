@@ -150,6 +150,11 @@ asynchronous handlers (\code{mirai} daemons or \code{mizu} pool size).}
     \item \href{#method-Application-add_route}{\code{Application$add_route()}}
     \item \href{#method-Application-add_get}{\code{Application$add_get()}}
     \item \href{#method-Application-add_post}{\code{Application$add_post()}}
+    \item \href{#method-Application-add_put}{\code{Application$add_put()}}
+    \item \href{#method-Application-add_delete}{\code{Application$add_delete()}}
+    \item \href{#method-Application-add_patch}{\code{Application$add_patch()}}
+    \item \href{#method-Application-add_options}{\code{Application$add_options()}}
+    \item \href{#method-Application-add_head}{\code{Application$add_head()}}
     \item \href{#method-Application-add_static}{\code{Application$add_static()}}
     \item \href{#method-Application-add_openapi}{\code{Application$add_openapi()}}
     \item \href{#method-Application-add_swagger_ui}{\code{Application$add_swagger_ui()}}
@@ -406,8 +411,8 @@ adds no guard and leaves the C++ fast path untouched.}
   path,
   handler,
   match = c("exact", "partial", "regex"),
-  ...,
-  add_head = TRUE
+  add_head = TRUE,
+  ...
 )}
     \if{html}{\out{</div>}}
   }
@@ -427,9 +432,9 @@ passed further to Ciro execution pipeline.}
 \item \code{partial} - match route as prefix. Returns 404 if prefix are not matched.
 \item \code{regex} - match route as template. Returns 404 if template pattern not matched.
 }}
+      \item{\code{add_head}}{Adds HEAD method.}
       \item{\code{...}}{Passed to \code{Application$add_route()} (for example
 \code{async = TRUE} or \code{stream = TRUE}).}
-      \item{\code{add_head}}{Adds HEAD method.}
     }
     \if{html}{\out{</div>}}
   }
@@ -468,6 +473,136 @@ passed further to Ciro execution pipeline.}
 }}
       \item{\code{...}}{Passed to \code{Application$add_route()} (for example
 \code{async = TRUE} or \code{stream = TRUE}).}
+    }
+    \if{html}{\out{</div>}}
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-Application-add_put"></a>}}
+\if{latex}{\out{\hypertarget{method-Application-add_put}{}}}
+\subsection{\code{Application$add_put()}}{
+  Shorthand to \code{Application$add_route()} with \code{PUT} method.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{Application$add_put(path, handler, match = c("exact", "partial", "regex"), ...)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{path}}{Endpoint path.}
+      \item{\code{handler}}{Handler function \verb{function(request, response)}.}
+      \item{\code{match}}{Route matching mode (\code{"exact"}, \code{"partial"} or \code{"regex"}).}
+      \item{\code{...}}{Passed to \code{Application$add_route()}.}
+    }
+    \if{html}{\out{</div>}}
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-Application-add_delete"></a>}}
+\if{latex}{\out{\hypertarget{method-Application-add_delete}{}}}
+\subsection{\code{Application$add_delete()}}{
+  Shorthand to \code{Application$add_route()} with \code{DELETE} method.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{Application$add_delete(
+  path,
+  handler,
+  match = c("exact", "partial", "regex"),
+  ...
+)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{path}}{Endpoint path.}
+      \item{\code{handler}}{Handler function \verb{function(request, response)}.}
+      \item{\code{match}}{Route matching mode (\code{"exact"}, \code{"partial"} or \code{"regex"}).}
+      \item{\code{...}}{Passed to \code{Application$add_route()}.}
+    }
+    \if{html}{\out{</div>}}
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-Application-add_patch"></a>}}
+\if{latex}{\out{\hypertarget{method-Application-add_patch}{}}}
+\subsection{\code{Application$add_patch()}}{
+  Shorthand to \code{Application$add_route()} with \code{PATCH} method.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{Application$add_patch(
+  path,
+  handler,
+  match = c("exact", "partial", "regex"),
+  ...
+)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{path}}{Endpoint path.}
+      \item{\code{handler}}{Handler function \verb{function(request, response)}.}
+      \item{\code{match}}{Route matching mode (\code{"exact"}, \code{"partial"} or \code{"regex"}).}
+      \item{\code{...}}{Passed to \code{Application$add_route()}.}
+    }
+    \if{html}{\out{</div>}}
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-Application-add_options"></a>}}
+\if{latex}{\out{\hypertarget{method-Application-add_options}{}}}
+\subsection{\code{Application$add_options()}}{
+  Shorthand to \code{Application$add_route()} with \code{OPTIONS} method.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{Application$add_options(
+  path,
+  handler,
+  match = c("exact", "partial", "regex"),
+  ...
+)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{path}}{Endpoint path.}
+      \item{\code{handler}}{Handler function \verb{function(request, response)}.}
+      \item{\code{match}}{Route matching mode (\code{"exact"}, \code{"partial"} or \code{"regex"}).}
+      \item{\code{...}}{Passed to \code{Application$add_route()}.}
+    }
+    \if{html}{\out{</div>}}
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-Application-add_head"></a>}}
+\if{latex}{\out{\hypertarget{method-Application-add_head}{}}}
+\subsection{\code{Application$add_head()}}{
+  Shorthand to \code{Application$add_route()} with \code{HEAD} method.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{Application$add_head(
+  path,
+  handler,
+  match = c("exact", "partial", "regex"),
+  ...
+)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{path}}{Endpoint path.}
+      \item{\code{handler}}{Handler function \verb{function(request, response)}.}
+      \item{\code{match}}{Route matching mode (\code{"exact"}, \code{"partial"} or \code{"regex"}).}
+      \item{\code{...}}{Passed to \code{Application$add_route()}.}
     }
     \if{html}{\out{</div>}}
   }

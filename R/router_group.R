@@ -216,10 +216,10 @@ Router = R6::R6Class(
     #' @param ... Passed to `Router$add_route()`.
     #' @return `self` invisibly.
     add_get = function(path, handler, match = NULL, add_head = TRUE, ...) {
+      self$add_route(path, "GET", handler, match = match, ...)
       if (isTRUE(add_head)) {
         self$add_route(path, "HEAD", handler, match = match, ...)
       }
-      self$add_route(path, "GET", handler, match = match, ...)
       return(invisible(self))
     },
     #' @description Records a `POST` route.
