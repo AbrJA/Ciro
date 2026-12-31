@@ -1540,32 +1540,32 @@ and workers finish on their own. Default <code>5</code>.</p></dd>
 <span class="r-in"><span><span class="va">say_rq</span> <span class="op">=</span> <span class="va"><a href="Request.html">Request</a></span><span class="op">$</span><span class="fu">new</span><span class="op">(</span>path <span class="op">=</span> <span class="st">"/say/anonym"</span>, parameters_query <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="st">"message"</span> <span class="op">=</span> <span class="st">"Hola"</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="co"># process prepared requests</span></span></span>
 <span class="r-in"><span><span class="va">app</span><span class="op">$</span><span class="fu">process_request</span><span class="op">(</span><span class="va">not_found_rq</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2026-12-31 22:51:47.214390","level":"INFO","name":"MW Logger","pid":4072,"msg":"Incomming request (id c20c87e4-056c-11f2-af05-7ef2d915d22f): /no"}</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2026-12-31 22:51:47.233814","level":"INFO","name":"MW Logger","pid":4072,"msg":"Outgoing response (id c20c87e4-056c-11f2-af05-7ef2d915d22f): 404 Not Found"}</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2026-12-31 22:58:26.734823","level":"INFO","name":"MW Logger","pid":3707,"msg":"Incomming request (id b02e88f0-056d-11f2-93ff-7ef2d915d22f): /no"}</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2026-12-31 22:58:26.746727","level":"INFO","name":"MW Logger","pid":3707,"msg":"Outgoing response (id b02e88f0-056d-11f2-93ff-7ef2d915d22f): 404 Not Found"}</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> &lt;Ciro Response&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   status code: 404 Not Found</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   content-type: text/plain</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   &lt;Headers&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.3.0; nanonext/1.10.4</span>
 <span class="r-in"><span><span class="va">app</span><span class="op">$</span><span class="fu">process_request</span><span class="op">(</span><span class="va">status_rq</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2026-12-31 22:51:47.324675","level":"INFO","name":"MW Logger","pid":4072,"msg":"Incomming request (id c20c9aa4-056c-11f2-af05-7ef2d915d22f): /status"}</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2026-12-31 22:51:47.335211","level":"INFO","name":"MW Logger","pid":4072,"msg":"Outgoing response (id c20c9aa4-056c-11f2-af05-7ef2d915d22f): 200 OK"}</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2026-12-31 22:58:26.818075","level":"INFO","name":"MW Logger","pid":3707,"msg":"Incomming request (id b02e9ba6-056d-11f2-93ff-7ef2d915d22f): /status"}</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2026-12-31 22:58:26.824640","level":"INFO","name":"MW Logger","pid":3707,"msg":"Outgoing response (id b02e9ba6-056d-11f2-93ff-7ef2d915d22f): 200 OK"}</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> &lt;Ciro Response&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   status code: 200 OK</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   content-type: text/plain</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   &lt;Headers&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.3.0; nanonext/1.10.4</span>
 <span class="r-in"><span><span class="va">app</span><span class="op">$</span><span class="fu">process_request</span><span class="op">(</span><span class="va">desc_rq</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2026-12-31 22:51:47.336635","level":"INFO","name":"MW Logger","pid":4072,"msg":"Incomming request (id c20ca7ce-056c-11f2-af05-7ef2d915d22f): /desc"}</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2026-12-31 22:51:47.337307","level":"INFO","name":"MW Logger","pid":4072,"msg":"Outgoing response (id c20ca7ce-056c-11f2-af05-7ef2d915d22f): 200 OK"}</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2026-12-31 22:58:26.825452","level":"INFO","name":"MW Logger","pid":3707,"msg":"Incomming request (id b02ea998-056d-11f2-93ff-7ef2d915d22f): /desc"}</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2026-12-31 22:58:26.825584","level":"INFO","name":"MW Logger","pid":3707,"msg":"Outgoing response (id b02ea998-056d-11f2-93ff-7ef2d915d22f): 200 OK"}</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> &lt;Ciro Response&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   status code: 200 OK</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   content-type: text/plain</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   &lt;Headers&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.3.0; nanonext/1.10.4</span>
 <span class="r-in"><span><span class="va">app</span><span class="op">$</span><span class="fu">process_request</span><span class="op">(</span><span class="va">say_rq</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2026-12-31 22:51:47.340105","level":"INFO","name":"MW Logger","pid":4072,"msg":"Incomming request (id c20cb516-056c-11f2-af05-7ef2d915d22f): /say/anonym"}</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2026-12-31 22:51:47.342212","level":"INFO","name":"MW Logger","pid":4072,"msg":"Outgoing response (id c20cb516-056c-11f2-af05-7ef2d915d22f): 200 OK"}</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2026-12-31 22:58:26.826071","level":"INFO","name":"MW Logger","pid":3707,"msg":"Incomming request (id b02eb9ec-056d-11f2-93ff-7ef2d915d22f): /say/anonym"}</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2026-12-31 22:58:26.826204","level":"INFO","name":"MW Logger","pid":3707,"msg":"Outgoing response (id b02eb9ec-056d-11f2-93ff-7ef2d915d22f): 200 OK"}</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> &lt;Ciro Response&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   status code: 200 OK</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   content-type: text/plain</span>
