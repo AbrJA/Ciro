@@ -36,7 +36,7 @@ Rcpp::CharacterVector cpp_url_encode(Rcpp::CharacterVector x) {
   Rcpp::CharacterVector out = Rcpp::no_init(n);
   for (std::size_t i = 0; i < n; ++i) {
     if (STRING_ELT(x, i) == NA_STRING) {
-      out[i] = "NA";
+      out[i] = NA_STRING;
       continue;
     }
     std::string cur = Rcpp::as<std::string>(x[i]);

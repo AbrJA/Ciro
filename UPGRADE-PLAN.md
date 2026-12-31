@@ -125,56 +125,44 @@ mirai/mizu completion hooks, worker errors, batch and drain tests).
 
 ---
 
-## Phase 4 — Correctness hardening (H1, H2, H5, H9)
+## Phase 4 — Correctness hardening (H1, H2, H5, H9) — DONE
 
-### H1 — `RateLimit-Reset` should be an epoch timestamp
+### H1 — `RateLimit-Reset` semantics (re-classified, no behavior change)
 
-`R/RateLimitMiddleware.R`, `reject()` (line ~119) and the success path (~176):
+Re-checked against the IETF RateLimit header-fields draft: `RateLimit-Reset` is
+**delta-seconds until the quota resets** (same units as `Retry-After`), not an
+epoch timestamp. The existing behavior was therefore correct; only the
+internal `reject(reset_at)` parameter name conflated duration and timestamp.
 
-```r
-reject = function(response, retry_after, reset_at) {
-  now_t = clock()
-  headers = list(
-    # ...
-    "RateLimit-Reset" = as.character(as.integer(ceiling(now_t + retry_after))),
-    "Retry-After"    = as.character(max(1L, as.integer(ceiling(retry_after))))
-  )
-  ...
-}
-# success path:
-reset_epoch = as.integer(ceiling(now_t + ((min(ts) + self$window) - now_t)))
-```
+- `reject()` renamed to `reject(response, reset_in)`, computes the ceiling once
+  and uses it for `RateLimit-Reset`, `Retry-After` and the JSON body.
+- Comment documents the IETF delta-seconds semantics.
+- `test-rate-limit.R` now asserts the header value explicitly (`"10"` for a
+  10-second window, both on success and on 429).
 
-Update `test-rate-limit.R` accordingly (it currently asserts the duration style). Keep `Retry-After` as seconds (correct per RFC).
+### H2 — validate status in `Response$json`/`$text` — DONE
 
-### H2 — validate status in `Response$json`/`$text` before coercion
+Both helpers now call `self$set_status_code(status)` directly (no
+`as.integer()` truncation). Tests added in `test-ergonomics.R` for 200.5, 99,
+600 and non-numeric statuses.
 
-```r
-json = function(body, status = NULL) {
-  if (!is.null(status)) {
-    self$set_status_code(status)   # validates integer-ness first
-  }
-  self$set_content_type("application/json")
-  self$set_body(body)
-  invisible(self)
-}
-```
+### H5 — NA-safe URL helpers — DONE
 
-(drop the `as.integer()`; `set_status_code` already coerces after validating). Same for `$text()`.
+`src/url_decode.cpp` / `src/url_encode.cpp` return `NA_STRING` for
+`NA_STRING` input. `test-url-encoding.R` updated to expect `NA_character_`.
 
-### H5 — NA-safe URL helpers
+### H9 — multiple Set-Cookie headers — DONE
 
-`src/url_decode.cpp` / `src/url_encode.cpp`: return `NA_STRING` for `NA_STRING` input instead of `"NA"`:
+Verified empirically against nanonext 1.10.4:
+- duplicate header names in the handler's named character vector collapse
+  (last wins) — both for `handler()` and `handler_stream()`/`conn$set_header()`;
+- a header value containing `\r\n` is transmitted verbatim, producing separate
+  wire headers for both handler types.
 
-```cpp
-if (STRING_ELT(x, i) == NA_STRING) { out[i] = NA_STRING; continue; }
-```
-
-Add expectations in `test-url-encoding.R`.
-
-### H9 — multiple Set-Cookie headers
-
-In `Backend.R` `convert_response` / `stream_wire`, stop `paste(cookies, collapse = ", ")`-ing distinct cookies into one header value. Use the `\r\n`-separated multi-value output natively (nanonext accepts vector headers), or split into repeated `Set-Cookie` entries. Verify with a two-cookie test over real HTTP (`test-phase3-http.R`).
+`convert_response()` and `stream_wire()` in `R/Backend.R` now join the
+validated cookie lines with `"\r\n"` instead of `", "` (the cookie fields are
+already validated control-char-free in `cpp_format_cookies`). Test added in
+`test-format-cookies.R` asserting `headers[["Set-Cookie"]] == "a=1\r\nb=2"`.
 
 ---
 

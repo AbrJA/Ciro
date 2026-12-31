@@ -14,14 +14,15 @@ expect_equal(cpp_url_encode(""), "")
 expect_equal(cpp_url_decode(""), "")
 expect_equal(cpp_url_encode(character(0)), character(0))
 expect_equal(cpp_url_decode(character(0)), character(0))
-expect_equal(cpp_url_encode(NA_character_), "NA")
-expect_equal(cpp_url_decode(NA_character_), "NA")
+expect_equal(cpp_url_encode(NA_character_), NA_character_)
+expect_equal(cpp_url_decode(NA_character_), NA_character_)
 
 # Test empty string input
 expect_equal(cpp_url_encode(c("test", "")), c("test", ""))
 
 # Test missing value string
-expect_equal(cpp_url_encode(c("test", NA)), c("test", "NA"))
+expect_equal(cpp_url_encode(c("test", NA)), c("test", NA_character_))
+expect_equal(cpp_url_decode(c("test", NA)), c("test", NA_character_))
 
 # Test encode result
 expect_equal(cpp_url_encode(text), c("Hello%2C%20World", "Hello%20G%C3%BCnter"))

@@ -27,3 +27,14 @@ v = paste(
 )
 r = cpp_format_cookies(cookies)
 expect_equal(r, v)
+
+# multiple cookies are emitted as separate Set-Cookie header lines (RFC 6265:
+# never combined with ","); nanonext collapses duplicate header names, so Ciro
+# joins validated cookie lines with CRLF inside one header value
+rs = Response$new()
+rs$set_cookie("a", "1")
+rs$set_cookie("b", "2")
+backend = BackendNanonext$new()
+wire = backend$convert_response(rs)
+expect_equal(wire$headers[["Set-Cookie"]], "a=1\r\nb=2")
+expect_false(grepl(", ", wire$headers[["Set-Cookie"]], fixed = TRUE))

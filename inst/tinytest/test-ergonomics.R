@@ -17,6 +17,14 @@ expect_equal(rs3$status_code, 202L)
 expect_equal(rs3$content_type, "text/plain")
 expect_equal(rs3$body, "hello")
 
+# status codes are validated (no silent truncation of non-integers)
+rs_bad = Response$new()
+expect_error(rs_bad$json(list(x = 1L), status = 200.5), "integer")
+expect_error(rs_bad$json(list(x = 1L), status = 99), "integer")
+expect_error(rs_bad$text("x", status = 600), "integer")
+expect_error(rs_bad$json(list(x = 1L), status = "abc"), "integer")
+expect_equal(rs_bad$status_code, 200L)
+
 app_erg = Application$new(content_type = "text/plain")
 app_erg$logger$set_log_level("off")
 app_erg$add_get("/j", function(.req, .res) {

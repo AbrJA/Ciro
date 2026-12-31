@@ -161,7 +161,7 @@ Response = R6::R6Class(
     #' @return `self` invisibly.
     json = function(body, status = NULL) {
       if (!is.null(status)) {
-        self$set_status_code(as.integer(status))
+        self$set_status_code(status)
       }
       self$set_content_type("application/json")
       self$set_body(body)
@@ -175,7 +175,7 @@ Response = R6::R6Class(
     #' @return `self` invisibly.
     text = function(body, status = NULL, content_type = "text/plain") {
       if (!is.null(status)) {
-        self$set_status_code(as.integer(status))
+        self$set_status_code(status)
       }
       self$set_content_type(content_type)
       self$set_body(body)

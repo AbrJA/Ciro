@@ -761,7 +761,11 @@ BackendNanonext = R6::R6Class(
         cookies = cpp_format_cookies(as.list(response$cookies))
         cookies = strsplit(cookies, "\r\n", fixed = TRUE)[[1L]]
         cookies = sub("^Set-Cookie: ", "", cookies)
-        headers = c(headers, c("Set-Cookie" = paste(cookies, collapse = ", ")))
+        # RFC 6265: multiple Set-Cookie headers must not be combined with ","
+        # (expires dates contain commas). nanonext collapses duplicate header
+        # names, so the validated cookie lines are emitted as one header value
+        # containing CRLF separators (cookie fields are control-character free).
+        headers = c(headers, c("Set-Cookie" = paste(cookies, collapse = "\r\n")))
       }
 
       body_forbidden = status < 200L || status == 204L || status == 304L
@@ -940,7 +944,8 @@ BackendNanonext = R6::R6Class(
         cookies = cpp_format_cookies(as.list(response$cookies))
         cookies = strsplit(cookies, "\r\n", fixed = TRUE)[[1L]]
         cookies = sub("^Set-Cookie: ", "", cookies)
-        headers = c(headers, c("Set-Cookie" = paste(cookies, collapse = ", ")))
+        # see convert_response(): CRLF-separated validated Set-Cookie lines
+        headers = c(headers, c("Set-Cookie" = paste(cookies, collapse = "\r\n")))
       }
       if (!"content-type" %in% tolower(names(headers)) &&
           is_string(response$content_type)) {

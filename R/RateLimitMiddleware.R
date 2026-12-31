@@ -116,17 +116,20 @@ RateLimitMiddleware = R6::R6Class(
         "unknown"
       }
 
-      reject = function(response, retry_after, reset_at) {
+      # IETF RateLimit header fields: `RateLimit-Reset` is the number of
+      # seconds until the quota resets (delta-seconds), same units as
+      # `Retry-After` (RFC 9110).
+      reject = function(response, reset_in) {
+        retry_seconds = max(1L, as.integer(ceiling(reset_in)))
         headers = list(
-          "Content-Type" = "application/json",
           "RateLimit-Limit" = as.character(self$limit),
           "RateLimit-Remaining" = "0",
-          "RateLimit-Reset" = as.character(max(1L, as.integer(ceiling(reset_at)))),
-          "Retry-After" = as.character(max(1L, as.integer(ceiling(retry_after))))
+          "RateLimit-Reset" = as.character(retry_seconds),
+          "Retry-After" = as.character(retry_seconds)
         )
         body = to_json_raw(list(
           error = "rate_limit_exceeded",
-          retry_after = max(1L, as.integer(ceiling(retry_after)))
+          retry_after = retry_seconds
         ))
         resp = Response$new(
           body = body,
@@ -135,7 +138,7 @@ RateLimitMiddleware = R6::R6Class(
           encode = identity
         )
         for (nm in names(headers)) {
-          if (!identical(nm, "Content-Type")) resp$set_header(nm, headers[[nm]])
+          resp$set_header(nm, headers[[nm]])
         }
         raise(resp)
       }
@@ -158,7 +161,7 @@ RateLimitMiddleware = R6::R6Class(
         if (length(ts) >= self$limit) {
           reset_in = (min(ts) + self$window) - now_t
           assign(k, ts, envir = store_env)
-          reject(response, max(reset_in, 0.001), reset_in)
+          reject(response, max(reset_in, 0.001))
         }
         ts = c(ts, now_t)
         assign(k, ts, envir = store_env)
