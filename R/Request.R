@@ -104,6 +104,7 @@ Request = R6::R6Class(
                           remote_addr = NULL,
                           remote_port = NULL,
                           ...) {
+      .check_no_dots(..., .fn = "Request$new()")
       if (!is_string(path) || is.na(path) || !startsWith(path, "/")) {
         stop("path must start with '/'", call. = FALSE)
       }

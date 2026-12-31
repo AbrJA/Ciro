@@ -208,6 +208,7 @@ Application = R6::R6Class(
                           max_multipart_parts = 128L,
                           max_multipart_header_bytes = 8192L,
                           request_id = FALSE, ...) {
+      .check_no_dots(..., .fn = "Application$new()")
       default_mw = missing(middleware)
       private$routes = new.env(parent = emptyenv())
       private$openapi_state = .openapi_new_state()
@@ -393,6 +394,7 @@ Application = R6::R6Class(
                          async = NULL, stream = FALSE, defer = FALSE,
                          timeout = NULL, parse_body = TRUE, batch = NULL,
                          guards = NULL, schema = NULL, openapi = NULL, ...) {
+      .check_no_dots(..., .fn = "Application$add_route()")
       .route_register(
         self, private, path = path, method = method, handler = handler,
         match_mode = match, async = async, stream = stream, defer = defer,

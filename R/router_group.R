@@ -177,6 +177,7 @@ Router = R6::R6Class(
                          stream = NULL, defer = NULL, timeout = NULL,
                          parse_body = NULL, batch = NULL, guards = NULL,
                          schema = NULL, openapi = NULL, ...) {
+      .check_no_dots(..., .fn = "Router$add_route()")
       checkmate::assert_string(path, min.chars = 1L)
       checkmate::assert_choice(method, c("GET", "HEAD", "POST", "PUT",
                                          "DELETE", "OPTIONS", "PATCH"))

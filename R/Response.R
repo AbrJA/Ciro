@@ -76,6 +76,7 @@ Response = R6::R6Class(
                           encode = NULL,
                           ...) {
 
+      .check_no_dots(..., .fn = "Response$new()")
       if (!is.numeric(status_code) || length(status_code) != 1L ||
           is.na(status_code) || status_code != as.integer(status_code) ||
           status_code < 100L || status_code > 599L) {

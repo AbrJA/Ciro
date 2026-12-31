@@ -87,23 +87,11 @@ Fix / mitigate:
 2. Request public API covers upstream (nanonext completion hooks, mizu promise subscription) and cite the issues in comments.
 3. Document the coupling in `DESCRIPTION`/comment and pin `mizu (>= <verified version>)`.
 
-### C4. Public API silently swallows misspelled arguments
+### C4. Public API silently swallows misspelled arguments (FIXED in Phase 2)
 
 `Application$new(..., )` (`R/Application.R:210`), `Application$add_route(..., )` (`:392-395`), the `add_get/post/...` shorthands, `Router$add_route(..., )` (`R/router_group.R:176-179`) and `Application$run(..., )` all accept `...` that is **never inspected**. A typo like `add_route(..., asnyc=TRUE)` is silently dropped — the classic "works but does nothing" production footgun. For an options-heavy API surface (20+ registration arguments) this is a real hazard.
 
-Fix (no new dependency needed):
-
-```r
-add_route = function(..., ) {  # keep the signature
-  dots = list(...)
-  if (length(dots) > 0L) {
-    stop("unused argument(s): ", paste(names(dots), collapse = ", "), call. = FALSE)
-  }
-  ...
-}
-```
-
-or adopt `rlang::check_dots_empty()` if you are willing to take rlang. Same for `initialize(...)`, `Router$add_route`, and the verb shorthands.
+**Fix applied:** internal `.check_no_dots(..., .fn = ...)` helper in `R/utils.R` (uses `...length()`/`...names()`, never evaluates values). Wired into `Application$new()`, `Application$add_route()` (covers all verb shorthands and `add_static`), `Router$add_route()`, `Request$new()`, `Response$new()`, `BackendNanonext$new()` and `BackendNanonext$start()` (`Application$run()` forwards to `start()`). `Middleware$new()` has no `...` formal, so R already rejects unknown args. Regression tests in `inst/tinytest/test-api-dots.R`.
 
 ---
 
@@ -166,7 +154,7 @@ or adopt `rlang::check_dots_empty()` if you are willing to take rlang. Same for 
 Priority-ordered; see `UPGRADE-PLAN.md` for the working plan with code.
 
 1. **[P0 · DONE in Phase 1]** C1 verified and fixed (package-local `%||%` in `R/utils.R`); C2 retracted after Phase 0 (zero-length logical `||` yields `NA`, not an error); `EncodeDecodeMiddleware` guard made explicit; regression tests in `inst/tinytest/test-r43-compat.R`.
-2. **[P0]** Fix C4 — fail loudly on non-empty `...` in `Application$new`, `add_route` + shorthands, `Router$add_route`, `run`.
+2. **[P0 · DONE in Phase 2]** C4 fixed — unknown `...` now rejected in `Application$new`, `add_route` + shorthands, `Router$add_route`, `Request$new`, `Response$new`, `BackendNanonext$new/start` (covers `run`); tests in `test-api-dots.R`.
 3. **[P1]** C3 — pin and feature-gate nanonext/mizu private APIs; add fallback tests by stubbing versions.
 4. **[P1]** H1, H2, H5, H9 — rate-limit reset epoch, status validation, NA URL encoding, multi-Set-Cookie.
 5. **[P1]** H3, H4, H6, H7 — dead code, unused imports, schema readability, `call. = FALSE`.

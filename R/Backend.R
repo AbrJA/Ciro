@@ -33,6 +33,7 @@ BackendNanonext = R6::R6Class(
     #' Creates BackendNanonext object.
     #' @param ... Not used at the moment.
     initialize = function(...) {
+      .check_no_dots(..., .fn = "BackendNanonext$new()")
       private$headers_to_split = checkmate::assert_character(getOption("Ciro.headers.split", character()))
       private$streams = new.env(parent = emptyenv())
       invisible(self)
@@ -68,6 +69,7 @@ BackendNanonext = R6::R6Class(
     start = function(app, port = 8080, host = "127.0.0.1", tls = NULL,
                      n_workers = NULL, background = FALSE,
                      shutdown_timeout = 30, ready_file = NULL, ...) { # nocov start
+      .check_no_dots(..., .fn = "BackendNanonext$start()")
       checkmate::assert_int(port, lower = 1L, upper = 65535L)
       checkmate::assert_string(host, min.chars = 1L)
       checkmate::assert_int(n_workers, lower = 1L, null.ok = TRUE)

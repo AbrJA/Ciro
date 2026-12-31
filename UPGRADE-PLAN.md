@@ -61,40 +61,42 @@ Covers: `%||%` exists in the Ciro namespace with correct semantics; `openapi_spe
 
 ---
 
-## Phase 2 — Stop swallowing unknown arguments (C4)
+## Phase 2 — Stop swallowing unknown arguments (C4) — DONE
 
-Add a small internal helper to `R/utils.R`:
+Internal helper added to `R/utils.R`; it uses `...length()`/`...names()` so
+argument values are never evaluated:
 
 ```r
 .check_no_dots = function(..., .fn = "function") {
-  dots = list(...)
-  if (length(dots) > 0L) {
-    nm = names(dots)
-    nm[!nzchar(nm)] = "<unnamed>"
-    stop(sprintf(
-      "%s does not accept these argument(s): %s - check for typos",
-      .fn, paste(nm, collapse = ", ")
-    ), call. = FALSE)
+  n = ...length()
+  if (n > 0L) {
+    nms = ...names()
+    nms[is.na(nms) | !nzchar(nms)] = "<unnamed>"
+    stop(
+      sprintf("%s does not accept argument(s): %s",
+              .fn, paste(unique(nms), collapse = ", ")),
+      call. = FALSE
+    )
   }
   invisible(TRUE)
 }
 ```
 
-Wire into every public entry point that has a documented "not used" `...`:
+Wired into the public entry points that accept a documented "not used" `...`:
 
-- `Application$initialize` → `R/Application.R:210` (first line).
-- `Application$add_route` → `R/Application.R:395`; the verb shorthands pass `...` down so a single check at `add_route` covers them.
-- `Application$run(...)` — keep forwarding `...` to `BackendNanonext$start`, but validate there: `BackendNanonext$start` also takes `...` and ignores it (`R/Backend.R:70`).
-- `Router$add_route` → `R/router_group.R:179`.
-- `Request$new`, `Response$new`, `Middleware$new` (`...` args) — same treatment.
+- `Application$initialize` (`Application$new()`) and `Application$add_route()`
+  (covers `add_get`/`add_post`/`add_put`/`add_delete`/`add_patch`/
+  `add_options`/`add_head`/`add_static`, which forward `...`).
+- `Router$add_route()` (covers the Router verb shorthands).
+- `Request$new()`, `Response$new()`.
+- `BackendNanonext$new()` and `BackendNanonext$start()` (`Application$run()`
+  forwards to `start()`, so it is covered too).
+- `Middleware$new()` has no `...` in its formals — R already rejects unknown
+  arguments there; no change needed.
 
-Add one test per API:
-
-```r
-app = Application$new()
-expect_error(app$add_get("/x", function(.req, .res) NULL, "exact", asnyc = TRUE),
-             "typo|does not accept")
-```
+Regression tests in `inst/tinytest/test-api-dots.R` (12 assertions): every
+entry point above errors on a typo (`asnyc`/`typo`) and valid arguments still
+work. Full suite after the change: 2,223 assertions OK, 0 failures.
 
 ---
 

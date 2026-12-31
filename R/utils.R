@@ -5,6 +5,23 @@
   if (is.null(x)) y else x
 }
 
+# Reject unexpected `...` arguments instead of silently ignoring them
+# (protects the public API from typos such as `asnyc = TRUE`). Uses
+# ...length()/...names() so argument values are never evaluated.
+.check_no_dots = function(..., .fn = "function") {
+  n = ...length()
+  if (n > 0L) {
+    nms = ...names()
+    nms[is.na(nms) | !nzchar(nms)] = "<unnamed>"
+    stop(
+      sprintf("%s does not accept argument(s): %s",
+              .fn, paste(unique(nms), collapse = ", ")),
+      call. = FALSE
+    )
+  }
+  invisible(TRUE)
+}
+
 # borrowed from
 # https://github.com/r-lib/evaluate/blob/f0119259b3a1d335e399ac2235e91bb0e5b769b6/R/traceback.r#L29
 try_capture_stack = function(expr, env = environment()) {
