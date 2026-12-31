@@ -85,8 +85,8 @@ BackendNanonext = R6::R6Class(
 
       set_request_fn = self$set_request
       convert_response_fn = self$convert_response
-      process_request_fn = app$process_request
       app_priv = app$.__enclos_env__$private
+      process_request_fn = app_priv$process_request_internal
       metrics = app_priv$metrics_env
       private$metrics = metrics
       worker_state = if (!isTRUE(background)) {

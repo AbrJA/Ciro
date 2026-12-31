@@ -859,18 +859,16 @@ Application = R6::R6Class(
           )
         }
         if (!is.null(code) && code != 4L && code != 6L && code != 7L) {
-          if (code == 1L) {
-            tryCatch(
-              private$mw_response_funs[[1L]](request, response),
-              error = function(e) private$apply_error(e, request, response)
-            )
-          } else if (code == 2L || code == 3L) {
+          if (code == 2L || code == 3L) {
             private$apply_error(private$miss_error(request), request, response)
+          }
+          if (code == -1L || code == 1L || code == 2L || code == 3L) {
+            private$run_default_response_middleware(request, response)
           }
           if (rid_enabled) {
             response = private$apply_request_id(request, response)
           }
-          return(response)
+          return(private$maybe_detach_response(response))
         }
       }
 
@@ -924,18 +922,32 @@ Application = R6::R6Class(
           if (is.null(handler_id) || length(handler_id) == 0L || is.na(handler_id)) {
             private$apply_error(private$miss_error(request), request, response)
           } else if (isTRUE(private$route_table$async[[handler_id]])) {
-            if (private$guards_pass(request, response, handler_id)) {
-              task = tryCatch(
-                private$dispatch_async(request, response, handler_id, 1L),
-                error = function(e) {
-                  private$apply_error(e, request, response)
-                  NULL
-                }
-              )
-            }
+            task = tryCatch({
+              if (private$guards_pass(request, response, handler_id)) {
+                private$dispatch_async(request, response, handler_id, 1L)
+              } else {
+                NULL
+              }
+            }, error = function(e) {
+              private$apply_error(e, request, response)
+              NULL
+            })
           } else if (isTRUE(private$route_table$defer[[handler_id]])) {
-            if (private$guards_pass(request, response, handler_id)) {
-              return(private$dispatch_deferred(request, response, handler_id, 1L))
+            deferred = tryCatch({
+              if (private$guards_pass(request, response, handler_id)) {
+                private$dispatch_deferred(request, response, handler_id, 1L)
+              } else {
+                NULL
+              }
+            }, error = function(e) {
+              private$apply_error(e, request, response)
+              NULL
+            })
+            if (!is.null(deferred)) {
+              if (inherits(deferred, "Response")) {
+                return(private$maybe_detach_response(deferred))
+              }
+              return(deferred)
             }
           } else {
             tryCatch(
@@ -947,16 +959,11 @@ Application = R6::R6Class(
         if (!is.null(task)) {
           return(task)
         }
-        if (!cpp_response_fast(response)) {
-          tryCatch(
-            private$mw_response_funs[[1L]](request, response),
-            error = function(e) private$apply_error(e, request, response)
-          )
-        }
+        private$run_default_response_middleware(request, response)
         if (rid_enabled) {
           response = private$apply_request_id(request, response)
         }
-        return(response)
+        return(private$maybe_detach_response(response))
       }
 
       mw_called = integer(0)
@@ -1077,6 +1084,9 @@ Application = R6::R6Class(
       })
 
       if (!is.null(deferred)) {
+        if (inherits(deferred, "Response")) {
+          return(private$maybe_detach_response(deferred))
+        }
         return(deferred)
       }
       if (!is.null(task)) {
@@ -1093,7 +1103,7 @@ Application = R6::R6Class(
       if (rid_enabled) {
         response = private$apply_request_id(request, response)
       }
-      return(response)
+      return(private$maybe_detach_response(response))
     },
     #' @description
     #' Builds a [Request] and runs it through the in-memory request pipeline
@@ -1162,6 +1172,13 @@ Application = R6::R6Class(
       if (isTRUE(getOption("Ciro.runtime.asserts", TRUE))) {
         checkmate::assert_class(task, "CiroTask")
       }
+      state = task$state
+      if (!is.null(state) && isTRUE(state$completed)) {
+        if (!is.null(state$final_response)) {
+          return(state$final_response)
+        }
+        return(private$apply_request_id(task$request, self$HTTPError$gateway_timeout()))
+      }
       value = tryCatch(
         private$resolve_task(task),
         error = function(e) e
@@ -1202,12 +1219,11 @@ Application = R6::R6Class(
       state = deferred$state
       if (isTRUE(state$completed)) {
         if (!is.null(state$final_response)) {
-          return(private$apply_request_id(deferred$request, state$final_response))
+          return(state$final_response)
         }
         return(private$apply_request_id(deferred$request, deferred$response))
       }
-      if ((inherits(value, "try-error") || inherits(value, "error")) &&
-          .is_timeout_error(value)) {
+      if (.is_timeout_error(value)) {
         return(private$timeout_deferred(deferred))
       }
       state$completed = TRUE
@@ -1217,7 +1233,8 @@ Application = R6::R6Class(
       }
       request = deferred$request
       response = deferred$response
-      if (inherits(value, "try-error") || inherits(value, "error")) {
+      if (inherits(value, "try-error") || inherits(value, "error") ||
+          inherits(value, "condition")) {
         private$apply_error(value, request, response)
       } else if (inherits(value, "Response")) {
         if (!identical(value, response)) {
@@ -1225,12 +1242,7 @@ Application = R6::R6Class(
           response = value
         }
       }
-      private$run_response_phase(request, response, deferred$mw_called)
-      response = private$apply_request_id(request, response)
-      private$release_task_request(request, state)
-      private$metrics_exit()
-      state$final_response = response
-      return(response)
+      private$finalize_async_response(request, response, deferred$mw_called, state)
     },
     #' @description
     #' Returns a snapshot of this application's runtime metrics counters:
@@ -1465,6 +1477,7 @@ Application = R6::R6Class(
     max_query_params = NULL,
     max_query_bytes = NULL,
     request_id_enabled = FALSE,
+    detach_responses = TRUE,
     worker_id = NULL,
     worker_ctx_version = 0L,
     worker_setup_fun = NULL,
@@ -1866,69 +1879,44 @@ Application = R6::R6Class(
       state = task$state
       if (!is.null(state) && isTRUE(state$completed)) {
         if (!is.null(state$final_response)) {
-          return(private$apply_request_id(task$request, state$final_response))
+          return(state$final_response)
         }
         return(private$apply_request_id(task$request, self$HTTPError$gateway_timeout()))
       }
       if (!is.null(state)) {
         state$completed = TRUE
-        if (is.function(state$timer)) {
-          try(state$timer(), silent = TRUE)
-          state$timer = NULL
-        }
       }
       request = task$request
-      if (!private$executor_has_workers(task$executor)) {
-        private$rehydrate_executor(task$executor, task$worker_generation)
-        self$logger$warn("", context = list(
-          request_id = request$id,
-          message = "worker unavailable: no live workers at timeout"
-        ))
-        response = private$worker_unavailable_response(request)
-        private$run_response_phase(request, response, task$mw_called)
-        response = private$apply_request_id(request, response)
-        if (!is.null(state)) {
-          private$release_task_request(request, state)
-          state$final_response = response
+      response = tryCatch({
+        if (!private$executor_has_workers(task$executor)) {
+          private$rehydrate_executor(task$executor, task$worker_generation)
+          self$logger$warn("", context = list(
+            request_id = request$id,
+            message = "worker unavailable: no live workers at timeout"
+          ))
+          private$worker_unavailable_response(request)
+        } else {
+          private$metrics_env$timeouts_504 = private$metrics_env$timeouts_504 + 1L
+          private$task_error_to_response(self$HTTPError$gateway_timeout(), request)
         }
-        private$metrics_exit()
-        return(response)
-      }
-      private$metrics_env$timeouts_504 = private$metrics_env$timeouts_504 + 1L
-      response = private$task_error_to_response(self$HTTPError$gateway_timeout(), request)
-      private$run_response_phase(request, response, task$mw_called)
-      response = private$apply_request_id(request, response)
-      if (!is.null(state)) {
-        private$release_task_request(request, state)
-        state$final_response = response
-      }
-      private$metrics_exit()
-      return(response)
+      }, error = function(e) private$task_error_to_response(e, request))
+      private$finalize_async_response(request, response, task$mw_called, state)
     },
     #------------------------------------------------------------------------
     timeout_deferred = function(deferred) {
       state = deferred$state
       if (isTRUE(state$completed)) {
         if (!is.null(state$final_response)) {
-          return(private$apply_request_id(deferred$request, state$final_response))
+          return(state$final_response)
         }
         return(private$apply_request_id(deferred$request, deferred$response))
       }
       state$completed = TRUE
-      if (is.function(state$timer)) {
-        try(state$timer(), silent = TRUE)
-        state$timer = NULL
-      }
       private$metrics_env$timeouts_504 = private$metrics_env$timeouts_504 + 1L
       request = deferred$request
       response = deferred$response
       private$apply_error(self$HTTPError$gateway_timeout(), request, response)
-      private$run_response_phase(request, response, deferred$mw_called)
-      response = private$apply_request_id(request, response)
-      private$release_task_request(request, state)
-      private$metrics_exit()
-      state$final_response = response
-      return(response)
+      private$finalize_async_response(request, response, deferred$mw_called, state)
     },
     #------------------------------------------------------------------------
     dispatch_async = function(request, response, handler_id, mw_called) {
@@ -2052,29 +2040,15 @@ Application = R6::R6Class(
     },
     #------------------------------------------------------------------------
     acquire_task_request = function(req_data) {
-      pool = private$async_request_pool
-      n = length(pool)
-      if (n > 0L) {
-        request = pool[[n]]
-        pool[[n]] = NULL
-        private$async_request_pool = pool
-      } else {
-        request = Request$new()
-      }
+      request = Request$new()
       cpp_fill_request_from_data(request, req_data)
       return(request)
     },
     #------------------------------------------------------------------------
     release_task_request = function(request, state = NULL) {
       if (!is.null(state)) {
-        if (isTRUE(state$released)) {
-          return(invisible(NULL))
-        }
         state$released = TRUE
       }
-      pool = private$async_request_pool
-      pool[[length(pool) + 1L]] = request
-      private$async_request_pool = pool
       invisible(NULL)
     },
     #------------------------------------------------------------------------
@@ -2113,10 +2087,10 @@ Application = R6::R6Class(
       def_response = private$acquire_pooled_response(cpp_response_to_data(response))
       ret = tryCatch(FUN(def_request, def_response), error = function(e) e)
       finalize_immediate = function(final) {
-        private$run_response_phase(def_request, final, mw_called)
-        final = private$apply_request_id(def_request, final)
-        private$release_task_request(def_request)
-        final
+        private$finalize_async_response(
+          def_request, final, mw_called,
+          state = NULL, exit_metrics = FALSE
+        )
       }
       if (inherits(ret, "error")) {
         private$apply_error(ret, def_request, def_response)
@@ -2161,6 +2135,7 @@ Application = R6::R6Class(
         if (!is.null(state$final_response)) {
           return(state$final_response)
         }
+        return(private$apply_request_id(task$request, self$HTTPError$gateway_timeout()))
       }
       if (inherits(value, "errorValue") && length(value) == 1L &&
           !is.na(as.integer(value)) && as.integer(value) == 5L) {
@@ -2168,46 +2143,26 @@ Application = R6::R6Class(
       }
       if (!is.null(state)) {
         state$completed = TRUE
-        if (is.function(state$timer)) {
-          try(state$timer(), silent = TRUE)
-          state$timer = NULL
-        }
       }
       request = task$request
-      worker_down = .executor_is_worker_unavailable(task$executor, value)
-      if (worker_down) {
-        private$rehydrate_executor(task$executor, task$worker_generation)
-        self$logger$warn("", context = list(
-          request_id = request$id,
-          message = paste("worker unavailable:", .executor_error_message(value))
-        ))
-        response = private$worker_unavailable_response(request)
-      } else {
-        response = private$value_to_response(value, request, pooled_response)
-      }
-      private$run_response_phase(request, response, task$mw_called)
-      response = private$apply_request_id(request, response)
-      if (!is.null(state)) {
-        private$release_task_request(request, state)
-        state$final_response = response
-      }
-      private$metrics_exit()
-      return(response)
+      response = tryCatch({
+        worker_down = .executor_is_worker_unavailable(task$executor, value)
+        if (worker_down) {
+          private$rehydrate_executor(task$executor, task$worker_generation)
+          self$logger$warn("", context = list(
+            request_id = request$id,
+            message = paste("worker unavailable:", .executor_error_message(value))
+          ))
+          private$worker_unavailable_response(request)
+        } else {
+          private$value_to_response(value, request, pooled_response)
+        }
+      }, error = function(e) private$task_error_to_response(e, request))
+      private$finalize_async_response(request, response, task$mw_called, state)
     },
     #------------------------------------------------------------------------
     acquire_pooled_response = function(data) {
-      pool = private$async_response_pool
-      n = length(pool)
-      if (n > 0L) {
-        response = pool[[n]]
-        pool[[n]] = NULL
-        private$async_response_pool = pool
-      } else {
-        response = Response$new()
-      }
-      cpp_fill_response_from_data(response, data)
-      attr(response, ".ciro_pooled") = TRUE
-      return(response)
+      .response_from_data(data)
     },
     #------------------------------------------------------------------------
     handle_bus_message = function(message) {
@@ -2229,12 +2184,6 @@ Application = R6::R6Class(
     },
     #------------------------------------------------------------------------
     release_response = function(response) {
-      if (isTRUE(attr(response, ".ciro_pooled", exact = TRUE))) {
-        attr(response, ".ciro_pooled") = NULL
-        pool = private$async_response_pool
-        pool[[length(pool) + 1L]] = response
-        private$async_response_pool = pool
-      }
       invisible(NULL)
     },
     #------------------------------------------------------------------------
@@ -2372,23 +2321,102 @@ Application = R6::R6Class(
       return(invisible(TRUE))
     },
     #------------------------------------------------------------------------
-    clone_response = function(response) {
-      res = Response$new(
-        body = response$body,
-        content_type = response$content_type,
-        headers = response$headers,
-        status_code = response$status_code,
-        encode = response$encode
-      )
+    copy_response = function(response) {
+      res = Response$new()
+      res$body = response$body
+      res$content_type = response$content_type
+      res$headers = response$headers
+      res$status_code = response$status_code
       res$cookies = response$cookies
+      res$encode = response$encode
+      res$stream = response$stream
       ctx = new.env(parent = emptyenv())
-      for (nm in ls(response$context, all.names = TRUE)) {
-        ctx[[nm]] = response$context[[nm]]
+      if (is.environment(response$context)) {
+        for (nm in ls(response$context, all.names = TRUE)) {
+          ctx[[nm]] = response$context[[nm]]
+        }
       }
       res$context = ctx
       return(res)
     },
     #------------------------------------------------------------------------
+    maybe_detach_response = function(response) {
+      if (isTRUE(private$detach_responses) && inherits(response, "Response")) {
+        return(private$copy_response(response))
+      }
+      response
+    },
+    #------------------------------------------------------------------------
+    process_request_internal = function(request) {
+      old = private$detach_responses
+      private$detach_responses = FALSE
+      on.exit({
+        private$detach_responses = old
+      }, add = TRUE)
+      self$process_request(request)
+    },
+    #------------------------------------------------------------------------
+    run_default_response_middleware = function(request, response) {
+      if (isTRUE(cpp_response_fast(response))) {
+        return(invisible(NULL))
+      }
+      fun = private$mw_response_funs[[1L]]
+      if (!is.function(fun)) {
+        return(invisible(NULL))
+      }
+      tryCatch(
+        fun(request, response),
+        error = function(e) {
+          private$apply_error(e, request, response)
+          if (!isTRUE(cpp_response_fast(response))) {
+            tryCatch(fun(request, response), error = function(e2) NULL)
+          }
+        }
+      )
+      invisible(NULL)
+    },
+    #------------------------------------------------------------------------
+    finalize_async_response = function(request, response, mw_called, state = NULL,
+                                       exit_metrics = TRUE) {
+      if (!is.null(state) && is.function(state$timer)) {
+        try(state$timer(), silent = TRUE)
+        state$timer = NULL
+      }
+      on.exit({
+        if (!is.null(state)) {
+          private$release_task_request(request, state)
+        }
+        if (isTRUE(exit_metrics)) {
+          private$metrics_exit()
+        }
+      }, add = TRUE)
+      final = tryCatch({
+        private$run_response_phase(request, response, mw_called)
+        response
+      }, error = function(e) {
+        private$apply_error(e, request, response)
+        tryCatch(
+          private$run_response_phase(request, response, mw_called),
+          error = function(e2) NULL
+        )
+        response
+      })
+      final = tryCatch(
+        private$apply_request_id(request, final),
+        error = function(e) {
+          err_resp = Response$new()
+          private$apply_error(e, request, err_resp)
+          tryCatch(
+            private$apply_request_id(request, err_resp),
+            error = function(e2) err_resp
+          )
+        }
+      )
+      if (!is.null(state)) {
+        state$final_response = final
+      }
+      final
+    },
     #------------------------------------------------------------------------
     eval_with_error_handling = function(expr, request = private$pooled_request, response = private$response) {
       x = private$run_guarded(expr, request, response)
@@ -2405,20 +2433,36 @@ Application = R6::R6Class(
     apply_error = function(x, request, response) {
       if (inherits(x, "HTTPErrorRaise")) {
         x = x$response
-      } else if (inherits(x, "error")) {
+      } else if (inherits(x, "error") || inherits(x, "condition")) {
         self$logger$error(
           "",
           context = list(
-            request_id = request$id,
+            request_id = if (is.null(request)) NULL else request$id,
             message = get_traceback(x)
           )
         )
         x = self$HTTPError$internal_server_error()
       }
-      if (inherits(x, "HTTPError")) {
-        for (field in c("body", "content_type", "headers", "status_code")) {
-          response[[field]] = x[[field]]
+      if (!inherits(x, "Response")) {
+        x = self$HTTPError$internal_server_error()
+      }
+      # Replace the complete response state so stale cookies, streams or
+      # context from a partially executed handler cannot leak into the error.
+      response$body = x$body
+      response$content_type = x$content_type
+      response$headers = x$headers
+      response$status_code = x$status_code
+      response$cookies = if (is.null(x$cookies)) list() else x$cookies
+      ctx = new.env(parent = emptyenv())
+      if (is.environment(x$context)) {
+        for (nm in ls(x$context, all.names = TRUE)) {
+          ctx[[nm]] = x$context[[nm]]
         }
+      }
+      response$context = ctx
+      response$encode = x$encode
+      response$stream = NULL
+      if (inherits(x, "HTTPError")) {
         response$body = self$HTTPError$encode(x$body)
         response$encode = identity
       }

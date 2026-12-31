@@ -1,12 +1,20 @@
 # Detects timeout rejections (for example nanonext::ncurl_aio() timing out
-# with "5 | Timed out") so deferred routes can answer 504 Gateway Timeout.
+# with "5 | Timed out" or an errorValue with code 5) so deferred routes can
+# answer 504 Gateway Timeout without matching unrelated user errors.
 .is_timeout_error = function(x) {
+  if (inherits(x, "errorValue")) {
+    code = suppressWarnings(as.integer(x))
+    return(length(code) == 1L && !is.na(code) && code == 5L)
+  }
   if (!inherits(x, "condition")) {
     return(FALSE)
   }
+  if (inherits(x, c("timeout", "miraiTimeout", "nanoTimeout"))) {
+    return(TRUE)
+  }
   msg = tryCatch(conditionMessage(x), error = function(e) "")
   is.character(msg) && length(msg) == 1L &&
-    grepl("timed out|timeout", msg, ignore.case = TRUE)
+    grepl("^5 \\| .*timed out", msg, ignore.case = TRUE)
 }
 
 # Async helpers - Request/Response objects never cross the IPC boundary:

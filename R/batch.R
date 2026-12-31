@@ -442,21 +442,11 @@
     return(invisible(NULL))
   }
   state$completed = TRUE
-  tryCatch(
-    private$run_response_phase(item$request, response, item$mw_called),
-    error = function(e) {
-      tryCatch(private$apply_error(e, item$request, response), silent = TRUE)
-      tryCatch(
-        private$run_response_phase(item$request, response, item$mw_called),
-        silent = TRUE
-      )
-    }
+  response = private$finalize_async_response(
+    item$request, response, item$mw_called, state
   )
-  response = private$apply_request_id(item$request, response)
   state$final_response = response
   private$deliver_batch_item(item)
-  private$release_task_request(item$request, state)
-  private$metrics_exit()
   invisible(NULL)
 }
 

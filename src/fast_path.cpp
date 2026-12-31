@@ -157,7 +157,7 @@ static int dispatch_core(SEXP request, SEXP response, SEXP self, SEXP priv) {
     return 7;
   }
   SEXP mw_fun = R_NilValue;
-  if (cpp_request_needs_middleware(request)) {
+  if (ciro_is_true(cpp_request_needs_middleware(request))) {
     SEXP mw_funs = ciro_env_get(priv, "mw_request_funs");
     if (TYPEOF(mw_funs) != VECSXP || XLENGTH(mw_funs) < 1) {
       return 4;
