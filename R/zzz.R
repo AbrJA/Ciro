@@ -2,6 +2,15 @@
 #' @importFrom Rcpp sourceCpp
 #' @importFrom utils packageName packageVersion
 #' @importFrom stats setNames
+# `pkg::fun` calls made only inside R6 class methods are not visible to
+# R CMD check's "All declared Imports should be used" scan, so keep one
+# importFrom() entry per namespace used that way (R6, uuid, digest, base64enc,
+# mori). Everything else is referenced from plain functions and needs no import.
+#' @importFrom R6 R6Class
+#' @importFrom uuid UUIDgenerate
+#' @importFrom digest digest
+#' @importFrom base64enc base64decode base64encode
+#' @importFrom mori share
 #' @useDynLib Ciro, .registration=TRUE
 .onUnload = function(libpath) { # nocov start
   library.dynam.unload("Ciro", libpath)

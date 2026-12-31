@@ -28,10 +28,18 @@ export(serve_background)
 export(to_json)
 exportClasses(HTTPDate)
 import(methods)
+importFrom(R6,R6Class)
 importFrom(Rcpp,sourceCpp)
+importFrom(base64enc,
+  base64decode,
+  base64encode
+)
+importFrom(digest,digest)
+importFrom(mori,share)
 importFrom(stats,setNames)
 importFrom(utils,
   packageName,
   packageVersion
 )
+importFrom(uuid,UUIDgenerate)
 useDynLib(Ciro, .registration=TRUE)

@@ -18,7 +18,10 @@ jobs:
           - {os: ubuntu-latest, r: 'devel', not_cran: 'true'}
           - {os: macos-latest, r: 'release', not_cran: 'false'}
           - {os: windows-latest, r: 'release', not_cran: 'false'}
-          - {os: ubuntu-latest, r: 'oldrel-1', not_cran: 'false'}
+          # oldrel-1 and the declared support floor (R >= 4.3.0) run the full
+          # suite including the NOT_CRAN=true HTTP/async integration tests.
+          - {os: ubuntu-latest, r: 'oldrel-1', not_cran: 'true'}
+          - {os: ubuntu-latest, r: '4.3', not_cran: 'true'}
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
       R_KEEP_PKG_SOURCE: yes

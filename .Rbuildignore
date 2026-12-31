@@ -20,3 +20,6 @@
 ^\.vscode$
 ^\.Rprofile$
 ^PLAN\.md$
+^AUDIT\.md$
+^UPGRADE-PLAN\.md$
+^bench$
