@@ -61,6 +61,8 @@ Suggests:
   rmarkdown (>= 2.11),
   curl (>= 4.3),
   sys (>= 3.4),
+  yaml,
+  jsonvalidate,
 LinkingTo:
   Rcpp
 ByteCompile: true

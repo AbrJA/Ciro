@@ -111,6 +111,7 @@ app$mount(api)
   batch = NULL,
   guards = NULL,
   schema = NULL,
+  openapi = NULL,
   ...
 )}
     \if{html}{\out{</div>}}
@@ -130,6 +131,7 @@ app$mount(api)
       \item{\code{batch}}{Override \code{batch} configuration for this route.}
       \item{\code{guards}}{Additional guards concatenated after inherited guards.}
       \item{\code{schema}}{Optional validation schema for this route.}
+      \item{\code{openapi}}{Optional OpenAPI metadata for this route.}
       \item{\code{...}}{Not used.}
     }
     \if{html}{\out{</div>}}

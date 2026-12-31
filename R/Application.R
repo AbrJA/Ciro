@@ -210,6 +210,7 @@ Application = R6::R6Class(
                           request_id = FALSE, ...) {
       default_mw = missing(middleware)
       private$routes = new.env(parent = emptyenv())
+      private$openapi_state = .openapi_new_state()
       private$route_ptrs = new.env(parent = emptyenv())
       private$route_table = .new_route_table()
       private$batch_states = new.env(parent = emptyenv())
@@ -382,17 +383,21 @@ Application = R6::R6Class(
     #'   return `422 Unprocessable Entity` with a structured JSON body
     #'   `list(error = "validation_failed", details = ...)`. Query and path
     #'   parameters are coerced to schema scalar types when valid.
+    #' @param openapi Optional OpenAPI metadata list for the operation:
+    #'   `summary`, `description`, `tags`, `operation_id`, `deprecated`,
+    #'   `security`, `responses`, `request_content_type`,
+    #'   `response_content_type`, `hidden` (logical).
     #' @param ... Not used.
     add_route = function(path, method, handler, match = c("exact", "partial", "regex"),
                          async = NULL, stream = FALSE, defer = FALSE,
                          timeout = NULL, parse_body = TRUE, batch = NULL,
-                         guards = NULL, schema = NULL, ...) {
+                         guards = NULL, schema = NULL, openapi = NULL, ...) {
       .route_register(
         self, private, path = path, method = method, handler = handler,
         match_mode = match, async = async, stream = stream, defer = defer,
         timeout = timeout, parse_body = parse_body,
         parse_body_missing = missing(parse_body), batch = batch,
-        guards = guards, schema = schema
+        guards = guards, schema = schema, openapi = openapi
       )
       return(invisible(self))
     },
@@ -506,22 +511,138 @@ Application = R6::R6Class(
       return(invisible(self))
     },
     #' @description
-    #' Adds endpoint to serve [OpenAPI](https://openapis.org/) description of
-    #'   available methods.
-    #' @param path path Endpoint path.
-    #' @param file_path Path to the OpenAPI specification file.
-    add_openapi = function(path = "/openapi.yaml", file_path = "openapi.yaml") {
-      checkmate::assert_string(path, pattern = "/.*")
-      file_path = path.expand(file_path)
-      checkmate::assert_file_exists(file_path, extension = c("yaml", "yml", "json"))
-
-      content_type = switch(
-        tools::file_ext(file_path),
-        json = "application/json",
-        "text/plain"
-      )
-
-      self$add_static(path = path, file_path = file_path, content_type = content_type)
+    #' Configures OpenAPI metadata used by `Application$openapi_spec()` and
+    #' `Application$add_openapi()`.
+    #' @param info Info object list (`title`, `version`, `description`, ...).
+    #' @param servers List of server objects (`list(url = "/")`).
+    #' @param tags List of tag objects.
+    #' @param security Top-level security requirements.
+    #' @param security_schemes Named list of OpenAPI security schemes.
+    #' @param exclude_paths Paths excluded from generated specs (defaults to
+    #'   `/health`, `/ready` and `/metrics`).
+    #' @return `self` invisibly.
+    openapi_config = function(info = NULL, servers = NULL, tags = NULL,
+                             security = NULL, security_schemes = NULL,
+                             exclude_paths = NULL) {
+      st = private$openapi_state
+      if (!is.null(info)) {
+        checkmate::assert_list(info, names = "named")
+        st$info = .openapi_plain(info)
+      }
+      if (!is.null(servers)) {
+        checkmate::assert_list(servers)
+        st$servers = .openapi_plain(servers)
+      }
+      if (!is.null(tags)) {
+        checkmate::assert_list(tags)
+        st$tags = .openapi_plain(tags)
+      }
+      if (!is.null(security)) st$security = security
+      if (!is.null(security_schemes)) {
+        checkmate::assert_list(security_schemes, names = "named")
+        st$security_schemes = .openapi_plain(security_schemes)
+      }
+      if (!is.null(exclude_paths)) {
+        checkmate::assert_character(exclude_paths)
+        st$exclude_paths = exclude_paths
+      }
+      private$openapi_state = st
+      return(invisible(self))
+    },
+    #' @description
+    #' Registers a named reusable schema under `components/schemas` for
+    #' generated OpenAPI documents.
+    #' @param name Schema name.
+    #' @param schema JSON Schema list.
+    #' @return `self` invisibly.
+    openapi_schema = function(name, schema) {
+      checkmate::assert_string(name, min.chars = 1L)
+      checkmate::assert_list(schema)
+      st = private$openapi_state
+      st$schemas[[name]] = schema
+      private$openapi_state = st
+      return(invisible(self))
+    },
+    #' @description
+    #' Generates an OpenAPI document from the registered routes, validation
+    #' schemas and OpenAPI metadata.
+    #' @param version OpenAPI version: `"3.1.0"` (default) or `"3.0.3"`.
+    #' @return Named list representing the OpenAPI document.
+    openapi_spec = function(version = c("3.1.0", "3.0.3")) {
+      version = match.arg(version)
+      .openapi_build_spec(self, private, version)
+    },
+    #' @description
+    #' Adds endpoint to serve an [OpenAPI](https://openapis.org/) description.
+    #' When `file_path` is provided the file is served as-is (backward
+    #' compatible); otherwise the specification is generated from the
+    #' registered routes and served as JSON or YAML.
+    #' @param path Endpoint path.
+    #' @param file_path Optional path to a static OpenAPI file.
+    #' @param version OpenAPI version for generated specs (`"3.1.0"` default,
+    #'   `"3.0.3"` for older generators).
+    #' @param format Output format (`"json"` or `"yaml"`); inferred from `path`
+    #'   when `NULL`.
+    add_openapi = function(path = "/openapi.json", file_path = NULL,
+                           version = c("3.1.0", "3.0.3"), format = NULL) {
+      if (!is.null(file_path)) {
+        checkmate::assert_string(path, pattern = "^/")
+        file_path = path.expand(file_path)
+        checkmate::assert_file_exists(file_path, extension = c("yaml", "yml", "json"))
+        content_type = switch(
+          tools::file_ext(file_path),
+          json = "application/json",
+          "text/plain"
+        )
+        self$add_static(path = path, file_path = file_path,
+                        content_type = content_type,
+                        openapi = list(hidden = TRUE))
+        return(invisible(self))
+      }
+      checkmate::assert_string(path, pattern = "^/")
+      version = match.arg(version)
+      if (is.null(format)) {
+        ext = tolower(tools::file_ext(path))
+        format = if (ext %in% c("yaml", "yml")) "yaml" else "json"
+      }
+      format = match.arg(format, c("json", "yaml"))
+      if (identical(format, "yaml") && !requireNamespace("yaml", quietly = TRUE)) {
+        stop("package 'yaml' is required to serve YAML OpenAPI specs",
+             call. = FALSE)
+      }
+      handler = .openapi_handler(self, private, version, format)
+      self$add_get(path, handler, match = "exact", add_head = FALSE,
+                   openapi = list(hidden = TRUE))
+      return(invisible(self))
+    },
+    #' @description
+    #' Adds documentation UI endpoint serving an OpenAPI document.
+    #' @param path UI endpoint path.
+    #' @param ui UI engine: `"swagger"`, `"redoc"` or `"rapidoc"`.
+    #' @param path_openapi Path of the OpenAPI document endpoint.
+    #' @param use_cdn Use CDN assets for Swagger UI.
+    #' @param path_swagger_assets Assets endpoint when `use_cdn = FALSE`.
+    #' @param file_path Optional HTML file path for Swagger UI output.
+    #' @return `self` invisibly.
+    add_docs = function(path = "/docs",
+                        ui = c("swagger", "redoc", "rapidoc"),
+                        path_openapi = "/openapi.json",
+                        use_cdn = FALSE,
+                        path_swagger_assets = "/__docs__/",
+                        file_path = NULL) {
+      ui = match.arg(ui)
+      if (identical(ui, "swagger")) {
+        return(self$add_swagger_ui(
+          path = path, path_openapi = path_openapi, use_cdn = use_cdn,
+          path_swagger_assets = path_swagger_assets, file_path = file_path
+        ))
+      }
+      checkmate::assert_string(path, pattern = "^/")
+      checkmate::assert_string(path_openapi, pattern = "^/")
+      if (is.null(file_path)) file_path = tempfile(fileext = ".html")
+      writeLines(.openapi_docs_html(ui, path_openapi, use_cdn), file_path)
+      self$add_static(path, file_path, "text/html",
+                      openapi = list(hidden = TRUE))
       return(invisible(self))
     },
     #' @description
@@ -530,12 +651,15 @@ Application = R6::R6Class(
     #' @param path_openapi Path to the OpenAPI specification file.
     #' @param use_cdn Use CDN to load Swagger UI libraries.
     #' @param path_swagger_assets Swagger UI asstes endpoint.
-    #' @param file_path Path to Swagger UI HTML file.
-    add_swagger_ui = function(path = "/swagger", path_openapi = "/openapi.yaml",
+    #' @param file_path Optional path to write the generated HTML (defaults to
+    #'   a temporary file).
+    add_swagger_ui = function(path = "/swagger", path_openapi = "/openapi.json",
                               use_cdn = TRUE, path_swagger_assets = "/__swagger__/",
-                              file_path = "swagger-ui.html") {
-      # check openapi defenition is already added
+                              file_path = NULL) {
+      checkmate::assert_string(path, pattern = "^/")
+      checkmate::assert_string(path_openapi, pattern = "^/")
       checkmate::assert_choice(path_openapi, self$endpoints$GET[names(self$endpoints$GET) == "exact"])
+      if (is.null(file_path)) file_path = tempfile(fileext = ".html")
       checkmate::assert_string(file_path)
       checkmate::assert_string(path_swagger_assets, pattern = "^/")
       checkmate::assert_flag(use_cdn)
@@ -546,19 +670,22 @@ Application = R6::R6Class(
         dir.create(file_dir, recursive = TRUE)
       }
 
-      html = readLines(system.file("swagger", "index.html", package = packageName()))
+      html = readLines(system.file("swagger", "index.html", package = packageName()),
+                       warn = FALSE)
       html = gsub("{path_openapi}", path_openapi, html, fixed = TRUE)
 
       if (use_cdn) {
-        cdn_url = "https://cdn.jsdelivr.net/npm/swagger-ui-dist@latest"
+        cdn_url = "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14"
         html = gsub("{path_swagger_assets}", cdn_url, html, fixed = TRUE)
       } else {
         path_swagger_assets = sub("/$", "", path_swagger_assets)
         html = gsub("{path_swagger_assets}", path_swagger_assets, html, fixed = TRUE)
-        self$add_static(path_swagger_assets, system.file("swagger", package = packageName()))
+        self$add_static(path_swagger_assets, system.file("swagger", package = packageName()),
+                        openapi = list(hidden = TRUE))
       }
       writeLines(html, file_path)
-      self$add_static(path, file_path, "text/html")
+      self$add_static(path, file_path, "text/html",
+                      openapi = list(hidden = TRUE))
       return(invisible(self))
     },
     #' @description
@@ -1444,6 +1571,7 @@ Application = R6::R6Class(
   ),
   private = list(
     routes = NULL,
+    openapi_state = NULL,
     routes_dirty = TRUE,
     route_ptrs = NULL,
     route_table = NULL,

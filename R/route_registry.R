@@ -8,7 +8,8 @@
 
 .route_register = function(app, private, path, method, handler, match_mode,
                            async, stream, defer, timeout, parse_body,
-                           parse_body_missing, batch, guards, schema = NULL) {
+                           parse_body_missing, batch, guards, schema = NULL,
+                           openapi = NULL) {
   checkmate::assert_string(path, min.chars = 1L, pattern = "^/")
   checkmate::assert_choice(method, private$supported_methods)
   checkmate::assert_function(handler, nargs = 2L)
@@ -49,6 +50,9 @@
   }
 
   schema_spec = .normalize_route_schema(schema)
+  if (!is.null(openapi) && !is.list(openapi)) {
+    stop("route 'openapi' metadata must be a list", call. = FALSE)
+  }
   route_kind = NULL
   is_lazy_body = FALSE
   if (isTRUE(stream)) {
@@ -108,7 +112,11 @@
     timeout = timeout,
     batch = batch_spec,
     guards = resolved_guards,
-    schema = schema_spec
+    schema = schema_spec,
+    method = method,
+    path = path,
+    match = match,
+    openapi = openapi
   )
   if (isTRUE(stream)) {
     app$stream_enabled = TRUE

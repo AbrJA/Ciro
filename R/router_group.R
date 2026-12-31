@@ -170,12 +170,13 @@ Router = R6::R6Class(
     #' @param batch Override `batch` configuration for this route.
     #' @param guards Additional guards concatenated after inherited guards.
     #' @param schema Optional validation schema for this route.
+    #' @param openapi Optional OpenAPI metadata for this route.
     #' @param ... Not used.
     #' @return `self` invisibly.
     add_route = function(path, method, handler, match = NULL, async = NULL,
                          stream = NULL, defer = NULL, timeout = NULL,
                          parse_body = NULL, batch = NULL, guards = NULL,
-                         schema = NULL, ...) {
+                         schema = NULL, openapi = NULL, ...) {
       checkmate::assert_string(path, min.chars = 1L)
       checkmate::assert_choice(method, c("GET", "HEAD", "POST", "PUT",
                                          "DELETE", "OPTIONS", "PATCH"))
@@ -207,6 +208,10 @@ Router = R6::R6Class(
       if (!missing(schema) && !is.null(schema)) {
         checkmate::assert_list(schema)
         options$schema = schema
+      }
+      if (!missing(openapi) && !is.null(openapi)) {
+        checkmate::assert_list(openapi)
+        options$openapi = openapi
       }
       self$routes[[length(self$routes) + 1L]] = list(
         path = path,

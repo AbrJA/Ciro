@@ -156,7 +156,11 @@ asynchronous handlers (\code{mirai} daemons or \code{mizu} pool size).}
     \item \href{#method-Application-add_options}{\code{Application$add_options()}}
     \item \href{#method-Application-add_head}{\code{Application$add_head()}}
     \item \href{#method-Application-add_static}{\code{Application$add_static()}}
+    \item \href{#method-Application-openapi_config}{\code{Application$openapi_config()}}
+    \item \href{#method-Application-openapi_schema}{\code{Application$openapi_schema()}}
+    \item \href{#method-Application-openapi_spec}{\code{Application$openapi_spec()}}
     \item \href{#method-Application-add_openapi}{\code{Application$add_openapi()}}
+    \item \href{#method-Application-add_docs}{\code{Application$add_docs()}}
     \item \href{#method-Application-add_swagger_ui}{\code{Application$add_swagger_ui()}}
     \item \href{#method-Application-append_middleware}{\code{Application$append_middleware()}}
     \item \href{#method-Application-guard}{\code{Application$guard()}}
@@ -304,6 +308,7 @@ parsing and response header emission.}
   batch = NULL,
   guards = NULL,
   schema = NULL,
+  openapi = NULL,
   ...
 )}
     \if{html}{\out{</div>}}
@@ -402,6 +407,10 @@ Schema (validated as the request body) or a named list with targets
 return \verb{422 Unprocessable Entity} with a structured JSON body
 \code{list(error = "validation_failed", details = ...)}. Query and path
 parameters are coerced to schema scalar types when valid.}
+      \item{\code{openapi}}{Optional OpenAPI metadata list for the operation:
+\code{summary}, \code{description}, \code{tags}, \code{operation_id}, \code{deprecated},
+\code{security}, \code{responses}, \code{request_content_type},
+\code{response_content_type}, \code{hidden} (logical).}
       \item{\code{...}}{Not used.}
     }
     \if{html}{\out{</div>}}
@@ -644,23 +653,151 @@ or \code{timeout}).}
 }
 
 \if{html}{\out{<hr>}}
-\if{html}{\out{<a id="method-Application-add_openapi"></a>}}
-\if{latex}{\out{\hypertarget{method-Application-add_openapi}{}}}
-\subsection{\code{Application$add_openapi()}}{
-  Adds endpoint to serve \href{https://openapis.org/}{OpenAPI} description of
-available methods.
+\if{html}{\out{<a id="method-Application-openapi_config"></a>}}
+\if{latex}{\out{\hypertarget{method-Application-openapi_config}{}}}
+\subsection{\code{Application$openapi_config()}}{
+  Configures OpenAPI metadata used by \code{Application$openapi_spec()} and
+\code{Application$add_openapi()}.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
-    \preformatted{Application$add_openapi(path = "/openapi.yaml", file_path = "openapi.yaml")}
+    \preformatted{Application$openapi_config(
+  info = NULL,
+  servers = NULL,
+  tags = NULL,
+  security = NULL,
+  security_schemes = NULL,
+  exclude_paths = NULL
+)}
     \if{html}{\out{</div>}}
   }
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{path}}{path Endpoint path.}
-      \item{\code{file_path}}{Path to the OpenAPI specification file.}
+      \item{\code{info}}{Info object list (\code{title}, \code{version}, \code{description}, ...).}
+      \item{\code{servers}}{List of server objects (\code{list(url = "/")}).}
+      \item{\code{tags}}{List of tag objects.}
+      \item{\code{security}}{Top-level security requirements.}
+      \item{\code{security_schemes}}{Named list of OpenAPI security schemes.}
+      \item{\code{exclude_paths}}{Paths excluded from generated specs (defaults to
+\verb{/health}, \verb{/ready} and \verb{/metrics}).}
     }
     \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    \code{self} invisibly.
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-Application-openapi_schema"></a>}}
+\if{latex}{\out{\hypertarget{method-Application-openapi_schema}{}}}
+\subsection{\code{Application$openapi_schema()}}{
+  Registers a named reusable schema under \code{components/schemas} for
+generated OpenAPI documents.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{Application$openapi_schema(name, schema)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{name}}{Schema name.}
+      \item{\code{schema}}{JSON Schema list.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    \code{self} invisibly.
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-Application-openapi_spec"></a>}}
+\if{latex}{\out{\hypertarget{method-Application-openapi_spec}{}}}
+\subsection{\code{Application$openapi_spec()}}{
+  Generates an OpenAPI document from the registered routes, validation
+schemas and OpenAPI metadata.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{Application$openapi_spec(version = c("3.1.0", "3.0.3"))}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{version}}{OpenAPI version: \code{"3.1.0"} (default) or \code{"3.0.3"}.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    Named list representing the OpenAPI document.
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-Application-add_openapi"></a>}}
+\if{latex}{\out{\hypertarget{method-Application-add_openapi}{}}}
+\subsection{\code{Application$add_openapi()}}{
+  Adds endpoint to serve an \href{https://openapis.org/}{OpenAPI} description.
+When \code{file_path} is provided the file is served as-is (backward
+compatible); otherwise the specification is generated from the
+registered routes and served as JSON or YAML.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{Application$add_openapi(
+  path = "/openapi.json",
+  file_path = NULL,
+  version = c("3.1.0", "3.0.3"),
+  format = NULL
+)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{path}}{Endpoint path.}
+      \item{\code{file_path}}{Optional path to a static OpenAPI file.}
+      \item{\code{version}}{OpenAPI version for generated specs (\code{"3.1.0"} default,
+\code{"3.0.3"} for older generators).}
+      \item{\code{format}}{Output format (\code{"json"} or \code{"yaml"}); inferred from \code{path}
+when \code{NULL}.}
+    }
+    \if{html}{\out{</div>}}
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-Application-add_docs"></a>}}
+\if{latex}{\out{\hypertarget{method-Application-add_docs}{}}}
+\subsection{\code{Application$add_docs()}}{
+  Adds documentation UI endpoint serving an OpenAPI document.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{Application$add_docs(
+  path = "/docs",
+  ui = c("swagger", "redoc", "rapidoc"),
+  path_openapi = "/openapi.json",
+  use_cdn = FALSE,
+  path_swagger_assets = "/__docs__/",
+  file_path = NULL
+)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{path}}{UI endpoint path.}
+      \item{\code{ui}}{UI engine: \code{"swagger"}, \code{"redoc"} or \code{"rapidoc"}.}
+      \item{\code{path_openapi}}{Path of the OpenAPI document endpoint.}
+      \item{\code{use_cdn}}{Use CDN assets for Swagger UI.}
+      \item{\code{path_swagger_assets}}{Assets endpoint when \code{use_cdn = FALSE}.}
+      \item{\code{file_path}}{Optional HTML file path for Swagger UI output.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    \code{self} invisibly.
   }
 }
 
@@ -673,10 +810,10 @@ available methods.
     \if{html}{\out{<div class="r">}}
     \preformatted{Application$add_swagger_ui(
   path = "/swagger",
-  path_openapi = "/openapi.yaml",
+  path_openapi = "/openapi.json",
   use_cdn = TRUE,
   path_swagger_assets = "/__swagger__/",
-  file_path = "swagger-ui.html"
+  file_path = NULL
 )}
     \if{html}{\out{</div>}}
   }
@@ -687,7 +824,8 @@ available methods.
       \item{\code{path_openapi}}{Path to the OpenAPI specification file.}
       \item{\code{use_cdn}}{Use CDN to load Swagger UI libraries.}
       \item{\code{path_swagger_assets}}{Swagger UI asstes endpoint.}
-      \item{\code{file_path}}{Path to Swagger UI HTML file.}
+      \item{\code{file_path}}{Optional path to write the generated HTML (defaults to
+a temporary file).}
     }
     \if{html}{\out{</div>}}
   }

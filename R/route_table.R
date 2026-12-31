@@ -12,12 +12,17 @@
   table$batch = list()
   table$guards = list()
   table$schema = list()
+  table$method = character(0)
+  table$path = character(0)
+  table$match = character(0)
+  table$openapi = list()
   table
 }
 
 .route_table_add = function(table, handler, async = FALSE, defer = FALSE,
                              parse_body = TRUE, timeout = NULL, batch = NULL,
-                             guards = list(), schema = NULL) {
+                             guards = list(), schema = NULL,
+                             method = "", path = "", match = "", openapi = NULL) {
   id = table$n + 1L
   table$handlers[[id]] = handler
   table$async[id] = isTRUE(async)
@@ -27,6 +32,10 @@
   table$batch[id] = list(batch)
   table$guards[id] = list(guards)
   table$schema[id] = list(schema)
+  table$method[id] = method
+  table$path[id] = path
+  table$match[id] = match
+  table$openapi[id] = list(openapi)
   table$n = id
   id
 }
