@@ -116,6 +116,9 @@ SEXP cpp_router_build(CharacterVector exact_paths, IntegerVector exact_ids,
   std::unique_ptr<CiroRouter> router(new CiroRouter());
 
   for (R_xlen_t i = 0; i < exact_paths.size(); ++i) {
+    if (exact_paths[i] == NA_STRING || IntegerVector::is_na(exact_ids[i])) {
+      Rcpp::stop("router build input contains NA.");
+    }
     router->exact[as<std::string>(exact_paths[i])] = exact_ids[i];
   }
 
@@ -131,6 +134,10 @@ SEXP cpp_router_build(CharacterVector exact_paths, IntegerVector exact_ids,
   }
 
   for (R_xlen_t i = 0; i < tmpl_prefixes.size(); ++i) {
+    if (tmpl_prefixes[i] == NA_STRING || tmpl_templates[i] == NA_STRING ||
+        IntegerVector::is_na(tmpl_ids[i])) {
+      Rcpp::stop("router build input contains NA.");
+    }
     std::string prefix = as<std::string>(tmpl_prefixes[i]);
     auto it = router->group_index.find(prefix);
     if (it == router->group_index.end()) {
@@ -141,8 +148,9 @@ SEXP cpp_router_build(CharacterVector exact_paths, IntegerVector exact_ids,
     );
   }
 
-  SEXP raw = XPtr<CiroRouter>(router.release(), true);
+  SEXP raw = PROTECT(XPtr<CiroRouter>(router.release(), true));
   R_SetExternalPtrTag(raw, ciro_router_tag());
+  UNPROTECT(1);
   return raw;
 }
 
@@ -305,11 +313,11 @@ int route_request_handler(SEXP route_ptrs, SEXP request, SEXP handlers,
     ciro_env_set(request, "parameters_path", params.get__());
   }
   if (TYPEOF(handlers) != VECSXP || id > XLENGTH(handlers)) {
-    return 2;
+    return 4;
   }
   SEXP fun = VECTOR_ELT(handlers, id - 1);
   if (Rf_isNull(fun) || !(TYPEOF(fun) == CLOSXP || TYPEOF(fun) == BUILTINSXP)) {
-    return 2;
+    return 4;
   }
   *fun_out = fun;
   if (id_out != NULL) {

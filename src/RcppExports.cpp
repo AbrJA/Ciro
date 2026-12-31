@@ -310,7 +310,6 @@ Rcpp::CharacterVector cpp_url_decode(Rcpp::CharacterVector x);
 RcppExport SEXP _Ciro_cpp_url_decode(SEXP xSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< Rcpp::CharacterVector >::type x(xSEXP);
     rcpp_result_gen = Rcpp::wrap(cpp_url_decode(x));
     return rcpp_result_gen;
@@ -321,7 +320,6 @@ Rcpp::CharacterVector cpp_url_encode(Rcpp::CharacterVector x);
 RcppExport SEXP _Ciro_cpp_url_encode(SEXP xSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< Rcpp::CharacterVector >::type x(xSEXP);
     rcpp_result_gen = Rcpp::wrap(cpp_url_encode(x));
     return rcpp_result_gen;

@@ -13,9 +13,15 @@ Rcpp::CharacterVector cpp_format_headers(Rcpp::ListOf<Rcpp::CharacterVector> x) 
     Rcpp::stop("'x' must be named.");
   }
   Rcpp::CharacterVector nm = x.names();
+  if (TYPEOF(nm) != STRSXP || static_cast<std::size_t>(nm.size()) != n) {
+    Rcpp::stop("'x' must have valid names.");
+  }
   std::string out;
   bool first = true;
   for (std::size_t i = 0; i < n; ++i) {
+    if (nm[i] == NA_STRING) {
+      Rcpp::stop("header name must not be NA.");
+    }
     std::string name = Rcpp::as<std::string>(nm[i]);
     if (!is_valid_header_token(name)) {
       Rcpp::stop("header contains invalid character.");

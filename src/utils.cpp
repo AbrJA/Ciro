@@ -139,3 +139,59 @@ bool has_invalid_header_value_char(const std::string& x) {
   }
   return false;
 }
+
+// Quote-aware splitting of a header value on a delimiter (comma or semicolon).
+// Values outside quotes are trimmed of optional whitespace; empty pieces are
+// dropped.
+std::vector<std::string> split_header_values(const std::string& value, char sep) {
+  std::vector<std::string> out;
+  std::string cur;
+  bool in_quotes = false;
+  bool escaped = false;
+  for (char c : value) {
+    if (escaped) {
+      cur.push_back(c);
+      escaped = false;
+      continue;
+    }
+    if (in_quotes) {
+      if (c == '\\') {
+        cur.push_back(c);
+        escaped = true;
+      } else if (c == '"') {
+        cur.push_back(c);
+        in_quotes = false;
+      } else {
+        cur.push_back(c);
+      }
+      continue;
+    }
+    if (c == '"') {
+      in_quotes = true;
+      cur.push_back(c);
+      continue;
+    }
+    if (c == sep) {
+      str_trim(cur);
+      if (!cur.empty()) out.push_back(cur);
+      cur.clear();
+    } else {
+      cur.push_back(c);
+    }
+  }
+  str_trim(cur);
+  if (!cur.empty()) out.push_back(cur);
+  return out;
+}
+
+// Normalizes a Content-Type to its lowercase media type without parameters.
+std::string normalize_media_type(const std::string& content_type) {
+  std::string ct = content_type;
+  std::size_t semi = ct.find(';');
+  if (semi != std::string::npos) {
+    ct = ct.substr(0, semi);
+  }
+  str_trim(ct);
+  str_lower(ct);
+  return ct;
+}

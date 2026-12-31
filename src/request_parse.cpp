@@ -182,68 +182,83 @@ SEXP parse_headers_fast(SEXP headers_sexp, SEXP split_names_sexp) {
     return empty;
   }
   const R_xlen_t n = XLENGTH(headers_sexp);
-  SEXP out = PROTECT(Rf_allocVector(VECSXP, n));
-  SEXP names = PROTECT(Rf_allocVector(STRSXP, n));
   SEXP hnames = Rf_getAttrib(headers_sexp, R_NamesSymbol);
+  if (TYPEOF(hnames) != STRSXP || XLENGTH(hnames) != n) {
+    return empty;
+  }
   refresh_split_names(split_names_sexp);
   const bool has_split = !split_names_cache.sorted.empty();
+
+  struct Entry {
+    std::string name;
+    bool split;
+    bool cookie;
+    std::vector<std::string> values;
+  };
+  std::vector<Entry> entries;
+  entries.reserve(static_cast<std::size_t>(n));
+
   for (R_xlen_t i = 0; i < n; ++i) {
-    SEXP nm = (!Rf_isNull(hnames) && TYPEOF(hnames) == STRSXP)
-      ? STRING_ELT(hnames, i) : R_NilValue;
-    SEXP name_charsxp;
-    if (nm == R_NilValue || nm == NA_STRING) {
-      name_charsxp = Rf_mkChar("");
-    } else {
-      const char *name_s = CHAR(nm);
-      bool has_upper = false;
-      for (const char *p = name_s; *p; ++p) {
-        if (*p >= 'A' && *p <= 'Z') {
-          has_upper = true;
-          break;
-        }
-      }
-      if (!has_upper) {
-        name_charsxp = nm;
-      } else {
-        std::string lower(name_s);
-        for (auto &c : lower) {
-          if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
-        }
-        name_charsxp = Rf_mkCharLenCE(lower.data(), lower.size(), CE_UTF8);
-      }
-    }
-    SET_STRING_ELT(names, i, name_charsxp);
+    SEXP nm = STRING_ELT(hnames, i);
     SEXP value = STRING_ELT(headers_sexp, i);
-    const char *nm_c = CHAR(name_charsxp);
-    bool split = has_split && split_name_matches(nm_c);
-    if (split && value != NA_STRING) {
-      const char *val_s = CHAR(value);
-      if (strchr(val_s, ',') != NULL) {
-        std::vector<std::string> parts;
-        std::string val(val_s);
-        std::size_t pos = 0;
-        while (pos <= val.size()) {
-          std::size_t comma = val.find(',', pos);
-          std::string part = (comma == std::string::npos)
-            ? val.substr(pos) : val.substr(pos, comma - pos);
-          std::size_t b = part.find_first_not_of(" \t");
-          std::size_t e = part.find_last_not_of(" \t");
-          if (b != std::string::npos) {
-            parts.push_back(part.substr(b, e - b + 1));
-          }
-          if (comma == std::string::npos) break;
-          pos = comma + 1;
-        }
-        CharacterVector vec(parts.size());
-        for (std::size_t k = 0; k < parts.size(); ++k) vec[k] = parts[k];
-        SET_VECTOR_ELT(out, i, vec.get__());
-        continue;
-      }
+    if (nm == NA_STRING || value == NA_STRING) {
+      continue;
     }
-    SET_VECTOR_ELT(out, i, Rf_ScalarString(value));
+    std::string name(CHAR(nm));
+    str_lower(name);
+    if (!is_valid_header_token(name)) {
+      continue;
+    }
+    std::string raw(CHAR(value));
+    str_trim(raw);
+    if (has_invalid_header_value_char(raw)) {
+      continue;
+    }
+    bool split = has_split && split_name_matches(name.c_str());
+    bool cookie = name == "cookie";
+    std::vector<std::string> vals;
+    if (split) {
+      vals = split_header_values(raw, cookie ? ';' : ',');
+      if (vals.empty()) vals.push_back("");
+    } else {
+      vals.push_back(raw);
+    }
+    bool found = false;
+    for (auto &entry : entries) {
+      if (entry.name != name) continue;
+      found = true;
+      if (entry.split) {
+        entry.values.insert(entry.values.end(), vals.begin(), vals.end());
+      } else if (!vals[0].empty()) {
+        if (!entry.values[0].empty()) {
+          entry.values[0] += entry.cookie ? "; " : ", ";
+        }
+        entry.values[0] += vals[0];
+      }
+      break;
+    }
+    if (!found) {
+      entries.push_back(Entry{name, split, cookie, std::move(vals)});
+    }
   }
-  Rf_setAttrib(out, R_NamesSymbol, names);
-  UNPROTECT(2);
+
+  List out(entries.size());
+  CharacterVector out_names(entries.size());
+  for (std::size_t i = 0; i < entries.size(); ++i) {
+    out_names[i] = entries[i].name;
+    if (entries[i].split) {
+      CharacterVector vals(entries[i].values.size());
+      for (std::size_t k = 0; k < entries[i].values.size(); ++k) {
+        vals[k] = entries[i].values[k];
+      }
+      out[i] = vals;
+    } else {
+      out[i] = CharacterVector::create(
+        entries[i].values.empty() ? std::string() : entries[i].values[0]
+      );
+    }
+  }
+  out.attr("names") = out_names;
   return out;
 }
 
@@ -357,23 +372,20 @@ std::string cpp_new_request_id() {
 static SEXP req_field(SEXP req_sexp, const char *name) {
   if (TYPEOF(req_sexp) == VECSXP) {
     SEXP names = Rf_getAttrib(req_sexp, R_NamesSymbol);
-    if (!Rf_isNull(names)) {
-      R_xlen_t n = XLENGTH(req_sexp);
-      for (R_xlen_t i = 0; i < n; ++i) {
-        SEXP nm = STRING_ELT(names, i);
-        if (nm != NA_STRING && strcmp(CHAR(nm), name) == 0) {
-          return VECTOR_ELT(req_sexp, i);
-        }
+    if (TYPEOF(names) != STRSXP || XLENGTH(names) != XLENGTH(req_sexp)) {
+      return R_NilValue;
+    }
+    R_xlen_t n = XLENGTH(req_sexp);
+    for (R_xlen_t i = 0; i < n; ++i) {
+      SEXP nm = STRING_ELT(names, i);
+      if (nm != NA_STRING && strcmp(CHAR(nm), name) == 0) {
+        return VECTOR_ELT(req_sexp, i);
       }
     }
     return R_NilValue;
   }
   if (TYPEOF(req_sexp) == ENVSXP) {
-    Environment req_env(req_sexp);
-    if (!req_env.exists(std::string(name))) {
-      return R_NilValue;
-    }
-    return req_env.get(std::string(name));
+    return ciro_env_get(req_sexp, name);
   }
   return R_NilValue;
 }
@@ -404,6 +416,7 @@ void cpp_set_request(SEXP request, SEXP req_sexp,
   SEXP parsed_headers = PROTECT(parse_headers_fast(headers_sexp, headers_to_split_sexp));
   bool has_ct = false;
   std::string content_type;
+  std::string media_type;
   SEXP cookie_el = R_NilValue;
   {
     SEXP hnames = Rf_getAttrib(parsed_headers, R_NamesSymbol);
@@ -418,6 +431,7 @@ void cpp_set_request(SEXP request, SEXP req_sexp,
             if (c0 != NA_STRING) {
               has_ct = true;
               content_type = CHAR(c0);
+              media_type = normalize_media_type(content_type);
             }
           }
         } else if (strcmp(nm, "cookie") == 0) {
@@ -454,7 +468,7 @@ void cpp_set_request(SEXP request, SEXP req_sexp,
   bool body_is_raw = !Rf_isNull(body_sexp) && TYPEOF(body_sexp) == RAWSXP;
   R_xlen_t body_len = body_is_raw ? XLENGTH(body_sexp) : 0;
   if (body_len > 0 && has_ct) {
-    if (content_type == "application/x-www-form-urlencoded") {
+    if (media_type == "application/x-www-form-urlencoded") {
       RawVector body(body_sexp);
       std::string form(reinterpret_cast<const char *>(body.begin()), body.size());
       List parameters_body = parse_urlencoded(form);
@@ -462,7 +476,7 @@ void cpp_set_request(SEXP request, SEXP req_sexp,
         ciro_env_set(request, "parameters_body", parameters_body.get__());
         body_assigned = true;
       }
-    } else if (content_type.rfind("multipart/form-data", 0) == 0) {
+    } else if (media_type == "multipart/form-data") {
       RawVector body(body_sexp);
       std::string boundary = cpp_parse_multipart_boundary(content_type);
       List mp = cpp_parse_multipart_body(body, boundary.c_str());
@@ -471,15 +485,19 @@ void cpp_set_request(SEXP request, SEXP req_sexp,
       if (!Rf_isNull(mp) && !Rf_isNull(mp["values"]) && XLENGTH(mp["values"]) > 0) {
         List values = as<List>(mp["values"]);
         SEXP vnames = values.attr("names");
+        bool vnames_ok = TYPEOF(vnames) == STRSXP && XLENGTH(vnames) == values.size();
         CharacterVector kb, vb;
         for (R_xlen_t i = 0; i < values.size(); ++i) {
           SEXP el = values[i];
           if (Rf_isNull(el) || TYPEOF(el) != STRSXP || XLENGTH(el) < 1) continue;
-          std::string key = as<std::string>(STRING_ELT(vnames, i));
-          std::string val = as<std::string>(STRING_ELT(el, 0));
+          SEXP kn = vnames_ok ? STRING_ELT(vnames, i) : NA_STRING;
+          SEXP vn = STRING_ELT(el, 0);
+          if (kn == NA_STRING || vn == NA_STRING) continue;
+          std::string key = as<std::string>(kn);
+          std::string val = as<std::string>(vn);
           if (!key.empty()) {
-            kb.push_back(url_decode_one(key));
-            vb.push_back(url_decode_one(val));
+            kb.push_back(key);
+            vb.push_back(val);
           }
         }
         List decoded(vb.size());
@@ -498,22 +516,32 @@ void cpp_set_request(SEXP request, SEXP req_sexp,
         SEXP pb_names = parameters_body.attr("names");
         R_xlen_t nv = parameters_body.size();
         R_xlen_t nf = files.size();
+        bool fnames_ok = TYPEOF(fnames) == STRSXP && XLENGTH(fnames) == nf;
+        bool pb_names_ok = TYPEOF(pb_names) == STRSXP && XLENGTH(pb_names) == nv;
         CharacterVector out_vals(nv + nf);
         CharacterVector out_names(nv + nf);
         for (R_xlen_t i = 0; i < nv; ++i) {
           SEXP el = parameters_body[i];
           if (TYPEOF(el) == STRSXP && XLENGTH(el) > 0) {
-            out_vals[i] = as<std::string>(STRING_ELT(el, 0));
+            SEXP v0 = STRING_ELT(el, 0);
+            if (v0 != NA_STRING) out_vals[i] = as<std::string>(v0);
           }
-          if (!Rf_isNull(pb_names)) {
-            out_names[i] = as<std::string>(STRING_ELT(pb_names, i));
+          if (pb_names_ok) {
+            SEXP n0 = STRING_ELT(pb_names, i);
+            if (n0 != NA_STRING) out_names[i] = as<std::string>(n0);
           }
         }
         for (R_xlen_t j = 0; j < nf; ++j) {
           List file = as<List>(files[j]);
           SEXP fn = file["filename"];
-          out_vals[nv + j] = url_decode_one(as<std::string>(fn));
-          out_names[nv + j] = url_decode_one(as<std::string>(STRING_ELT(fnames, j)));
+          if (TYPEOF(fn) == STRSXP && XLENGTH(fn) > 0) {
+            SEXP f0 = STRING_ELT(fn, 0);
+            if (f0 != NA_STRING) out_vals[nv + j] = as<std::string>(f0);
+          }
+          if (fnames_ok) {
+            SEXP n0 = STRING_ELT(fnames, j);
+            if (n0 != NA_STRING) out_names[nv + j] = as<std::string>(n0);
+          }
         }
         List combined(nv + nf);
         for (R_xlen_t i = 0; i < nv + nf; ++i) {
@@ -662,7 +690,7 @@ static SEXP build_wire_headers(SEXP headers_sexp, SEXP content_type, bool empty_
   if (!Rf_isNull(headers_sexp) && TYPEOF(headers_sexp) == VECSXP) {
     R_xlen_t n = XLENGTH(headers_sexp);
     SEXP names_attr = Rf_getAttrib(headers_sexp, R_NamesSymbol);
-    if (!Rf_isNull(names_attr)) {
+    if (TYPEOF(names_attr) == STRSXP && XLENGTH(names_attr) == n) {
       for (R_xlen_t i = 0; i < n; ++i) {
         SEXP nm = STRING_ELT(names_attr, i);
         if (nm == NA_STRING) continue;
@@ -805,7 +833,7 @@ SEXP cpp_wire_response(SEXP response) {
     }
     out_protected = true;
   }
-  SEXP res = List::create(
+  List res = List::create(
     _["status"] = status_code,
     _["headers"] = out_headers,
     _["body"] = body

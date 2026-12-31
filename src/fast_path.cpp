@@ -94,7 +94,7 @@ static bool fast_conditions_ok(SEXP self, SEXP priv) {
   } else {
     return false;
   }
-  if (ISNA(lv) || lv >= 500.0) {
+  if (ISNA(lv) || ISNAN(lv) || !R_FINITE(lv) || lv >= 500.0) {
     return false;
   }
   if (ciro_is_true(Rf_GetOption1(sym_option("traceback")))) {
@@ -281,8 +281,9 @@ SEXP cpp_http_sync(SEXP req, SEXP request, SEXP response, SEXP self,
 static SEXP data_field(SEXP data, const char *name) {
   if (TYPEOF(data) != VECSXP) return R_NilValue;
   SEXP names = Rf_getAttrib(data, R_NamesSymbol);
-  if (Rf_isNull(names)) return R_NilValue;
+  if (TYPEOF(names) != STRSXP) return R_NilValue;
   R_xlen_t n = XLENGTH(data);
+  if (XLENGTH(names) != n) return R_NilValue;
   for (R_xlen_t i = 0; i < n; ++i) {
     SEXP nm = STRING_ELT(names, i);
     if (nm != NA_STRING && strcmp(CHAR(nm), name) == 0) {
@@ -297,7 +298,7 @@ static void fill_context_env(SEXP request_or_response, SEXP data) {
   SEXP ctx_data = data_field(data, "context");
   if (TYPEOF(ctx_data) == VECSXP) {
     SEXP names = Rf_getAttrib(ctx_data, R_NamesSymbol);
-    if (!Rf_isNull(names)) {
+    if (TYPEOF(names) == STRSXP && XLENGTH(names) == XLENGTH(ctx_data)) {
       R_xlen_t n = XLENGTH(ctx_data);
       for (R_xlen_t i = 0; i < n; ++i) {
         SEXP nm = STRING_ELT(names, i);
