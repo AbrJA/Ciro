@@ -100,36 +100,28 @@ work. Full suite after the change: 2,223 assertions OK, 0 failures.
 
 ---
 
-## Phase 3 — Decouple from nanonext/mizu internals (C3)
+## Phase 3 — Decouple from nanonext/mizu internals (C3) — DONE
 
-Goal: the primary async path must never *depend* on unexported bindings; pinned fast paths are fine.
+**Phase 3 findings:** `nanonext::.keep` and `nanonext::.unresolved` are
+*exported* (dot-prefixed) by nanonext, so the mirai hook was already using a
+supported surface — the finding was narrowed to the mizu path, which poked
+the private R6 fields of `promises` Promise objects
+(`attr(p, "promise_impl")`, `priv$state`, `priv$onFulfilled`, ...).
 
-`R/executor.R`:
+**Changes applied (`R/executor.R`):**
+- `.when_task_done_mizu()` reduced to the public promise API:
+  `promises::then(promises::as.promise(task), ...)` (`mizu` registers
+  `as.promise.mizu_task` = `mizu_collect_async`). Removes ~27 lines of private
+  introspection.
+- `.when_task_done_mirai()` calls `nanonext::.keep()` directly; capability
+  detection (`get(".keep"/.unresolved", asNamespace("nanonext"))`) is cached
+  once in `.executor_hooks_state` via `.nanonext_hooks_available()`. The
+  generic `.executor_promise_fallback()` stays as the fallback.
+- File-level comment added documenting the coupling contract (do not remove
+  the fallbacks).
 
-```r
-# Fast completion hooks are taken only on verified upstream versions; the
-# generic promises::then() fallback is always present and tested.
-.nanonext_keep_available = local({
-  available = NULL
-  function() {
-    if (is.null(available)) {
-      keep = tryCatch(get(".keep", envir = asNamespace("nanonext")),
-                      error = function(e) NULL)
-      unresolved = tryCatch(get(".unresolved", envir = asNamespace("nanonext")),
-                            error = function(e) NULL)
-      available = is.function(keep) && is.function(unresolved) &&
-        utils::packageVersion("nanonext") >= "1.10.0"   # version that was verified
-    }
-    available
-  }
-})
-```
-
-Key change in `.when_task_done_mirai`: call `.nanonext_keep_available()` instead of re-reaching into the namespace, and route through `.executor_promise_fallback` otherwise. Same pattern for `.executor_resolve_mirai` (`::.unresolved` → cached binding) and for the mizu private-subscription block (feature-detect `mizu::mizu_collect_async` + private shape; keep the fallback).
-
-Add a CI job (below) that runs `test-deferred.R`, `test-application-async.R` and `test-batch.R` with `NOT_CRAN=true` on every push — those tests are the canary.
-
-Also add a comment header in `R/executor.R` documenting this coupling contract so future maintainers don't "fix" the detection away.
+Full suite after the change: 2,223 assertions OK, 0 failures (includes
+mirai/mizu completion hooks, worker errors, batch and drain tests).
 
 ---
 

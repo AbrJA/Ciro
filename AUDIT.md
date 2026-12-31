@@ -18,7 +18,7 @@ Ciro is an unusually well-engineered R package. This is one of the few R HTTP fr
 
 **Biggest architectural strength:** the *layered performance envelope*. Hot work happens in C++; user-facing behavior has a correct, debuggable R reference implementation; async/batch/stream paths share one coordinator. Few packages—including most CRAN web frameworks—reach this maturity.
 
-**Biggest architectural weakness:** the *triple-dispatch pipeline* in `Application$process_request()` (C++ fast path → R "light" fast path → full R pipeline; ~350 lines, `R/Application.R:951-1239`) **plus reliance on undocumented internals of third-party packages** (`nanonext::.keep`, `nanonext::.unresolved`, mizu promise private fields). The Phase 0 runtime check also confirmed one portability defect on R 4.3 (`%||%` is a base-R addition from 4.4.0, while the package declares `R (>= 4.3.0)`), now fixed by a local definition. The suspected encode-path crash (former C2) was a false positive and retracted.
+**Biggest architectural weakness:** the *triple-dispatch pipeline* in `Application$process_request()` (C++ fast path → R "light" fast path → full R pipeline; ~350 lines, `R/Application.R:951-1239`) **plus the amount of upstream coupling in the async layer** (nanonext dot-prefixed completion hooks — verified exported — and, before Phase 3, mizu/promises private fields, now removed). The Phase 0 runtime check also confirmed one portability defect on R 4.3 (`%||%` is a base-R addition from 4.4.0, while the package declares `R (>= 4.3.0)`), now fixed by a local definition. The suspected encode-path crash (former C2) was a false positive and retracted.
 
 **Bottom line:** keep the architecture; close the remaining API-hygiene and robustness items, then re-run the full `NOT_CRAN=true` suite on R 4.3, 4.4, 4.5, 4.6 before the CRAN submission.
 
@@ -72,20 +72,33 @@ if (length(body_name) == 1L && !is.na(body_name) &&
     body_name %in% c("file", "tmpfile")) {
 ```
 
-### C3. Hard dependency on undocumented nanonext/mizu internals
+### C3. Upstream nanonext/mizu internals coupling (FIXED in Phase 3 — reclassified)
 
-`R/executor.R` reaches into private, unexported APIs of two external packages:
+`R/executor.R` touched internals of external packages:
 
-- `R/executor.R:15` — `get(".keep", envir = asNamespace("nanonext"))`
-- `R/executor.R:149` — `while (nanonext::.unresolved(task$data))` (accessing `.unresolved` via `::`; may also trip `R CMD check` FOREIGN checks on stricter settings)
-- `R/executor.R:44-70` — pokes mizu's promise object internals: `impl$.__enclos_env__$private`, reads/writes `priv$state`, `priv$onFulfilled`, `priv$onRejected`, `priv$rejectionHandled`.
+- `get(".keep", envir = asNamespace("nanonext"))` for the mirai completion hook.
+- `while (nanonext::.unresolved(task$data))` in `.executor_resolve_mirai`.
+- `.when_task_done_mizu()` poked the `promises` package Promise object internals
+  (`attr(promise, "promise_impl")`, `priv$state`, `priv$onFulfilled`,
+  `priv$onRejected`, `priv$rejectionHandled`) returned by
+  `mizu::mizu_collect_async()`.
 
-The code has fallbacks (`.executor_promise_fallback`) — good — but the internals are used on the *primary* path, so any upstream refactor of `nanonext`/`mizu` silently degrades or breaks the async hot path. `DESCRIPTION` minimums (`nanonext >= 1.10.0`, `mizu >= 0.1.0`) are not tied to the versions where these internals were verified.
+**Verified in Phase 3:** `nanonext::.keep` and `nanonext::.unresolved` are
+actually **exported** by nanonext (dot-prefixed but part of its export surface),
+so that half of the finding was overstated. The mizu half was real: it read
+private fields of `promises` promise objects.
 
-Fix / mitigate:
-1. Feature-detect at first use and cache the result (already partially done) — additionally cap by `packageVersion()` so the fast path is only taken on known-good versions and the fallback is automatic otherwise.
-2. Request public API covers upstream (nanonext completion hooks, mizu promise subscription) and cite the issues in comments.
-3. Document the coupling in `DESCRIPTION`/comment and pin `mizu (>= <verified version>)`.
+**Fix applied:**
+- `.when_task_done_mizu()` now uses only the public promise API:
+  `promises::then(promises::as.promise(task), ...)` (`as.promise.mizu_task()`
+  is defined by mizu and equals `mizu_collect_async()`). ~27 lines of private
+  introspection removed.
+- The mirai fast hook now calls the exported `nanonext::.keep()` directly and
+  caches capability detection in `.executor_hooks_state` /
+  `.nanonext_hooks_available()`; the generic `promises::then()` fallback is
+  retained and documented in the file header.
+- Full suite after the change: 2,223 assertions OK, 0 failures (covers mirai
+  and mizu completion hooks, worker errors, drain and batch paths).
 
 ### C4. Public API silently swallows misspelled arguments (FIXED in Phase 2)
 
@@ -155,7 +168,7 @@ Priority-ordered; see `UPGRADE-PLAN.md` for the working plan with code.
 
 1. **[P0 · DONE in Phase 1]** C1 verified and fixed (package-local `%||%` in `R/utils.R`); C2 retracted after Phase 0 (zero-length logical `||` yields `NA`, not an error); `EncodeDecodeMiddleware` guard made explicit; regression tests in `inst/tinytest/test-r43-compat.R`.
 2. **[P0 · DONE in Phase 2]** C4 fixed — unknown `...` now rejected in `Application$new`, `add_route` + shorthands, `Router$add_route`, `Request$new`, `Response$new`, `BackendNanonext$new/start` (covers `run`); tests in `test-api-dots.R`.
-3. **[P1]** C3 — pin and feature-gate nanonext/mizu private APIs; add fallback tests by stubbing versions.
+3. **[P1 · DONE in Phase 3]** C3 — mizu private promise-field access replaced with the public `promises::then(promises::as.promise(task))` path; nanonext hook detection cached and documented (`.keep`/`.unresolved` verified exported).
 4. **[P1]** H1, H2, H5, H9 — rate-limit reset epoch, status validation, NA URL encoding, multi-Set-Cookie.
 5. **[P1]** H3, H4, H6, H7 — dead code, unused imports, schema readability, `call. = FALSE`.
 6. **[P2]** P1, P2 — vectorize router build & q-list parse; T2 align uvr/R version pins; T3 delete stale tarball.

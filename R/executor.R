@@ -1,6 +1,29 @@
 # Executor adapters isolate all mirai/mizu specifics: worker startup and
 # teardown, task submission, cancellation, synchronous resolution, completion
 # notification hooks and backpressure capacity errors.
+#
+# Upstream coupling note: the fast completion hook for mirai uses the
+# dot-prefixed but nanonext-exported `.keep()`/`.unresolved()` API to avoid
+# allocating a chained promise per task. Availability is detected once and
+# cached; every fast hook falls back to the public
+# promises::then(promises::as.promise(task), ...) path when the expected
+# upstream surface is missing. Do not remove the fallbacks.
+
+.executor_hooks_state = new.env(parent = emptyenv())
+
+.nanonext_hooks_available = function() {
+  available = .executor_hooks_state$nanonext
+  if (!is.null(available)) {
+    return(available)
+  }
+  available = tryCatch(
+    is.function(get(".keep", envir = asNamespace("nanonext"), inherits = FALSE)) &&
+      is.function(get(".unresolved", envir = asNamespace("nanonext"), inherits = FALSE)),
+    error = function(e) FALSE
+  )
+  .executor_hooks_state$nanonext = available
+  available
+}
 
 .executor_promise_fallback = function(task, on_fulfilled, on_rejected) {
   promises::then(
@@ -12,8 +35,8 @@
 }
 
 .when_task_done_mirai = function(task, on_fulfilled, on_rejected) {
-  keep = tryCatch(get(".keep", envir = asNamespace("nanonext")), error = function(e) NULL)
-  if (is.function(keep) && is.function(tryCatch(mirai::unresolved, error = function(e) NULL))) {
+  if (.nanonext_hooks_available() &&
+      is.function(tryCatch(mirai::unresolved, error = function(e) NULL))) {
     done = FALSE
     if (mirai::unresolved(task)) {
       ctx = new.env(parent = emptyenv())
@@ -31,7 +54,7 @@
         }
         invisible(NULL)
       }
-      keep(task, ctx)
+      nanonext::.keep(task, ctx)
     } else {
       value = task$value
       later::later(function() on_fulfilled(value), 0)
@@ -42,30 +65,8 @@
 }
 
 .when_task_done_mizu = function(task, on_fulfilled, on_rejected) {
-  raw_p = tryCatch(mizu::mizu_collect_async(task), error = function(e) NULL)
-  impl = if (!is.null(raw_p)) attr(raw_p, "promise_impl", exact = TRUE) else NULL
-  priv = if (!is.null(impl)) {
-    tryCatch(impl$.__enclos_env__$private, error = function(e) NULL)
-  } else NULL
-  if (is.environment(priv) && exists("state", envir = priv, inherits = FALSE) &&
-      exists("onFulfilled", envir = priv, inherits = FALSE) &&
-      exists("onRejected", envir = priv, inherits = FALSE)) {
-    state = priv$state
-    if (identical(state, "pending")) {
-      priv$onFulfilled = c(priv$onFulfilled, list(function(value, visible) on_fulfilled(value)))
-      priv$onRejected = c(priv$onRejected, list(function(reason) on_rejected(reason)))
-    } else if (identical(state, "fulfilled")) {
-      value = priv$value
-      later::later(function() on_fulfilled(value), 0)
-    } else if (identical(state, "rejected")) {
-      priv$rejectionHandled = TRUE
-      reason = priv$value
-      later::later(function() on_rejected(reason), 0)
-    } else {
-      stop("Unexpected promise state: ", state)
-    }
-    return(invisible(NULL))
-  }
+  # mizu provides as.promise.mizu_task (= mizu_collect_async), so the generic
+  # promises::then() path is the complete public implementation.
   .executor_promise_fallback(task, on_fulfilled, on_rejected)
 }
 
