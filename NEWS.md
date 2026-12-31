@@ -46,8 +46,10 @@
   batch handlers no longer receive items that failed schema validation; the
   rate-limiting `by = "ip"` limitation without a trusted proxy/nginx is
   documented.
-* Dependencies: `yaml` and `jsonvalidate` added to Suggests; no new runtime
-  Imports.
+* Dependencies: `yaml` added to Suggests (for optional `.yaml` OpenAPI
+  output); no new runtime Imports. Generated JSON specs are syntax-checked in
+  tests with `jsonlite`/`yyjsonr` and structural checks, avoiding the heavy
+  `jsonvalidate`/V8 dependency.
 
 # Ciro 0.2.0
 * Production-hardening release (breaking changes allowed). C++ and HTTP core:
