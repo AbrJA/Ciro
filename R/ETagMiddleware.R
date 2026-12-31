@@ -298,6 +298,7 @@ ETagMiddleware = R6::R6Class(
       }
 
       self$id = id
+      self$stage = "post_encode"
 
       if (!is.function(hash_function))
         stop("hash_function must be a function returning a hash of an object")

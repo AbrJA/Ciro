@@ -137,6 +137,33 @@ generated), the final response includes `X-Request-Id` (including error and
 async/deferred/batch responses), and the id is propagated to worker requests
 and logs.
 
+## Validation, OpenAPI, rate limiting and compression
+
+Routes can declare a JSON Schema (or per-target schemas) used both for runtime
+validation (`422` with structured JSON errors) and OpenAPI generation:
+
+```r
+app$add_post("/users", handler, schema = list(
+  body = list(type = "object", required = "name",
+              properties = list(name = list(type = "string", minLength = 2L))),
+  response = list(type = "object",
+                  properties = list(id = list(type = "integer")))
+), openapi = list(summary = "Create user", tags = list("users")))
+
+app$openapi_config(info = list(title = "My API", version = "1.0.0"))
+app$add_openapi("/openapi.json")          # generated OpenAPI 3.1 (3.0.3 opt-in)
+app$add_docs("/docs", ui = "swagger")     # swagger / redoc / rapidoc
+```
+
+Rate limiting and gzip compression are opt-in middlewares:
+
+```r
+app$append_middleware(RateLimitMiddleware$new(limit = 100, window = 60))
+app$append_middleware(CompressionMiddleware$new(min_size = 1024))
+# Multi-process aggregated limit in serve():
+# serve(app, rate_limit = list(rate = "100r/s", burst = 200L, nodelay = TRUE))
+```
+
 ## Async, streaming and batching
 
 ```r

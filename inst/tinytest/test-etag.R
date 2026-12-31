@@ -22,7 +22,7 @@ expect_no_cached_obj = function(rs, obj) {
   expect_equal(rs$status_code, 200)
   expect_true(all(c("Last-Modified", "ETag") %in% names(rs$headers)))
   expect_equal(rs$headers$ETag,
-               paste0('"', digest::digest(obj, algo = "sha256"), '"'))
+               paste0('"', digest::digest(Ciro:::to_json_raw(obj), algo = "sha256"), '"'))
   expect_equal(yyjsonr::read_json_raw(rs$body), as.list(obj))
 }
 
@@ -78,7 +78,7 @@ expect_no_cached_obj(rs, data.frame(x = "hello world"))
 
 
 # test /data.frame but If-None-Match is also provided
-df_hash = digest::digest(data.frame(x = "hello world"), algo = "sha256")
+df_hash = digest::digest(Ciro:::to_json_raw(data.frame(x = "hello world")), algo = "sha256")
 rq = Request$new(
   path = "/data.frame",
   headers = list("If-None-Match" = df_hash)

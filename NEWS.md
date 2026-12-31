@@ -1,3 +1,46 @@
+# Ciro 0.3.0
+* Middleware stages: `Middleware$new(..., stage = )` supports `"pre"` (before
+  default request middleware such as body decoding), `"default"` (existing
+  registration order semantics) and `"post_encode"` (after response encoding).
+  The response pipeline now orders middlewares by stage deterministically.
+* Request validation: routes accept `schema =` (a JSON Schema for the body, or
+  a named list with `body`, `query`, `params`, `headers`, `response` and
+  `body_required`). Bodies/queries/path parameters are validated in sync,
+  async (coordinator when `parse_body = TRUE`, worker when `FALSE`), batch
+  (per item) and response paths. Query/path string values are coerced to
+  schema scalar types. Validation failures return `422 Unprocessable Entity`
+  with structured JSON `list(error = "validation_failed", details = ...)`;
+  response validation failures return `500` with
+  `error = "response_validation_failed"`. Router inherits/overrides schemas.
+* OpenAPI: new `Application$openapi_config()`, `openapi_schema()`,
+  `openapi_spec(version = "3.1.0" | "3.0.3")`, generated `add_openapi()`
+  endpoints (JSON canonical, YAML when the `yaml` Suggests package is
+  installed) and `add_docs(ui = "swagger" | "redoc" | "rapidoc")`. Generated
+  specs include path/query/header parameters, request bodies, responses,
+  validation error schemas, components/security schemes, tags and per-route
+  metadata (`openapi = list(summary=, description=, tags=, operation_id=,
+  deprecated=, security=, responses=, hidden=, ...)`). `add_swagger_ui()` uses
+  a pinned CDN version and temporary HTML files by default; static file
+  `add_openapi(file_path = )` remains supported.
+* Rate limiting: `RateLimitMiddleware$new(limit, window, by = "ip" | "header"
+  | "global", key =, trust_proxy =, skip_paths =, now =, store =)` uses a
+  per-process sliding-window store with periodic cleanup, `RateLimit-*`
+  headers, `429` + `Retry-After` and a structured error body. `serve()` and
+  `serve_background()` accept `rate_limit = list(rate, burst, nodelay,
+  zone_size)` and generate nginx `limit_req_zone`/`limit_req` rules shared
+  across worker processes.
+* Compression: `CompressionMiddleware$new(min_size, algorithms = "gzip",
+  types)` compresses responses after encoding (base R `memCompress("gzip")`),
+  honouring `Accept-Encoding` q-values, `Vary: Accept-Encoding`, skipping
+  streams/bodyless/already-encoded/no-transform/non-compressible responses.
+  `ETagMiddleware` now runs in the `post_encode` stage and hashes the final
+  (encoded/compressed) response body by default (sha256).
+* Request/Remote metadata: `Request$remote_addr` and `Request$remote_port`
+  fields populated when the backend request provides them. Header q-value
+  parser helpers are shared by compression/Accept-Encoding.
+* Dependencies: `yaml` and `jsonvalidate` added to Suggests; no new runtime
+  Imports.
+
 # Ciro 0.2.0
 * Production-hardening release (breaking changes allowed). C++ and HTTP core:
   request header parsing is unified between the production fast path and the
