@@ -1,3 +1,51 @@
+# Ciro 0.2.0
+* Production-hardening release (breaking changes allowed). C++ and HTTP core:
+  request header parsing is unified between the production fast path and the
+  reference parser (trimmed values, token/CTL validation, deterministic
+  duplicate merging, quote-aware splitting, cookie pairs on `;`);
+  `Content-Type` matching is media-type based (case-insensitive, parameters
+  allowed, `charset=...` forms supported); multipart parser rewritten with
+  quote-aware `Content-Disposition` parameters, `filename*` decoding, strict
+  boundary delimiters, duplicate field preservation, no URL-decoding of
+  multipart values, and configurable part/header limits; form-urlencoded
+  bodies reuse `max_query_params`; R/C++ environment access caches symbols and
+  validates attributes; router falls back across prefix groups, percent-decodes
+  path parameters, rejects empty template segments and normalizes trailing
+  slashes on exact routes; `url_encode`/`url_decode` no longer touch RNG state.
+* Safer defaults: `Ciro.runtime.asserts` is enabled unless explicitly disabled,
+  `max_body` defaults to 1 MiB, and new `max_multipart_parts = 128` /
+  `max_multipart_header_bytes = 8192` limits are enabled by default (all
+  limits remain opt-out with `NULL`). Critical `Response` invariants (status
+  code 100..599, content type, header names/values) are validated regardless
+  of the assertion option.
+* Error handling and ownership: `apply_error()` now supports plain `Response`
+  objects passed to `raise()` and resets all response state (cookies/streams/
+  context) before applying errors; async/deferred/batch finalization is
+  centralized and exception-safe (`in_flight` and request state are always
+  released); public `process_request()`/`request()` return detached copies;
+  task/deferred/batch requests are no longer pooled while still referenced;
+  guard errors on async/deferred routes are converted to HTTP errors; timeout
+  detection uses structured codes/classes instead of substring matching.
+* Worker and backend lifecycle: `start_workers()`/`stop_workers()` work for
+  `executor = "sync"` applications with `async = TRUE` routes;
+  `BackendNanonext$start(background = TRUE)` no longer starts workers in the
+  parent process and foreground servers clean up workers on exit; backend
+  callbacks have a global error boundary and safe response rendering;
+  graceful drain waits for active streams; `serve()`/`serve_background()` keep
+  the application `n_workers` when `n_workers = NULL`; `CiroServe$stop()` is
+  idempotent, sends `SIGQUIT` to nginx on Unix, derives its timeout from
+  `shutdown_timeout`, and `wait = FALSE` no longer closes IPC sockets.
+* HTTP semantics: synchronous handlers returning a `Response` are honored
+  (including the C++ fast path); empty request bodies are not passed to JSON
+  decoders; `Response` header getters/setters/deleters are case-insensitive
+  and managed hop-by-hop headers are rejected; header control-character
+  validation matches the C++ rules; CORS middleware gains origin allowlists,
+  credentials, exposed/allowed headers, `Vary: Origin`, error-response headers
+  and correct multi-value preflight handling; ETag uses sha256 by default,
+  strong/weak comparison per RFC, quote-aware token parsing, method-aware
+  `If-Modified-Since`, locale-independent HTTP dates and skips sensitive
+  responses.
+
 # Ciro 0.1.1
 * Worker/batch error contract and automatic rehydration: async handler errors
   remain `500`; dead or unavailable `mirai`/`mizu` workers return `503 Service

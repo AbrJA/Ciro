@@ -9,7 +9,7 @@ Description:
   support). Handlers can run asynchronously in background workers using
   'mirai' or 'mizu', with shared state in shared memory via 'mori' and fast
   JSON encoding/decoding via 'yyjsonr'. Named in honor of Ciro Jaimes.
-Version: 0.1.1
+Version: 0.2.0
 Authors@R: c(
   person(given = "Abraham",
          family = "Jaimes",
