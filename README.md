@@ -400,9 +400,10 @@ Guidelines for filing issues / pull requests:
   response and cannot stream partial chunks (e.g. token-by-token LLM output).
 - WebSockets are supported at the nanonext layer but Ciro does not yet expose
   a public WebSocket route API.
-- `Request`/`Response` objects are pooled/reused in hot paths: copy values
-  needed across `later()` callbacks or requests (deferred handlers receive
-  dedicated per-request objects).
+- Internal `Request`/`Response` objects are reused in synchronous hot paths
+  and public `process_request()`/`request()` return detached copies. Copy any
+  values you need before scheduling `later()` callbacks or streaming
+  producers; deferred handlers receive dedicated per-request objects.
 - Deferred handlers and the `serve_background()` message bus rely on `later`;
   blocking `serve()` has no handle for `$broadcast()`/`$update_shared()` and
   `serve_background()` does not supervise workers continuously (use blocking

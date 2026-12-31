@@ -58,7 +58,7 @@ Two immediate questions can arise:
 1. Why `content_type` is equal to `text/plain`? 
     - This is because we can specify default `content_type` in `Application` constructor. It is `text/plain` by default, which means all the responses by default will have `text/plain` content type.
 1. How does application know how to encode `text/plain`? Can it encode any arbitrary content type?
-    - Application by default is initialized with pre-defined ?EncodeDecodeMiddleware middleware. The logic on how to encode and decode request and response body is controlled by its `ContentHandlers` property. Out of the box it supports two content types - `text/plain` and `application/json`. 
+    - Application by default is initialized with the pre-defined `EncodeDecodeMiddleware`. The logic on how to encode and decode request and response body is controlled by its `ContentHandlers` property. Out of the box it supports `application/json`, `text/plain`, `text/html`, `text/css`, `application/javascript`, `image/png` and `application/octet-stream`.
 
 For instance `app1` and `app2` are equal:
 ```{r}
@@ -110,7 +110,7 @@ application$add_get(path = "/factorial-rds", function(.req, .res) {
 })
 
 ```
-However function above won't work correctly. Out of the box `ContentHndlers` doesn't know anything about `application/x-rds`:
+However function above won't work correctly. Out of the box `ContentHandlers` doesn't know anything about `application/x-rds`:
 ```{r}
 request = Request$new(
   path = "/factorial-rds", 

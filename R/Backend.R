@@ -60,16 +60,20 @@ BackendNanonext = R6::R6Class(
     #'   `SIGINT` (graceful drain). New requests during the drain receive
     #'   `503 Service Unavailable`; active streaming responses are closed when
     #'   draining ends. Default `30`.
+    #' @param ready_file Optional path to a file written after the HTTP server
+    #'   has successfully bound and started. Used internally by [serve()] to
+    #'   avoid PID/TCP readiness races.
     #' @param ... Not used at the moment.
     #' @return [ApplicationProcess] object when `background = TRUE`.
     start = function(app, port = 8080, host = "127.0.0.1", tls = NULL,
                      n_workers = NULL, background = FALSE,
-                     shutdown_timeout = 30, ...) { # nocov start
+                     shutdown_timeout = 30, ready_file = NULL, ...) { # nocov start
       checkmate::assert_int(port, lower = 1L, upper = 65535L)
       checkmate::assert_string(host, min.chars = 1L)
       checkmate::assert_int(n_workers, lower = 1L, null.ok = TRUE)
       checkmate::assert_flag(background)
-      checkmate::assert_number(shutdown_timeout, lower = 0)
+      checkmate::assert_number(shutdown_timeout, lower = 0, finite = TRUE)
+      checkmate::assert_string(ready_file, null.ok = TRUE)
 
       if (length(app$endpoints) == 0L) {
         app$logger$warn("", context = "'Application' doesn't have any endpoints")
@@ -566,6 +570,8 @@ BackendNanonext = R6::R6Class(
         dir.create(bg_dir, recursive = TRUE, showWarnings = FALSE)
         app_file = file.path(bg_dir, "app.rds")
         saveRDS(app, app_file)
+        bg_pid_file = file.path(bg_dir, "worker.pid")
+        bg_ready_file = file.path(bg_dir, "worker.ready")
         spec = list(
           app_file = app_file,
           port = port,
@@ -575,7 +581,8 @@ BackendNanonext = R6::R6Class(
           backend = self,
           extra = c(list(tls = tls), list(...)),
           shutdown_timeout = shutdown_timeout,
-          pid_file = file.path(bg_dir, "worker.pid")
+          pid_file = bg_pid_file,
+          ready_file = bg_ready_file
         )
         spec_file = file.path(bg_dir, "spec.rds")
         saveRDS(spec, spec_file)
@@ -588,13 +595,31 @@ BackendNanonext = R6::R6Class(
           stdout = log_file, stderr = log_file, wait = FALSE
         )
         deadline = Sys.time() + 15
-        while (!file.exists(spec$pid_file) && Sys.time() < deadline) {
+        ready = FALSE
+        while (Sys.time() < deadline) {
+          if (file.exists(bg_ready_file) && file.exists(bg_pid_file)) {
+            pid_try = suppressWarnings(as.integer(
+              tryCatch(readLines(bg_pid_file, warn = FALSE)[1L],
+                       error = function(e) NA_character_)
+            ))
+            if (!is.na(pid_try) && isTRUE(suppressWarnings(tools::pskill(pid_try, 0L)))) {
+              ready = TRUE
+              break
+            }
+          }
           Sys.sleep(0.1)
         }
-        if (!file.exists(spec$pid_file)) {
+        if (!isTRUE(ready)) {
+          if (file.exists(bg_pid_file)) {
+            pid_try = suppressWarnings(as.integer(
+              tryCatch(readLines(bg_pid_file, warn = FALSE)[1L],
+                       error = function(e) NA_character_)
+            ))
+            if (!is.na(pid_try)) try(tools::pskill(pid_try, 15L), silent = TRUE)
+          }
           stop("background server failed to start; see ", log_file, call. = FALSE)
         }
-        pid = as.integer(readLines(spec$pid_file, warn = FALSE)[1L])
+        pid = as.integer(readLines(bg_pid_file, warn = FALSE)[1L])
         return(ApplicationProcess$new(pid))
       }
       tls = .normalize_tls(tls)
@@ -604,6 +629,10 @@ BackendNanonext = R6::R6Class(
         tls = tls
       )
       server$start()
+      if (!is.null(ready_file)) {
+        tryCatch(writeLines(as.character(Sys.getpid()), ready_file),
+                 error = function(e) NULL)
+      }
       cat(sprintf("Serving at %s - press Ctrl+C to stop\n", url))
       cpp_install_shutdown_handler()
       on.exit(try(cpp_uninstall_shutdown_handler(), silent = TRUE), add = TRUE)

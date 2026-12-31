@@ -35,6 +35,13 @@
   the application `n_workers` when `n_workers = NULL`; `CiroServe$stop()` is
   idempotent, sends `SIGQUIT` to nginx on Unix, derives its timeout from
   `shutdown_timeout`, and `wait = FALSE` no longer closes IPC sockets.
+* Production serving hardening: generated nginx paths/locations are validated
+  and quoted (including IPv6 listen addresses and streaming proxy timeouts);
+  workers signal readiness via a ready file written after the HTTP server has
+  bound (used by `serve()`, supervisor restarts and `CiroServe$reload()`);
+  startup failures roll back workers, nginx and IPC sockets; worker logs are
+  split into stdout/stderr files; `update_shared()` keeps only the latest
+  version per name and replays shared objects to restarted/reloaded workers.
 * HTTP semantics: synchronous handlers returning a `Response` are honored
   (including the C++ fast path); empty request bodies are not passed to JSON
   decoders; `Response` header getters/setters/deleters are case-insensitive

@@ -45,6 +45,9 @@ serve_worker = function(spec_file) {
   if (!is.null(spec$shutdown_timeout)) {
     args$shutdown_timeout = spec$shutdown_timeout
   }
+  if (!is.null(spec$ready_file)) {
+    args$ready_file = spec$ready_file
+  }
   do.call(backend$start, args)
 }
 
@@ -126,6 +129,30 @@ serve_worker = function(spec_file) {
   nanonext::recv(sock, block = timeout_ms)
 }
 
+# Quotes a value as an nginx string token.
+.nginx_quote = function(x) {
+  if (any(grepl("[\r\n]", x)) ||
+      any(charToRaw(paste(x, collapse = "")) == as.raw(0))) {
+    stop("invalid control character in nginx configuration value", call. = FALSE)
+  }
+  x = gsub("\\", "\\\\", x, fixed = TRUE)
+  x = gsub('"', '\\"', x, fixed = TRUE)
+  paste0('"', x, '"')
+}
+
+.nginx_location_token = function(path) {
+  if (!is.character(path) || length(path) != 1L || !startsWith(path, "/")) {
+    stop("invalid nginx location path", call. = FALSE)
+  }
+  if (grepl("[\r\n]", path) || any(charToRaw(path) == as.raw(0))) {
+    stop("invalid control character in nginx location path", call. = FALSE)
+  }
+  if (grepl("^[A-Za-z0-9._~/%:@!$&'()*+,=-]+$", path, useBytes = TRUE)) {
+    return(path)
+  }
+  .nginx_quote(path)
+}
+
 # Builds the nginx configuration for serve(). Synchronous (and hybrid sync
 # default) traffic uses an upstream keepalive pool; routes that need nanonext's
 # streaming handler (globally or listed in stream_locations) get dedicated
@@ -154,7 +181,10 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
     http_opts = c(
       "  proxy_set_header Host $host;",
       "  proxy_buffering off;",
-      "  proxy_request_buffering off;"
+      "  proxy_request_buffering off;",
+      "  proxy_read_timeout 3600s;",
+      "  proxy_send_timeout 3600s;",
+      "  proxy_connect_timeout 5s;"
     )
     location_lines = c(
       health_lines,
@@ -182,9 +212,9 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
       location_lines = c(
         location_lines,
         if (isTRUE(spec$prefix)) {
-          paste0("    location ", spec$path, " {")
+          paste0("    location ", .nginx_location_token(spec$path), " {")
         } else {
-          paste0("    location = ", spec$path, " {")
+          paste0("    location = ", .nginx_location_token(spec$path), " {")
         },
         "      proxy_pass http://ciro_backend;",
         "      proxy_http_version 1.0;",
@@ -192,6 +222,9 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
         "      proxy_set_header Connection close;",
         "      proxy_buffering off;",
         "      proxy_request_buffering off;",
+        "      proxy_read_timeout 3600s;",
+        "      proxy_send_timeout 3600s;",
+        "      proxy_connect_timeout 5s;",
         "    }"
       )
     }
@@ -203,21 +236,26 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
       "    }"
     )
   }
+  listen_host = host
+  if (grepl(":", host, fixed = TRUE) && !startsWith(host, "[")) {
+    listen_host = paste0("[", host, "]")
+  }
   c(
     "worker_processes auto;",
     sprintf("worker_shutdown_timeout %dms;", as.integer(round(shutdown_timeout * 1000))),
-    sprintf("error_log %s;", file.path(config_dir, "nginx-error.log")),
-    sprintf("pid %s;", file.path(config_dir, "nginx.pid")),
+    sprintf("error_log %s;", .nginx_quote(file.path(config_dir, "nginx-error.log"))),
+    sprintf("pid %s;", .nginx_quote(file.path(config_dir, "nginx.pid"))),
     "events { worker_connections 8192; multi_accept on; }",
     "http {",
     "  access_log off;",
     "  keepalive_timeout 65;",
     "  keepalive_requests 100000;",
-    sprintf("  client_body_temp_path %s;", file.path(config_dir, "client_body")),
+    sprintf("  client_body_temp_path %s;",
+            .nginx_quote(file.path(config_dir, "client_body"))),
     http_opts,
     paste0("  ", gsub("\n", "\n  ", upstream)),
     "  server {",
-    sprintf("    listen %s:%d;", host, port),
+    sprintf("    listen %s:%d;", listen_host, port),
     "    client_max_body_size 1m;",
     location_lines,
     "  }",
@@ -251,8 +289,16 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
   port = checkmate::assert_int(port, lower = 1L, upper = 65535L)
   workers = checkmate::assert_int(workers, lower = 1L)
   n_workers = checkmate::assert_int(n_workers, lower = 1L, null.ok = TRUE)
-  checkmate::assert_string(host)
-  checkmate::assert_string(config_dir)
+  checkmate::assert_string(host, min.chars = 1L,
+                           pattern = "^[A-Za-z0-9._:%-]+$")
+  checkmate::assert_string(config_dir, min.chars = 1L)
+  if (grepl("[\r\n;{}]", config_dir) ||
+      any(charToRaw(config_dir) == as.raw(0))) {
+    stop("invalid characters in 'config_dir'", call. = FALSE)
+  }
+  if (port + workers > 65535L) {
+    stop("port + workers exceeds the maximum TCP port 65535", call. = FALSE)
+  }
   checkmate::assert_flag(nginx, null.ok = TRUE)
   checkmate::assert_number(startup_timeout, lower = 1)
   checkmate::assert_number(shutdown_timeout, lower = 0, finite = TRUE)
@@ -277,8 +323,15 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
   .serve_add_builtin_route(app, "/ready", "ready")
 
   dir.create(config_dir, recursive = TRUE, showWarnings = FALSE)
+  config_dir = normalizePath(config_dir, winslash = "/", mustWork = FALSE)
+  if (.Platform$OS.type != "windows") {
+    try(Sys.chmod(config_dir, mode = "0700"), silent = TRUE)
+  }
   app_file = file.path(config_dir, "app.rds")
   saveRDS(app, app_file)
+  if (.Platform$OS.type != "windows") {
+    try(Sys.chmod(app_file, mode = "0600"), silent = TRUE)
+  }
 
   worker_ports = port + seq_len(workers)
   worker_script = file.path(config_dir, "worker.R")
@@ -313,10 +366,14 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
   if (!is.null(tls)) extra$tls = tls
   spec_files = file.path(config_dir, sprintf("worker-%d.rds", seq_len(workers)))
   pid_files = file.path(config_dir, sprintf("worker-%d.pid", worker_ports))
+  ready_files = file.path(config_dir, sprintf("worker-%d.ready", worker_ports))
   log_files = file.path(config_dir, sprintf("worker-%d.log", seq_len(workers)))
   unlink(pid_files)
+  unlink(ready_files)
 
   spawn_worker = function(i) {
+    unlink(pid_files[i])
+    unlink(ready_files[i])
     spec = list(
       app_file = app_file,
       port = worker_ports[i],
@@ -328,14 +385,15 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
       bus_url = bus_url,
       metrics_url = metrics_urls[[i]],
       shutdown_timeout = shutdown_timeout,
-      pid_file = pid_files[i]
+      pid_file = pid_files[i],
+      ready_file = ready_files[i]
     )
     saveRDS(spec, spec_files[i])
     system2(
       file.path(R.home("bin"), "Rscript"),
       args = c(shQuote(worker_script), shQuote(spec_files[i])),
       stdout = log_files[i],
-      stderr = log_files[i],
+      stderr = paste0(log_files[i], ".err"),
       wait = FALSE
     )
   }
@@ -344,27 +402,35 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
     spawn_worker(i)
   }
 
-  # wait for the workers to accept connections
-  ready = rep(FALSE, workers)
-  deadline = Sys.time() + startup_timeout
-  while (any(!ready) && Sys.time() < deadline) {
-    for (i in which(!ready)) {
-      ready[i] = tryCatch({
-        con = suppressWarnings(socketConnection("127.0.0.1", worker_ports[i], open = "r", timeout = 1L))
-        close(con)
-        TRUE
-      }, error = function(e) FALSE)
-    }
-    if (any(!ready)) Sys.sleep(0.2)
-  }
   read_pid = function(i) {
     suppressWarnings(as.integer(tryCatch({
       readLines(pid_files[i], warn = FALSE)[1L]
     }, error = function(e) NA_character_)))
   }
-  pids = vapply(seq_len(workers), read_pid, integer(1))
-  if (any(!ready) || anyNA(pids)) {
-    for (pid in pids[!is.na(pids)]) tools::pskill(pid, 15L)
+  worker_alive = function(pid) {
+    !is.na(pid) && isTRUE(suppressWarnings(tools::pskill(pid, 0L)))
+  }
+  wait_worker_ready = function(i, timeout = startup_timeout) {
+    deadline = Sys.time() + timeout
+    repeat {
+      pid = read_pid(i)
+      if (file.exists(ready_files[i]) && worker_alive(pid)) {
+        return(pid)
+      }
+      if (Sys.time() >= deadline) {
+        return(NA_integer_)
+      }
+      Sys.sleep(0.05)
+    }
+  }
+  pids = vapply(seq_len(workers),
+                function(i) wait_worker_ready(i, startup_timeout),
+                integer(1))
+  if (anyNA(pids)) {
+    for (i in seq_len(workers)) {
+      pid = read_pid(i)
+      if (worker_alive(pid)) try(tools::pskill(pid, 15L), silent = TRUE)
+    }
     cleanup_bus()
     stop("Workers failed to start. Check the logs in ", config_dir, call. = FALSE)
   }
@@ -401,38 +467,105 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
   )
 
   nginx_pid = NULL
-  if (isTRUE(nginx)) {
-    system2("nginx", c("-c", shQuote(nginx_conf), "-p", shQuote(config_dir)))
-    pid_file = file.path(config_dir, "nginx.pid")
-    if (file.exists(pid_file)) {
-      nginx_pid = as.integer(readLines(pid_file, warn = FALSE)[1L])
+  nginx_started = FALSE
+  nginx_log = file.path(config_dir, "nginx-start.log")
+  replay_shared = function(shared_env) {
+    if (is.null(bus_sock) || is.null(shared_env)) {
+      return(invisible(NULL))
     }
-  } else {
-    message(
-      "nginx not available. Workers are listening on: ",
-      paste(worker_ports, collapse = ", "), "\n",
-      "Generated proxy configuration: ", nginx_conf, "\n",
-      "Start it with: nginx -c ", shQuote(nginx_conf), " -p ", shQuote(config_dir)
-    )
+    keys = ls(shared_env, all.names = TRUE)
+    for (key in keys) {
+      value = get(key, envir = shared_env, inherits = FALSE)
+      try(nanonext::send(
+        bus_sock,
+        structure(list(name = key, value = value), class = "CiroSharedUpdate")
+      ), silent = TRUE)
+    }
+    invisible(NULL)
   }
-
-  handle = CiroServe$new(pids = pids, ports = worker_ports, nginx_pid = nginx_pid,
-                         config = nginx_conf, dir = config_dir,
-                         public_port = port, bus = bus_sock, bus_url = bus_url,
-                         metrics_urls = metrics_urls,
-                         control = list(spawn_worker = spawn_worker,
-                                        read_pid = read_pid,
-                                        pid_files = pid_files,
-                                        startup_timeout = startup_timeout,
-                                        shutdown_timeout = shutdown_timeout))
-  list(
-    handle = handle,
-    spawn_worker = spawn_worker,
-    read_pid = read_pid,
-    pid_files = pid_files,
-    worker_ports = worker_ports,
-    startup_timeout = startup_timeout
-  )
+  rollback_startup = function() {
+    if (isTRUE(nginx_started) && !is.null(nginx_pid) && !is.na(nginx_pid)) {
+      try(tools::pskill(nginx_pid, 15L), silent = TRUE)
+    }
+    for (i in seq_len(workers)) {
+      pid = read_pid(i)
+      if (worker_alive(pid)) try(tools::pskill(pid, 15L), silent = TRUE)
+    }
+    cleanup_bus()
+    invisible(NULL)
+  }
+  started_ok = tryCatch({
+    nginx_pid = NULL
+    if (isTRUE(nginx)) {
+      test_args = c("-t", "-c", shQuote(nginx_conf), "-p", shQuote(config_dir))
+      test_status = tryCatch(
+        system2("nginx", test_args, stdout = nginx_log, stderr = nginx_log),
+        error = function(e) 1L
+      )
+      if (!identical(as.integer(test_status), 0L)) {
+        stop("generated nginx configuration is invalid; see ", nginx_log, call. = FALSE)
+      }
+      start_status = tryCatch(
+        system2("nginx", c("-c", shQuote(nginx_conf), "-p", shQuote(config_dir)),
+                stdout = nginx_log, stderr = nginx_log),
+        error = function(e) 1L
+      )
+      if (!identical(as.integer(start_status), 0L)) {
+        stop("nginx failed to start; see ", nginx_log, call. = FALSE)
+      }
+      nginx_started = TRUE
+      pid_file = file.path(config_dir, "nginx.pid")
+      deadline = Sys.time() + min(startup_timeout, 10)
+      repeat {
+        if (file.exists(pid_file)) {
+          nginx_pid = suppressWarnings(as.integer(
+            tryCatch(readLines(pid_file, warn = FALSE)[1L],
+                     error = function(e) NA_character_)
+          ))
+        } else {
+          nginx_pid = NA_integer_
+        }
+        if (worker_alive(nginx_pid) || Sys.time() >= deadline) break
+        Sys.sleep(0.05)
+      }
+      if (!worker_alive(nginx_pid)) {
+        stop("nginx failed to start; see ", nginx_log, call. = FALSE)
+      }
+    } else {
+      message(
+        "nginx not available. Workers are listening on: ",
+        paste(worker_ports, collapse = ", "), "\n",
+        "Generated proxy configuration: ", nginx_conf, "\n",
+        "Start it with: nginx -c ", shQuote(nginx_conf), " -p ", shQuote(config_dir)
+      )
+    }
+    handle = CiroServe$new(pids = pids, ports = worker_ports, nginx_pid = nginx_pid,
+                           config = nginx_conf, dir = config_dir,
+                           public_port = port, bus = bus_sock, bus_url = bus_url,
+                           metrics_urls = metrics_urls,
+                           control = list(
+                             spawn_worker = spawn_worker,
+                             read_pid = read_pid,
+                             wait_worker_ready = wait_worker_ready,
+                             replay_shared = replay_shared,
+                             pid_files = pid_files,
+                             ready_files = ready_files,
+                             startup_timeout = startup_timeout,
+                             shutdown_timeout = shutdown_timeout
+                           ))
+    list(
+      handle = handle,
+      spawn_worker = spawn_worker,
+      read_pid = read_pid,
+      pid_files = pid_files,
+      worker_ports = worker_ports,
+      startup_timeout = startup_timeout
+    )
+  }, error = function(e) {
+    rollback_startup()
+    stop(e)
+  })
+  started_ok
 }
 
 #' @title Serve an Application from multiple worker processes
@@ -550,17 +683,21 @@ serve = function(app, port = 8080L, workers = 2L, n_workers = NULL,
       next_supervise = Sys.time() + 2
       for (i in seq_len(workers)) {
         pid = read_pid(i)
-        alive = !is.na(pid) && isTRUE(tools::pskill(pid, 0L))
+        alive = !is.na(pid) && isTRUE(suppressWarnings(tools::pskill(pid, 0L)))
         if (!alive) {
           message(sprintf("worker %d (port %d) is not running - restarting",
                           i, worker_ports[i]))
-          unlink(pid_files[i])
           spawn_worker(i)
-          wait = Sys.time() + min(startup_timeout, 15)
-          while (!file.exists(pid_files[i]) && Sys.time() < wait) {
-            Sys.sleep(0.1)
+          new_pid = handle$control$wait_worker_ready(
+            i, min(startup_timeout, 15)
+          )
+          if (!is.na(new_pid)) {
+            handle$pids[i] = new_pid
+            try(handle$control$replay_shared(handle$shared), silent = TRUE)
+          } else {
+            handle$pids[i] = NA_integer_
+            message(sprintf("worker %d failed to become ready", i))
           }
-          handle$pids[i] = read_pid(i)
         }
       }
     }
@@ -698,8 +835,9 @@ CiroServe = R6::R6Class(
       if (requireNamespace("mori", quietly = TRUE)) {
         object = mori::share(object)
       }
-      key = as.character(length(self$shared) + 1L)
-      assign(key, object, envir = self$shared)
+      # keep only the latest version per name so old shared objects can be
+      # garbage-collected when a model is hot-reloaded repeatedly
+      assign(name, object, envir = self$shared)
       nanonext::send(
         self$bus,
         structure(list(name = name, value = object), class = "CiroSharedUpdate")
@@ -722,6 +860,9 @@ CiroServe = R6::R6Class(
       if (is.null(ctrl)) {
         stop("reload() is not available for this handle", call. = FALSE)
       }
+      if (isTRUE(self$stopped)) {
+        stop("reload() is not available after stop()", call. = FALSE)
+      }
       checkmate::assert_number(timeout, lower = 0, null.ok = TRUE)
       if (is.null(timeout)) {
         timeout = ctrl$startup_timeout
@@ -742,37 +883,39 @@ CiroServe = R6::R6Class(
           }
         }
         unlink(ctrl$pid_files[[i]])
+        if (!is.null(ctrl$ready_files)) unlink(ctrl$ready_files[[i]])
         ctrl$spawn_worker(i)
-        deadline = Sys.time() + timeout
-        while (!file.exists(ctrl$pid_files[[i]]) && Sys.time() < deadline) {
-          Sys.sleep(0.05)
-        }
-        if (!file.exists(ctrl$pid_files[[i]])) {
-          stop(sprintf("worker %d failed to restart", i), call. = FALSE)
-        }
-        ready = FALSE
-        while (Sys.time() < deadline) {
-          ready = tryCatch({
-            con = suppressWarnings(socketConnection(
-              "127.0.0.1", self$ports[[i]], open = "r", timeout = 1L
-            ))
-            close(con)
-            TRUE
-          }, error = function(e) FALSE)
-          if (isTRUE(ready)) {
-            break
+        new_pid = if (is.function(ctrl$wait_worker_ready)) {
+          ctrl$wait_worker_ready(i, timeout)
+        } else {
+          deadline = Sys.time() + timeout
+          repeat {
+            if (file.exists(ctrl$pid_files[[i]])) {
+              pid = suppressWarnings(as.integer(tryCatch(
+                readLines(ctrl$pid_files[[i]], warn = FALSE)[1L],
+                error = function(e) NA_character_)
+              ))
+              if (!is.na(pid) && isTRUE(suppressWarnings(tools::pskill(pid, 0L)))) {
+                break
+              }
+            }
+            if (Sys.time() >= deadline) {
+              pid = NA_integer_
+              break
+            }
+            Sys.sleep(0.05)
           }
-          Sys.sleep(0.05)
+          pid
         }
-        new_pid = suppressWarnings(as.integer(tryCatch(
-          readLines(ctrl$pid_files[[i]], warn = FALSE)[1L],
-          error = function(e) NA_character_
-        )))
-        if (!isTRUE(ready) || is.na(new_pid)) {
+        if (is.na(new_pid)) {
+          self$pids[[i]] = NA_integer_
           stop(sprintf("worker %d did not become ready after reload", i),
                call. = FALSE)
         }
         self$pids[[i]] = new_pid
+      }
+      if (is.function(ctrl$replay_shared)) {
+        try(ctrl$replay_shared(self$shared), silent = TRUE)
       }
       return(invisible(self))
     },

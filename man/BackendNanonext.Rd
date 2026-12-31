@@ -72,6 +72,7 @@ routed correctly but use the streaming transport for that prefix.
   n_workers = NULL,
   background = FALSE,
   shutdown_timeout = 30,
+  ready_file = NULL,
   ...
 )}
     \if{html}{\out{</div>}}
@@ -100,6 +101,9 @@ deferred requests to finish when the server receives \code{SIGTERM} or
 \code{SIGINT} (graceful drain). New requests during the drain receive
 \verb{503 Service Unavailable}; active streaming responses are closed when
 draining ends. Default \code{30}.}
+      \item{\code{ready_file}}{Optional path to a file written after the HTTP server
+has successfully bound and started. Used internally by \code{\link[=serve]{serve()}} to
+avoid PID/TCP readiness races.}
       \item{\code{...}}{Not used at the moment.}
     }
     \if{html}{\out{</div>}}

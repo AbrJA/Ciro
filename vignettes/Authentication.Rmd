@@ -80,7 +80,7 @@ req = Request$new(path = "/secure/factorial", parameters_query = list(x = "5"))
 res = app$process_request(req)
 res$body
 ```
-As expected this gives `405` error.
+As expected this gives a `401 Unauthorized` error.
 
 Now let's add correct credentials:
 ```{r}
