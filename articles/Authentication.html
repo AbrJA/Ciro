@@ -32,7 +32,7 @@
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">Ciro</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.1.1</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.3.0</span>
       </span>
     </div>
 
@@ -50,7 +50,7 @@
 
     <span class="caret"></span>
   </a>
-  <ul class="dropdown-menu" role="menu">
+  <ul class="dropdown-menu">
 <li>
       <a href="../articles/Async.html">Asynchronous work, streaming and reliability</a>
     </li>
@@ -101,7 +101,7 @@
       <h1 data-toc-skip>Authentication</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/main/vignettes/Authentication.Rmd"><code>vignettes/Authentication.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/dev/vignettes/Authentication.Rmd"><code>vignettes/Authentication.Rmd</code></a></small>
       <div class="hidden name"><code>Authentication.Rmd</code></div>
 
     </div>
@@ -174,7 +174,7 @@ endpoint:</p>
 <span><span class="va">res</span> <span class="op">=</span> <span class="va">app</span><span class="op">$</span><span class="fu">process_request</span><span class="op">(</span><span class="va">req</span><span class="op">)</span></span>
 <span><span class="va">res</span><span class="op">$</span><span class="va">body</span></span>
 <span><span class="co">#&gt; [1] "401 Missing Authorization Header"</span></span></code></pre></div>
-<p>As expected this gives <code>405</code> error.</p>
+<p>As expected this gives a <code>401 Unauthorized</code> error.</p>
 <p>Now let’s add correct credentials:</p>
 <div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">credentials</span> <span class="op">=</span> <span class="fu">jsonlite</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/jsonlite/man/base64.html" class="external-link">base64_enc</a></span><span class="op">(</span><span class="st">"user-1:password-1"</span><span class="op">)</span></span>

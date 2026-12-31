@@ -32,7 +32,7 @@
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">Ciro</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.1.1</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.3.0</span>
       </span>
     </div>
 
@@ -50,7 +50,7 @@
 
     <span class="caret"></span>
   </a>
-  <ul class="dropdown-menu" role="menu">
+  <ul class="dropdown-menu">
 <li>
       <a href="../articles/Async.html">Asynchronous work, streaming and reliability</a>
     </li>
@@ -101,7 +101,7 @@
       <h1 data-toc-skip>Logging</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/main/vignettes/Logging.Rmd"><code>vignettes/Logging.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/dev/vignettes/Logging.Rmd"><code>vignettes/Logging.Rmd</code></a></small>
       <div class="hidden name"><code>Logging.Rmd</code></div>
 
     </div>
@@ -120,7 +120,7 @@ order to print useful messages during app execution.</p>
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/AbrJA/Ciro">Ciro</a></span><span class="op">)</span></span>
 <span><span class="va">application</span> <span class="op">=</span> <span class="va"><a href="../reference/Application.html">Application</a></span><span class="op">$</span><span class="fu">new</span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="va">application</span><span class="op">$</span><span class="va">logger</span><span class="op">$</span><span class="fu">info</span><span class="op">(</span><span class="st">"hello from logger"</span><span class="op">)</span></span>
-<span><span class="co">#&gt; {"timestamp":"2026-12-19 09:31:33.946604","level":"INFO","name":"Application","pid":4077,"msg":"hello from logger"}</span></span></code></pre></div>
+<span><span class="co">#&gt; {"timestamp":"2026-12-31 22:52:20.094656","level":"INFO","name":"Application","pid":5272,"msg":"hello from logger"}</span></span></code></pre></div>
 <p><code>logger</code> is an instance of <code>Logger</code> class. We
 believe it is important to have logs in a machine readable format, so by
 default logger writes messages to <code>stdout</code> in JSON
@@ -135,8 +135,11 @@ method:</p>
 (see <code><a href="../reference/Logger.html">?Logger</a></code> for details):</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">application</span><span class="op">$</span><span class="va">logger</span> <span class="op">=</span> <span class="va"><a href="../reference/Logger.html">Logger</a></span><span class="op">$</span><span class="fu">new</span><span class="op">(</span>level <span class="op">=</span> <span class="st">"trace"</span>, name <span class="op">=</span> <span class="st">"mylogger"</span><span class="op">)</span></span></code></pre></div>
-<p>Moreover <code>Logger</code> mimics loggers from fully-featured <a href="https://cran.r-project.org/package=lgr" class="external-link">lgr</a> package - you can
-use them interchangeably.</p>
+<p><code>Logger</code> exposes a small API (<code>set_log_level</code>,
+<code>set_name</code>, <code>enabled</code>, <code>set_printer</code>)
+inspired by <a href="https://cran.r-project.org/package=lgr" class="external-link">lgr</a>,
+but it is not a drop-in replacement; use <code><a href="../reference/Logger.html">?Logger</a></code> for the
+supported methods.</p>
 <p><code>application$logger</code> object however is not designed to be
 called by end user to produce messages. It is used internally in the
 <code>application</code> to emit status messages along the
@@ -153,7 +156,7 @@ root of a number:</p>
 <code class="sourceCode R"><span><span class="co"># let's emulate query string "/sqrt?x=10"</span></span>
 <span><span class="va">request</span> <span class="op">=</span> <span class="va"><a href="../reference/Request.html">Request</a></span><span class="op">$</span><span class="fu">new</span><span class="op">(</span>path <span class="op">=</span> <span class="st">"/sqrt"</span>, method <span class="op">=</span> <span class="st">"GET"</span>, parameters_query <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>x <span class="op">=</span> <span class="st">"10"</span><span class="op">)</span><span class="op">)</span> </span>
 <span><span class="va">response</span> <span class="op">=</span> <span class="va">application</span><span class="op">$</span><span class="fu">process_request</span><span class="op">(</span><span class="va">request</span><span class="op">)</span></span>
-<span><span class="co">#&gt; {"timestamp":"2026-12-19 09:31:34.263329","level":"ERROR","name":"Application","pid":4077,"msg":"","context":{"request_id":"fb24f3e6-fb8e-11f1-b56c-7ef2d915d22f","message":{"error":"object 'x' not found","call":["(function (.req, .res) ","{","    .res$set_body(sqrt(x))","})(&lt;environment&gt;, &lt;environment&gt;)"],"traceback":[]}}}</span></span>
+<span><span class="co">#&gt; {"timestamp":"2026-12-31 22:52:20.376039","level":"ERROR","name":"Application","pid":5272,"msg":"","context":{"request_id":"d5d0edb0-056c-11f2-a6e3-7ef2d915d22f","message":{"error":"object 'x' not found","call":["(function (.req, .res) ","{","    .res$set_body(sqrt(x))","})(&lt;environment&gt;, &lt;environment&gt;)"],"traceback":[]}}}</span></span>
 <span><span class="va">response</span><span class="op">$</span><span class="va">body</span></span>
 <span><span class="co">#&gt; [1] "500 Internal Server Error"</span></span></code></pre></div>
 <p>Surprise! (or not?)</p>
@@ -187,7 +190,7 @@ application.</p>
 <span><span class="op">}</span><span class="op">)</span></span>
 <span><span class="va">request</span> <span class="op">=</span> <span class="va"><a href="../reference/Request.html">Request</a></span><span class="op">$</span><span class="fu">new</span><span class="op">(</span>path <span class="op">=</span> <span class="st">"/sqrt2"</span>, method <span class="op">=</span> <span class="st">"GET"</span>, parameters_query <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>x <span class="op">=</span> <span class="st">"10"</span><span class="op">)</span><span class="op">)</span> </span>
 <span><span class="va">response</span> <span class="op">=</span> <span class="va">application</span><span class="op">$</span><span class="fu">process_request</span><span class="op">(</span><span class="va">request</span><span class="op">)</span></span>
-<span><span class="co">#&gt; {"timestamp":"2026-12-19 09:31:34.512192","level":"ERROR","name":"Application","pid":4077,"msg":"","context":{"request_id":"fb3f002e-fb8e-11f1-b56c-7ef2d915d22f","message":{"error":"object 'x' not found","call":["(function (.req, .res) ","{","    .res$set_body(fun1(x))","})(&lt;environment&gt;, &lt;environment&gt;)"],"traceback":[]}}}</span></span></code></pre></div>
+<span><span class="co">#&gt; {"timestamp":"2026-12-31 22:52:20.836572","level":"ERROR","name":"Application","pid":5272,"msg":"","context":{"request_id":"d600a172-056c-11f2-a6e3-7ef2d915d22f","message":{"error":"object 'x' not found","call":["(function (.req, .res) ","{","    .res$set_body(fun1(x))","})(&lt;environment&gt;, &lt;environment&gt;)"],"traceback":[]}}}</span></span></code></pre></div>
 <p>Now we clearly see that error happens inside <code>fun2</code></p>
   </div>
 

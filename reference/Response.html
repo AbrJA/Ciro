@@ -17,7 +17,7 @@
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">Ciro</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.1.1</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.3.0</span>
       </span>
     </div>
 
@@ -34,7 +34,7 @@
 
     <span class="caret"></span>
   </a>
-  <ul class="dropdown-menu" role="menu"><li>
+  <ul class="dropdown-menu"><li>
       <a href="../articles/Async.html">Asynchronous work, streaming and reliability</a>
     </li>
     <li>
@@ -75,7 +75,7 @@
   <div class="col-md-9 contents">
     <div class="page-header">
     <h1>Creates Response object</h1>
-    <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/main/R/Response.R"><code>R/Response.R</code></a></small>
+    <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/dev/R/Response.R"><code>R/Response.R</code></a></small>
     <div class="hidden name"><code>Response.Rd</code></div>
     </div>
 
@@ -312,7 +312,8 @@ body and optionally the status code.</p><div class="section">
 
 <p></p><hr><a id="method-Response-get_header"></a><div class="section">
 <h3 id="response-get-header-"><code>Response$get_header()</code><a class="anchor" aria-label="anchor" href="#response-get-header-"></a></h3>
-<p>Get HTTP response header value. If requested header is empty returns <code>default</code>.</p><div class="section">
+<p>Get HTTP response header value (case-insensitive). If requested header is
+empty returns <code>default</code>.</p><div class="section">
 <h4 id="usage-7">Usage<a class="anchor" aria-label="anchor" href="#usage-7"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Response</span><span class="op">$</span><span class="fu">get_header</span><span class="op">(</span><span class="va">name</span>, default <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
@@ -334,8 +335,9 @@ body and optionally the status code.</p><div class="section">
 
 <p></p><hr><a id="method-Response-set_header"></a><div class="section">
 <h3 id="response-set-header-"><code>Response$set_header()</code><a class="anchor" aria-label="anchor" href="#response-set-header-"></a></h3>
-<p>Set HTTP response header. <code>Content-type</code> and <code>Content-length</code> headers not
-allowed (use <code>content_type</code> field instead).</p><div class="section">
+<p>Set HTTP response header (case-insensitive). Managed headers
+(<code>Content-Type</code>, <code>Content-Length</code>, <code>Transfer-Encoding</code>, <code>Connection</code>,
+<code>Set-Cookie</code>) are not allowed.</p><div class="section">
 <h4 id="usage-8">Usage<a class="anchor" aria-label="anchor" href="#usage-8"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Response</span><span class="op">$</span><span class="fu">set_header</span><span class="op">(</span><span class="va">name</span>, <span class="va">value</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
@@ -354,7 +356,7 @@ allowed (use <code>content_type</code> field instead).</p><div class="section">
 
 <p></p><hr><a id="method-Response-delete_header"></a><div class="section">
 <h3 id="response-delete-header-"><code>Response$delete_header()</code><a class="anchor" aria-label="anchor" href="#response-delete-header-"></a></h3>
-<p>Unset HTTP response header.</p><div class="section">
+<p>Unset HTTP response header (case-insensitive).</p><div class="section">
 <h4 id="usage-9">Usage<a class="anchor" aria-label="anchor" href="#usage-9"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Response</span><span class="op">$</span><span class="fu">delete_header</span><span class="op">(</span><span class="va">name</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
@@ -373,8 +375,9 @@ allowed (use <code>content_type</code> field instead).</p><div class="section">
 
 <p></p><hr><a id="method-Response-append_header"></a><div class="section">
 <h3 id="response-append-header-"><code>Response$append_header()</code><a class="anchor" aria-label="anchor" href="#response-append-header-"></a></h3>
-<p>Append HTTP response header. If header exists <code>,</code> separator will be used.
-Don't use this method to set cookie (use <code>set_cookie</code> method instead).</p><div class="section">
+<p>Append HTTP response header (case-insensitive). If header exists <code>,</code>
+separator will be used. Don't use this method to set cookie (use
+<code>set_cookie</code> method instead).</p><div class="section">
 <h4 id="usage-10">Usage<a class="anchor" aria-label="anchor" href="#usage-10"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Response</span><span class="op">$</span><span class="fu">append_header</span><span class="op">(</span><span class="va">name</span>, <span class="va">value</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
@@ -604,7 +607,7 @@ response should be streamed.</p></dd>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   status code: 200 OK</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   content-type: text/plain</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   &lt;Headers&gt;</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.1.1; nanonext/1.10.4</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.3.0; nanonext/1.10.4</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># init response</span></span></span>
 <span class="r-in"><span><span class="va">rs</span> <span class="op">=</span> <span class="va">Response</span><span class="op">$</span><span class="fu">new</span><span class="op">(</span><span class="op">)</span></span></span>
@@ -626,9 +629,9 @@ response should be streamed.</p></dd>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   status code: 200 OK</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   content-type: text/plain</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   &lt;Headers&gt;</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.1.1; nanonext/1.10.4</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     Date: Sat, 19 Dec 2026 09:31:13 GMT</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     Last-Modified: Sat, 19 Dec 2026 09:30:18 GMT</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.3.0; nanonext/1.10.4</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     Date: Thu, 31 Dec 2026 22:51:57 GMT</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     Last-Modified: Thu, 31 Dec 2026 22:50:46 GMT</span>
 <span class="r-in"><span></span></span>
 </code></pre></div>
     </div>

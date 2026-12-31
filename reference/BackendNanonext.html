@@ -19,7 +19,7 @@ cross-platform (Linux, macOS, Windows) and supports TLS and streaming (WebSocket
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">Ciro</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.1.1</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.3.0</span>
       </span>
     </div>
 
@@ -36,7 +36,7 @@ cross-platform (Linux, macOS, Windows) and supports TLS and streaming (WebSocket
 
     <span class="caret"></span>
   </a>
-  <ul class="dropdown-menu" role="menu"><li>
+  <ul class="dropdown-menu"><li>
       <a href="../articles/Async.html">Asynchronous work, streaming and reliability</a>
     </li>
     <li>
@@ -77,7 +77,7 @@ cross-platform (Linux, macOS, Windows) and supports TLS and streaming (WebSocket
   <div class="col-md-9 contents">
     <div class="page-header">
     <h1>Creates nanonext backend for processing HTTP requests</h1>
-    <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/main/R/Backend.R"><code>R/Backend.R</code></a></small>
+    <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/dev/R/Backend.R"><code>R/Backend.R</code></a></small>
     <div class="hidden name"><code>BackendNanonext.Rd</code></div>
     </div>
 
@@ -146,6 +146,7 @@ routed correctly but use the streaming transport for that prefix.</p>
 <span>  n_workers <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  background <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  shutdown_timeout <span class="op">=</span> <span class="fl">30</span>,</span>
+<span>  ready_file <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  <span class="va">...</span></span>
 <span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
@@ -184,6 +185,11 @@ deferred requests to finish when the server receives <code>SIGTERM</code> or
 <code>SIGINT</code> (graceful drain). New requests during the drain receive
 <code>503 Service Unavailable</code>; active streaming responses are closed when
 draining ends. Default <code>30</code>.</p></dd>
+
+      <dt><code>ready_file</code></dt>
+<dd><p>Optional path to a file written after the HTTP server
+has successfully bound and started. Used internally by <code><a href="serve.html">serve()</a></code> to
+avoid PID/TCP readiness races.</p></dd>
 
       <dt><code>...</code></dt>
 <dd><p>Not used at the moment.</p></dd>

@@ -42,7 +42,7 @@ See examples below.'><!-- mathjax --><script src="https://cdnjs.cloudflare.com/a
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">Ciro</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.1.1</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.3.0</span>
       </span>
     </div>
 
@@ -59,7 +59,7 @@ See examples below.'><!-- mathjax --><script src="https://cdnjs.cloudflare.com/a
 
     <span class="caret"></span>
   </a>
-  <ul class="dropdown-menu" role="menu"><li>
+  <ul class="dropdown-menu"><li>
       <a href="../articles/Async.html">Asynchronous work, streaming and reliability</a>
     </li>
     <li>
@@ -100,7 +100,7 @@ See examples below.'><!-- mathjax --><script src="https://cdnjs.cloudflare.com/a
   <div class="col-md-9 contents">
     <div class="page-header">
     <h1>Creates ETag middleware object</h1>
-    <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/main/R/ETagMiddleware.R"><code>R/ETagMiddleware.R</code></a></small>
+    <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/dev/R/ETagMiddleware.R"><code>R/ETagMiddleware.R</code></a></small>
     <div class="hidden name"><code>ETagMiddleware.Rd</code></div>
     </div>
 
@@ -144,7 +144,7 @@ See examples below.</p>
     </div>
     <div id="super-class">
     <h2>Super class</h2>
-    <p><code><a href="Middleware.html">Middleware</a></code> -&gt; <code>EtagMiddleware</code></p>
+    <p><code><a href="Middleware.html">Middleware</a></code> -&gt; <code>ETagMiddleware</code></p>
     </div>
     <div id="public-fields">
     <h2>Public fields</h2>
@@ -165,24 +165,24 @@ computes the last time it was modified</p></dd>
 
 <div class="section">
 <h3 id="public-methods">Public methods<a class="anchor" aria-label="anchor" href="#public-methods"></a></h3>
-<p></p><ul><li><p><a href="#method-EtagMiddleware-initialize"><code>EtagMiddleware$new()</code></a></p></li>
-<li><p><a href="#method-EtagMiddleware-clone"><code>EtagMiddleware$clone()</code></a></p></li>
-</ul></div><p></p><hr><a id="method-EtagMiddleware-initialize"></a><div class="section">
-<h3 id="etagmiddleware-new-"><code>EtagMiddleware$new()</code><a class="anchor" aria-label="anchor" href="#etagmiddleware-new-"></a></h3>
+<p></p><ul><li><p><a href="#method-ETagMiddleware-initialize"><code>ETagMiddleware$new()</code></a></p></li>
+<li><p><a href="#method-ETagMiddleware-clone"><code>ETagMiddleware$clone()</code></a></p></li>
+</ul></div><p></p><hr><a id="method-ETagMiddleware-initialize"></a><div class="section">
+<h3 id="etagmiddleware-new-"><code>ETagMiddleware$new()</code><a class="anchor" aria-label="anchor" href="#etagmiddleware-new-"></a></h3>
 <p>Creates ETag middleware object</p><div class="section">
 <h4 id="usage">Usage<a class="anchor" aria-label="anchor" href="#usage"></a></h4>
-<p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">EtagMiddleware</span><span class="op">$</span><span class="fu">new</span><span class="op">(</span></span>
+<p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va"><a href="../reference/ETagMiddleware.html">ETagMiddleware</a></span><span class="op">$</span><span class="fu">new</span><span class="op">(</span></span>
 <span>  routes <span class="op">=</span> <span class="st">"/"</span>,</span>
 <span>  match <span class="op">=</span> <span class="st">"partial"</span>,</span>
 <span>  id <span class="op">=</span> <span class="st">"ETagMiddleware"</span>,</span>
 <span>  hash_function <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">body</span><span class="op">)</span> <span class="op">{</span></span>
 <span>     <span class="kw">if</span> <span class="op">(</span><span class="st">"file"</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">body</span><span class="op">)</span><span class="op">)</span> <span class="op">{</span></span>
 <span></span>
-<span>    <span class="fu">digest</span><span class="fu">::</span><span class="fu"><a href="https://eddelbuettel.github.io/digest/man/digest.html" class="external-link">digest</a></span><span class="op">(</span>file <span class="op">=</span> <span class="va">body</span><span class="op">[[</span><span class="st">"file"</span><span class="op">]</span><span class="op">]</span>, algo <span class="op">=</span> <span class="st">"crc32"</span><span class="op">)</span></span>
+<span>    <span class="fu">digest</span><span class="fu">::</span><span class="fu"><a href="https://eddelbuettel.github.io/digest/man/digest.html" class="external-link">digest</a></span><span class="op">(</span>file <span class="op">=</span> <span class="va">body</span><span class="op">[[</span><span class="st">"file"</span><span class="op">]</span><span class="op">]</span>, algo <span class="op">=</span> <span class="st">"sha256"</span><span class="op">)</span></span>
 <span>     <span class="op">}</span></span>
 <span>     <span class="kw">else</span> <span class="op">{</span></span>
 <span></span>
-<span>    <span class="fu">digest</span><span class="fu">::</span><span class="fu"><a href="https://eddelbuettel.github.io/digest/man/digest.html" class="external-link">digest</a></span><span class="op">(</span><span class="va">body</span>, algo <span class="op">=</span> <span class="st">"crc32"</span><span class="op">)</span></span>
+<span>    <span class="fu">digest</span><span class="fu">::</span><span class="fu"><a href="https://eddelbuettel.github.io/digest/man/digest.html" class="external-link">digest</a></span><span class="op">(</span><span class="va">body</span>, algo <span class="op">=</span> <span class="st">"sha256"</span><span class="op">)</span></span>
 <span>     <span class="op">}</span></span>
 <span> <span class="op">}</span>,</span>
 <span>  last_modified_function <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">body</span><span class="op">)</span> <span class="op">{</span></span>
@@ -210,7 +210,7 @@ computes the last time it was modified</p></dd>
       <dt><code>hash_function</code></dt>
 <dd><p>a function that generates the ETag hash.
 The function takes the body of the response and returns a single
-character. Default is crc32 using <a href="https://eddelbuettel.github.io/digest/man/digest.html" class="external-link">digest::digest</a>.</p></dd>
+character. Default is sha256 using <a href="https://eddelbuettel.github.io/digest/man/digest.html" class="external-link">digest::digest</a>.</p></dd>
 
       <dt><code>last_modified_function</code></dt>
 <dd><p>a function that takes the body of the
@@ -225,11 +225,11 @@ resulting in no caching)</p></dd>
 
 </div>
 
-<p></p><hr><a id="method-EtagMiddleware-clone"></a><div class="section">
-<h3 id="etagmiddleware-clone-"><code>EtagMiddleware$clone()</code><a class="anchor" aria-label="anchor" href="#etagmiddleware-clone-"></a></h3>
+<p></p><hr><a id="method-ETagMiddleware-clone"></a><div class="section">
+<h3 id="etagmiddleware-clone-"><code>ETagMiddleware$clone()</code><a class="anchor" aria-label="anchor" href="#etagmiddleware-clone-"></a></h3>
 <p>The objects of this class are cloneable with this method.</p><div class="section">
 <h4 id="usage-1">Usage<a class="anchor" aria-label="anchor" href="#usage-1"></a></h4>
-<p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">EtagMiddleware</span><span class="op">$</span><span class="fu">clone</span><span class="op">(</span>deep <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div><p></p></div>
+<p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">ETagMiddleware</span><span class="op">$</span><span class="fu">clone</span><span class="op">(</span>deep <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments-1">Arguments<a class="anchor" aria-label="anchor" href="#arguments-1"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>deep</code></dt>
@@ -257,7 +257,7 @@ resulting in no caching)</p></dd>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># get the time the file was last modified in UTC time</span></span></span>
 <span class="r-in"><span><span class="va">last_modified</span> <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/as.POSIXlt.html" class="external-link">as.POSIXlt</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/file.info.html" class="external-link">file.info</a></span><span class="op">(</span><span class="va">file_path</span><span class="op">)</span><span class="op">[[</span><span class="st">"mtime"</span><span class="op">]</span><span class="op">]</span>, tz <span class="op">=</span> <span class="st">"UTC"</span><span class="op">)</span></span></span>
-<span class="r-in"><span><span class="va">file_hash</span> <span class="op">=</span> <span class="fu">digest</span><span class="fu">::</span><span class="fu"><a href="https://eddelbuettel.github.io/digest/man/digest.html" class="external-link">digest</a></span><span class="op">(</span>file <span class="op">=</span> <span class="va">file_path</span>, algo <span class="op">=</span> <span class="st">"crc32"</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">file_hash</span> <span class="op">=</span> <span class="fu">digest</span><span class="fu">::</span><span class="fu"><a href="https://eddelbuettel.github.io/digest/man/digest.html" class="external-link">digest</a></span><span class="op">(</span>file <span class="op">=</span> <span class="va">file_path</span>, algo <span class="op">=</span> <span class="st">"sha256"</span><span class="op">)</span></span></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="va">time_fmt</span> <span class="op">=</span> <span class="st">"%a, %d %b %Y %H:%M:%S GMT"</span></span></span>
 <span class="r-in"><span></span></span>
@@ -282,9 +282,9 @@ resulting in no caching)</p></dd>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   status code: 200 OK</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   content-type: text/plain</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   &lt;Headers&gt;</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.1.1; nanonext/1.10.4</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     Last-Modified: Sat, 19 Dec 2026 09:31:08 GMT</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     ETag: "b095e5e3"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.3.0; nanonext/1.10.4</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     Last-Modified: Thu, 31 Dec 2026 22:51:52 GMT</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     ETag: "d2a84f4b8b650937ec8f73cd8be2c74add5a911ba64df27458ed8229da804a26"</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># provide matching hash of the file in the If-None-Match header to check Etag</span></span></span>
@@ -297,9 +297,9 @@ resulting in no caching)</p></dd>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   status code: 304 Not Modified</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   content-type: text/plain</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   &lt;Headers&gt;</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.1.1; nanonext/1.10.4</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     Last-Modified: Sat, 19 Dec 2026 09:31:08 GMT</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     ETag: "b095e5e3"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.3.0; nanonext/1.10.4</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     Last-Modified: Thu, 31 Dec 2026 22:51:52 GMT</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     ETag: "d2a84f4b8b650937ec8f73cd8be2c74add5a911ba64df27458ed8229da804a26"</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># provide a wrong hash, returns the file normally</span></span></span>
@@ -310,9 +310,9 @@ resulting in no caching)</p></dd>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   status code: 200 OK</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   content-type: text/plain</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   &lt;Headers&gt;</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.1.1; nanonext/1.10.4</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     Last-Modified: Sat, 19 Dec 2026 09:31:08 GMT</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     ETag: "b095e5e3"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.3.0; nanonext/1.10.4</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     Last-Modified: Thu, 31 Dec 2026 22:51:52 GMT</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     ETag: "d2a84f4b8b650937ec8f73cd8be2c74add5a911ba64df27458ed8229da804a26"</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># alternatively, you can provide a timestamp in the If-Modified-Since header</span></span></span>
@@ -325,9 +325,9 @@ resulting in no caching)</p></dd>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   status code: 304 Not Modified</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   content-type: text/plain</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   &lt;Headers&gt;</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.1.1; nanonext/1.10.4</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     Last-Modified: Sat, 19 Dec 2026 09:31:08 GMT</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     ETag: "b095e5e3"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.3.0; nanonext/1.10.4</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     Last-Modified: Thu, 31 Dec 2026 22:51:52 GMT</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     ETag: "d2a84f4b8b650937ec8f73cd8be2c74add5a911ba64df27458ed8229da804a26"</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># provide both headers: If-None-Match takes precedence</span></span></span>
@@ -344,9 +344,9 @@ resulting in no caching)</p></dd>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   status code: 200 OK</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   content-type: text/plain</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   &lt;Headers&gt;</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.1.1; nanonext/1.10.4</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     Last-Modified: Sat, 19 Dec 2026 09:31:08 GMT</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     ETag: "b095e5e3"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.3.0; nanonext/1.10.4</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     Last-Modified: Thu, 31 Dec 2026 22:51:52 GMT</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     ETag: "d2a84f4b8b650937ec8f73cd8be2c74add5a911ba64df27458ed8229da804a26"</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># provide matching hash of the file in the If-Match header to check Etag</span></span></span>
@@ -359,7 +359,7 @@ resulting in no caching)</p></dd>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   status code: 412 Precondition Failed</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   content-type: text/plain</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   &lt;Headers&gt;</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.1.1; nanonext/1.10.4</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.3.0; nanonext/1.10.4</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># Use If-Unmodified-Since</span></span></span>
@@ -373,7 +373,7 @@ resulting in no caching)</p></dd>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   status code: 412 Precondition Failed</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   content-type: text/plain</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   &lt;Headers&gt;</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.1.1; nanonext/1.10.4</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.3.0; nanonext/1.10.4</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span></span></span>
@@ -400,9 +400,9 @@ resulting in no caching)</p></dd>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   status code: 200 OK</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   content-type: text/plain</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   &lt;Headers&gt;</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.1.1; nanonext/1.10.4</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.3.0; nanonext/1.10.4</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     Last-Modified: Mon, 01 Jan 1900 12:34:56 GMT</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     ETag: "/private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/RtmpsEgws3/static/example.txt"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     ETag: "/private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/RtmpsdnquT/static/example.txt"</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="va">filename</span> <span class="op">=</span> <span class="va">res</span><span class="op">$</span><span class="va">body</span><span class="op">[[</span><span class="st">"file"</span><span class="op">]</span><span class="op">]</span></span></span>
 <span class="r-in"><span><span class="va">req</span> <span class="op">=</span> <span class="va"><a href="Request.html">Request</a></span><span class="op">$</span><span class="fu">new</span><span class="op">(</span>path <span class="op">=</span> <span class="st">"/example.txt"</span>,</span></span>
@@ -412,9 +412,9 @@ resulting in no caching)</p></dd>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   status code: 304 Not Modified</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   content-type: text/plain</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   &lt;Headers&gt;</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.1.1; nanonext/1.10.4</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.3.0; nanonext/1.10.4</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     Last-Modified: Mon, 01 Jan 1900 12:34:56 GMT</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     ETag: "/private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/RtmpsEgws3/static/example.txt"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     ETag: "/private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/RtmpsdnquT/static/example.txt"</span>
 </code></pre></div>
     </div>
   </div>

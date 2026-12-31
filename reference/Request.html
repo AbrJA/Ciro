@@ -18,7 +18,7 @@ Also useful for testing."><!-- mathjax --><script src="https://cdnjs.cloudflare.
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">Ciro</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.1.1</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.3.0</span>
       </span>
     </div>
 
@@ -35,7 +35,7 @@ Also useful for testing."><!-- mathjax --><script src="https://cdnjs.cloudflare.
 
     <span class="caret"></span>
   </a>
-  <ul class="dropdown-menu" role="menu"><li>
+  <ul class="dropdown-menu"><li>
       <a href="../articles/Async.html">Asynchronous work, streaming and reliability</a>
     </li>
     <li>
@@ -76,7 +76,7 @@ Also useful for testing."><!-- mathjax --><script src="https://cdnjs.cloudflare.
   <div class="col-md-9 contents">
     <div class="page-header">
     <h1>Creates Request object</h1>
-    <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/main/R/Request.R"><code>R/Request.R</code></a></small>
+    <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/dev/R/Request.R"><code>R/Request.R</code></a></small>
     <div class="hidden name"><code>Request.Rd</code></div>
     </div>
 
@@ -148,6 +148,14 @@ the multipart body.</p></dd>
 <dd><p>Function to decode body for the specific content type.</p></dd>
 
 
+    <dt><code>remote_addr</code></dt>
+<dd><p>Remote client address, when provided by the backend.</p></dd>
+
+
+    <dt><code>remote_port</code></dt>
+<dd><p>Remote client port, when provided by the backend.</p></dd>
+
+
 </dl><p></p></div>
     </div>
     <div id="active-bindings">
@@ -204,6 +212,8 @@ the multipart body.</p></dd>
 <span>  cookies <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  content_type <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  decode <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  remote_addr <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  remote_port <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  <span class="va">...</span></span>
 <span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
@@ -238,6 +248,12 @@ should be provided explicitly - it won't be derived from <code>headers</code>.</
 
       <dt><code>decode</code></dt>
 <dd><p>Function to decode body for the specific content type.</p></dd>
+
+      <dt><code>remote_addr</code></dt>
+<dd><p>Remote client address, when provided by the backend.</p></dd>
+
+      <dt><code>remote_port</code></dt>
+<dd><p>Remote client port, when provided by the backend.</p></dd>
 
       <dt><code>...</code></dt>
 <dd><p>Not used at this moment.</p></dd>
@@ -419,7 +435,7 @@ Ciro internals - resetting R6 class is much faster then initialize it.</p><div c
 <span class="r-in"><span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="co"># get request UUID</span></span></span>
 <span class="r-in"><span><span class="va">rq</span><span class="op">$</span><span class="va">id</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "ee2c1502-fb8e-11f1-8cfb-7ef2d915d22f"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "c7c44956-056c-11f2-af05-7ef2d915d22f"</span>
 <span class="r-in"><span><span class="co"># get content accept</span></span></span>
 <span class="r-in"><span><span class="va">rq</span><span class="op">$</span><span class="va">accept</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] "*/*"</span>

@@ -23,7 +23,7 @@ custom error messages)."><!-- mathjax --><script src="https://cdnjs.cloudflare.c
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">Ciro</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.1.1</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.3.0</span>
       </span>
     </div>
 
@@ -40,7 +40,7 @@ custom error messages)."><!-- mathjax --><script src="https://cdnjs.cloudflare.c
 
     <span class="caret"></span>
   </a>
-  <ul class="dropdown-menu" role="menu"><li>
+  <ul class="dropdown-menu"><li>
       <a href="../articles/Async.html">Asynchronous work, streaming and reliability</a>
     </li>
     <li>
@@ -81,7 +81,7 @@ custom error messages)."><!-- mathjax --><script src="https://cdnjs.cloudflare.c
   <div class="col-md-9 contents">
     <div class="page-header">
     <h1>Creates middleware object</h1>
-    <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/main/R/Middleware.R"><code>R/Middleware.R</code></a></small>
+    <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/dev/R/Middleware.R"><code>R/Middleware.R</code></a></small>
     <div class="hidden name"><code>Middleware.Rd</code></div>
     </div>
 
@@ -122,6 +122,14 @@ Usually <code>process_response</code> is used to perform logging, custom error h
 <dd><p>Middleware id.</p></dd>
 
 
+    <dt><code>stage</code></dt>
+<dd><p>Execution stage: <code>"pre"</code> runs request middleware before the
+default middleware (e.g. rate limiting before body decoding),
+<code>"default"</code> preserves registration order semantics, and
+<code>"post_encode"</code> runs response middleware after encoding/compression
+(e.g. ETag/compression).</p></dd>
+
+
 </dl><p></p></div>
     </div>
     <div id="methods">
@@ -138,7 +146,8 @@ Usually <code>process_response</code> is used to perform logging, custom error h
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va"><a href="../reference/Middleware.html">Middleware</a></span><span class="op">$</span><span class="fu">new</span><span class="op">(</span></span>
 <span>  process_request <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">request</span>, <span class="va">response</span><span class="op">)</span> <span class="cn">TRUE</span>,</span>
 <span>  process_response <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">request</span>, <span class="va">response</span><span class="op">)</span> <span class="cn">TRUE</span>,</span>
-<span>  id <span class="op">=</span> <span class="st">"Middleware"</span></span>
+<span>  id <span class="op">=</span> <span class="st">"Middleware"</span>,</span>
+<span>  stage <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"default"</span>, <span class="st">"pre"</span>, <span class="st">"post_encode"</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments">Arguments<a class="anchor" aria-label="anchor" href="#arguments"></a></h4>
@@ -154,6 +163,10 @@ router handler called.</p></dd>
 
       <dt><code>id</code></dt>
 <dd><p>Middleware id.</p></dd>
+
+      <dt><code>stage</code></dt>
+<dd><p>Middleware execution stage: <code>"pre"</code>, <code>"default"</code> or
+<code>"post_encode"</code>.</p></dd>
 
 
 </dl><p></p></div>

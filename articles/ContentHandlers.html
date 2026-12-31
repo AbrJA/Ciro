@@ -32,7 +32,7 @@
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">Ciro</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.1.1</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.3.0</span>
       </span>
     </div>
 
@@ -50,7 +50,7 @@
 
     <span class="caret"></span>
   </a>
-  <ul class="dropdown-menu" role="menu">
+  <ul class="dropdown-menu">
 <li>
       <a href="../articles/Async.html">Asynchronous work, streaming and reliability</a>
     </li>
@@ -101,7 +101,7 @@
       <h1 data-toc-skip>Body encoding and decoding</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/main/vignettes/ContentHandlers.Rmd"><code>vignettes/ContentHandlers.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/dev/vignettes/ContentHandlers.Rmd"><code>vignettes/ContentHandlers.Rmd</code></a></small>
       <div class="hidden name"><code>ContentHandlers.Rmd</code></div>
 
     </div>
@@ -134,7 +134,7 @@
 <span><span class="co">#&gt;   status code: 200 OK</span></span>
 <span><span class="co">#&gt;   content-type: text/plain</span></span>
 <span><span class="co">#&gt;   &lt;Headers&gt;</span></span>
-<span><span class="co">#&gt;     Server: Ciro/0.1.1; nanonext/1.10.4</span></span></code></pre></div>
+<span><span class="co">#&gt;     Server: Ciro/0.3.0; nanonext/1.10.4</span></span></code></pre></div>
 <p>Let’s take a closer look to the <code>response</code> object and its
 <code>body</code> property:</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
@@ -167,12 +167,14 @@ default, which means all the responses by default will have
 <li>How does application know how to encode <code>text/plain</code>? Can
 it encode any arbitrary content type?
 <ul>
-<li>Application by default is initialized with pre-defined
-?EncodeDecodeMiddleware middleware. The logic on how to encode and
+<li>Application by default is initialized with the pre-defined
+<code>EncodeDecodeMiddleware</code>. The logic on how to encode and
 decode request and response body is controlled by its
-<code>ContentHandlers</code> property. Out of the box it supports two
-content types - <code>text/plain</code> and
-<code>application/json</code>.</li>
+<code>ContentHandlers</code> property. Out of the box it supports
+<code>application/json</code>, <code>text/plain</code>,
+<code>text/html</code>, <code>text/css</code>,
+<code>application/javascript</code>, <code>image/png</code> and
+<code>application/octet-stream</code>.</li>
 </ul>
 </li>
 </ol>
@@ -198,7 +200,7 @@ content types - <code>text/plain</code> and
 <span><span class="co">#&gt;     }</span></span>
 <span><span class="co">#&gt;     return(res)</span></span>
 <span><span class="co">#&gt; }</span></span>
-<span><span class="co">#&gt; &lt;bytecode: 0xabdde8a50&gt;</span></span>
+<span><span class="co">#&gt; &lt;bytecode: 0x882089118&gt;</span></span>
 <span><span class="co">#&gt; &lt;environment: namespace:Ciro&gt;</span></span></code></pre></div>
 <p>We can manually override application default content-type:</p>
 <div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
@@ -230,7 +232,7 @@ use <code>protobuf</code>, <code>messagepack</code>, etc.</p>
 <span>  <span class="va">.res</span><span class="op">$</span><span class="fu">set_content_type</span><span class="op">(</span><span class="st">"application/x-rds"</span><span class="op">)</span></span>
 <span><span class="op">}</span><span class="op">)</span></span></code></pre></div>
 <p>However function above won’t work correctly. Out of the box
-<code>ContentHndlers</code> doesn’t know anything about
+<code>ContentHandlers</code> doesn’t know anything about
 <code>application/x-rds</code>:</p>
 <div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">request</span> <span class="op">=</span> <span class="va"><a href="../reference/Request.html">Request</a></span><span class="op">$</span><span class="fu">new</span><span class="op">(</span></span>
@@ -358,7 +360,7 @@ constructor:</p>
 <span><span class="co">#&gt;   status code: 200 OK</span></span>
 <span><span class="co">#&gt;   content-type: text/plain</span></span>
 <span><span class="co">#&gt;   &lt;Headers&gt;</span></span>
-<span><span class="co">#&gt;     Server: Ciro/0.1.1; nanonext/1.10.4</span></span></code></pre></div>
+<span><span class="co">#&gt;     Server: Ciro/0.3.0; nanonext/1.10.4</span></span></code></pre></div>
 </div>
   </div>
 

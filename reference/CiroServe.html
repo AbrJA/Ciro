@@ -19,7 +19,7 @@ $update_shared()."><!-- mathjax --><script src="https://cdnjs.cloudflare.com/aja
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">Ciro</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.1.1</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.3.0</span>
       </span>
     </div>
 
@@ -36,7 +36,7 @@ $update_shared()."><!-- mathjax --><script src="https://cdnjs.cloudflare.com/aja
 
     <span class="caret"></span>
   </a>
-  <ul class="dropdown-menu" role="menu"><li>
+  <ul class="dropdown-menu"><li>
       <a href="../articles/Async.html">Asynchronous work, streaming and reliability</a>
     </li>
     <li>
@@ -77,7 +77,7 @@ $update_shared()."><!-- mathjax --><script src="https://cdnjs.cloudflare.com/aja
   <div class="col-md-9 contents">
     <div class="page-header">
     <h1>Handle for a multi-process Ciro server</h1>
-    <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/main/R/serve.R"><code>R/serve.R</code></a></small>
+    <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/dev/R/serve.R"><code>R/serve.R</code></a></small>
     <div class="hidden name"><code>CiroServe.Rd</code></div>
     </div>
 
@@ -132,6 +132,10 @@ the nginx proxy, and provides <code>$stop()</code>, <code>$metrics()</code>, <co
 
     <dt><code>shared</code></dt>
 <dd><p>Environment retaining shared objects sent to workers.</p></dd>
+
+
+    <dt><code>stopped</code></dt>
+<dd><p>Whether <code>$stop()</code> was already called.</p></dd>
 
 
 </dl><p></p></div>
@@ -301,22 +305,25 @@ entries with <code>port</code>, <code>pid</code>, <code>metrics</code> and <code
 
 <p></p><hr><a id="method-CiroServe-stop"></a><div class="section">
 <h3 id="ciroserve-stop-"><code>CiroServe$stop()</code><a class="anchor" aria-label="anchor" href="#ciroserve-stop-"></a></h3>
-<p>Stops nginx and all worker processes. By default sends <code>signal</code> (15 =
-SIGTERM) and waits up to <code>timeout</code> seconds for the workers to exit so
-their graceful drain can finish (<code>signal = 15L</code> asks workers to drain
-in-flight requests before exiting).</p><div class="section">
+<p>Stops nginx and all worker processes. nginx receives <code>SIGQUIT</code> (graceful
+shutdown on Unix; <code>signal</code> is used on Windows), workers receive <code>signal</code>
+(15 = <code>SIGTERM</code>) to drain in-flight requests. When <code>wait = TRUE</code> the
+method waits up to <code>timeout</code> seconds for workers to exit and releases
+the IPC sockets; when <code>wait = FALSE</code> it only signals the processes and
+keeps the IPC sockets open. Safe to call more than once.</p><div class="section">
 <h4 id="usage-5">Usage<a class="anchor" aria-label="anchor" href="#usage-5"></a></h4>
-<p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">CiroServe</span><span class="op">$</span><span class="kw">stop</span><span class="op">(</span>signal <span class="op">=</span> <span class="fl">15L</span>, wait <span class="op">=</span> <span class="cn">TRUE</span>, timeout <span class="op">=</span> <span class="fl">10</span><span class="op">)</span></span></code></pre></div><p></p></div>
+<p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">CiroServe</span><span class="op">$</span><span class="kw">stop</span><span class="op">(</span>signal <span class="op">=</span> <span class="fl">15L</span>, wait <span class="op">=</span> <span class="cn">TRUE</span>, timeout <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments-5">Arguments<a class="anchor" aria-label="anchor" href="#arguments-5"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>signal</code></dt>
-<dd><p>Signal code.</p></dd>
+<dd><p>Signal code sent to workers.</p></dd>
 
       <dt><code>wait</code></dt>
 <dd><p>Whether to wait for the worker processes to exit.</p></dd>
 
       <dt><code>timeout</code></dt>
-<dd><p>Seconds to wait for workers when <code>wait = TRUE</code>.</p></dd>
+<dd><p>Seconds to wait for workers when <code>wait = TRUE</code>; <code>NULL</code>
+(default) uses the configured <code>shutdown_timeout + 2</code> seconds.</p></dd>
 
 
 </dl><p></p></div>

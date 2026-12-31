@@ -25,7 +25,7 @@ router, and router overriding parent router."><!-- mathjax --><script src="https
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">Ciro</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.1.1</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.3.0</span>
       </span>
     </div>
 
@@ -42,7 +42,7 @@ router, and router overriding parent router."><!-- mathjax --><script src="https
 
     <span class="caret"></span>
   </a>
-  <ul class="dropdown-menu" role="menu"><li>
+  <ul class="dropdown-menu"><li>
       <a href="../articles/Async.html">Asynchronous work, streaming and reliability</a>
     </li>
     <li>
@@ -83,7 +83,7 @@ router, and router overriding parent router."><!-- mathjax --><script src="https
   <div class="col-md-9 contents">
     <div class="page-header">
     <h1>Creates Router object for route groups</h1>
-    <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/main/R/router_group.R"><code>R/router_group.R</code></a></small>
+    <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/dev/R/router_group.R"><code>R/router_group.R</code></a></small>
     <div class="hidden name"><code>Router.Rd</code></div>
     </div>
 
@@ -151,7 +151,8 @@ router, and router overriding parent router.</p>
 <span>  timeout <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  parse_body <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  batch <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  match <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  match <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  schema <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments">Arguments<a class="anchor" aria-label="anchor" href="#arguments"></a></h4>
@@ -178,6 +179,10 @@ router, and router overriding parent router.</p>
 <dd><p>Default route matching mode (<code>"exact"</code>, <code>"partial"</code>,
 <code>"regex"</code>).</p></dd>
 
+      <dt><code>schema</code></dt>
+<dd><p>Default route validation schema (see
+<code>Application$add_route()</code>).</p></dd>
+
 
 </dl><p></p></div>
 </div>
@@ -200,6 +205,8 @@ router, and router overriding parent router.</p>
 <span>  parse_body <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  batch <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  guards <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  schema <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  openapi <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  <span class="va">...</span></span>
 <span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
@@ -236,6 +243,12 @@ router, and router overriding parent router.</p>
 
       <dt><code>guards</code></dt>
 <dd><p>Additional guards concatenated after inherited guards.</p></dd>
+
+      <dt><code>schema</code></dt>
+<dd><p>Optional validation schema for this route.</p></dd>
+
+      <dt><code>openapi</code></dt>
+<dd><p>Optional OpenAPI metadata for this route.</p></dd>
 
       <dt><code>...</code></dt>
 <dd><p>Not used.</p></dd>

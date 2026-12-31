@@ -33,7 +33,7 @@
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="index.html">Ciro</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.1.1</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.3.0</span>
       </span>
     </div>
 
@@ -51,7 +51,7 @@
 
     <span class="caret"></span>
   </a>
-  <ul class="dropdown-menu" role="menu">
+  <ul class="dropdown-menu">
 <li>
       <a href="articles/Async.html">Asynchronous work, streaming and reliability</a>
     </li>
@@ -191,9 +191,31 @@
 <p><code>Application$new(request_id = TRUE)</code> opts in to request-id propagation: a valid inbound <code>X-Request-Id</code> header becomes <code>request$id</code> (otherwise a UUID is generated), the final response includes <code>X-Request-Id</code> (including error and async/deferred/batch responses), and the id is propagated to worker requests and logs.</p>
 </div>
 <div class="section level2">
+<h2 id="validation-openapi-rate-limiting-and-compression">Validation, OpenAPI, rate limiting and compression<a class="anchor" aria-label="anchor" href="#validation-openapi-rate-limiting-and-compression"></a>
+</h2>
+<p>Routes can declare a JSON Schema (or per-target schemas) used both for runtime validation (<code>422</code> with structured JSON errors) and OpenAPI generation:</p>
+<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">app</span><span class="op">$</span><span class="fu">add_post</span><span class="op">(</span><span class="st">"/users"</span>, <span class="va">handler</span>, schema <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span></span>
+<span>  body <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>type <span class="op">=</span> <span class="st">"object"</span>, required <span class="op">=</span> <span class="st">"name"</span>,</span>
+<span>              properties <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>name <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>type <span class="op">=</span> <span class="st">"string"</span>, minLength <span class="op">=</span> <span class="fl">2L</span><span class="op">)</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>  response <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>type <span class="op">=</span> <span class="st">"object"</span>,</span>
+<span>                  properties <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>id <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>type <span class="op">=</span> <span class="st">"integer"</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="op">)</span>, openapi <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>summary <span class="op">=</span> <span class="st">"Create user"</span>, tags <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="st">"users"</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
+<span></span>
+<span><span class="va">app</span><span class="op">$</span><span class="fu">openapi_config</span><span class="op">(</span>info <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>title <span class="op">=</span> <span class="st">"My API"</span>, version <span class="op">=</span> <span class="st">"1.0.0"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">app</span><span class="op">$</span><span class="fu">add_openapi</span><span class="op">(</span><span class="st">"/openapi.json"</span><span class="op">)</span>          <span class="co"># generated OpenAPI 3.1 (3.0.3 opt-in)</span></span>
+<span><span class="va">app</span><span class="op">$</span><span class="fu">add_docs</span><span class="op">(</span><span class="st">"/docs"</span>, ui <span class="op">=</span> <span class="st">"swagger"</span><span class="op">)</span>     <span class="co"># swagger / redoc / rapidoc</span></span></code></pre></div>
+<p>Rate limiting and gzip compression are opt-in middlewares:</p>
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">app</span><span class="op">$</span><span class="fu">append_middleware</span><span class="op">(</span><span class="va"><a href="reference/RateLimitMiddleware.html">RateLimitMiddleware</a></span><span class="op">$</span><span class="fu">new</span><span class="op">(</span>limit <span class="op">=</span> <span class="fl">100</span>, window <span class="op">=</span> <span class="fl">60</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">app</span><span class="op">$</span><span class="fu">append_middleware</span><span class="op">(</span><span class="va"><a href="reference/CompressionMiddleware.html">CompressionMiddleware</a></span><span class="op">$</span><span class="fu">new</span><span class="op">(</span>min_size <span class="op">=</span> <span class="fl">1024</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="co"># Multi-process aggregated limit in serve():</span></span>
+<span><span class="co"># serve(app, rate_limit = list(rate = "100r/s", burst = 200L, nodelay = TRUE))</span></span></code></pre></div>
+</div>
+<div class="section level2">
 <h2 id="async-streaming-and-batching">Async, streaming and batching<a class="anchor" aria-label="anchor" href="#async-streaming-and-batching"></a>
 </h2>
-<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># Background worker (mirai daemons or local mizu pool)</span></span>
 <span><span class="va">app</span> <span class="op">=</span> <span class="va"><a href="reference/Application.html">Application</a></span><span class="op">$</span><span class="fu">new</span><span class="op">(</span>executor <span class="op">=</span> <span class="st">"mirai"</span>, n_workers <span class="op">=</span> <span class="fl">4</span><span class="op">)</span></span>
 <span><span class="va">app</span><span class="op">$</span><span class="fu">share</span><span class="op">(</span><span class="st">"model"</span>, <span class="va">trained_model</span><span class="op">)</span></span>
@@ -212,14 +234,14 @@
 <strong>Error contract and rehydration</strong>: handler errors return <code>500</code>; dead or unavailable workers return <code>503</code> + <code>Retry-After: 1</code> (for a batch task, every item in that failed task) and increment <code>rejected_503</code>. Ciro automatically rehydrates: <code>mirai</code> daemons are reset/re-launched with worker lifecycle hooks re-run, and dead <code>mizu</code> slots are respawned without stopping surviving workers; a periodic (~1 s) liveness check recovers idle worker deaths.</li>
 </ul>
 <p><strong>Micro-batching</strong> amortizes vectorized work over a small window of requests:</p>
-<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">app</span><span class="op">$</span><span class="fu">add_post</span><span class="op">(</span><span class="st">"/predict_batch"</span>, <span class="kw">function</span><span class="op">(</span><span class="va">.reqs</span>, <span class="va">.ctx</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="va">X</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/do.call.html" class="external-link">do.call</a></span><span class="op">(</span><span class="va">rbind</span>, <span class="va">.reqs</span><span class="op">)</span>                <span class="co"># .ctx$shared / .ctx$worker / .ctx$plugins</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">as.list</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">.ctx</span><span class="op">$</span><span class="va">shared</span><span class="op">[[</span><span class="st">"model"</span><span class="op">]</span><span class="op">]</span>, <span class="va">X</span><span class="op">)</span><span class="op">)</span> <span class="co"># one result per request, same order</span></span>
 <span><span class="op">}</span>, async <span class="op">=</span> <span class="cn">TRUE</span>, timeout <span class="op">=</span> <span class="fl">5</span>,</span>
 <span>   batch <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>max_size <span class="op">=</span> <span class="fl">32L</span>, max_wait_ms <span class="op">=</span> <span class="fl">5L</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <p><strong>Deferred handlers</strong> wait on outbound I/O without occupying a worker:</p>
-<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">app</span><span class="op">$</span><span class="fu">add_get</span><span class="op">(</span><span class="st">"/proxy"</span>, <span class="kw">function</span><span class="op">(</span><span class="va">.req</span>, <span class="va">.res</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="va">req_aio</span> <span class="op">=</span> <span class="fu">nanonext</span><span class="fu">::</span><span class="fu"><a href="https://nanonext.r-lib.org/reference/ncurl_aio.html" class="external-link">ncurl_aio</a></span><span class="op">(</span></span>
 <span>    <span class="st">"https://api.example.com/data"</span>,</span>
@@ -231,7 +253,7 @@
 <span>  <span class="op">}</span><span class="op">)</span></span>
 <span><span class="op">}</span>, defer <span class="op">=</span> <span class="cn">TRUE</span>, timeout <span class="op">=</span> <span class="fl">5</span><span class="op">)</span></span></code></pre></div>
 <p><strong>Streaming (SSE / NDJSON)</strong> via <code>.res$set_stream()</code> and <code>stream = TRUE</code>:</p>
-<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">app</span><span class="op">$</span><span class="fu">add_get</span><span class="op">(</span><span class="st">"/events"</span>, <span class="kw">function</span><span class="op">(</span><span class="va">.req</span>, <span class="va">.res</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="va">.res</span><span class="op">$</span><span class="fu">set_content_type</span><span class="op">(</span><span class="st">"text/event-stream"</span><span class="op">)</span></span>
 <span>  <span class="va">.res</span><span class="op">$</span><span class="fu">set_stream</span><span class="op">(</span><span class="kw">function</span><span class="op">(</span><span class="va">stream</span><span class="op">)</span> <span class="op">{</span></span>
@@ -244,7 +266,7 @@
 <div class="section level2">
 <h2 id="guards-plugins-and-route-groups">Guards, plugins and route groups<a class="anchor" aria-label="anchor" href="#guards-plugins-and-route-groups"></a>
 </h2>
-<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">app</span><span class="op">$</span><span class="fu">guard</span><span class="op">(</span><span class="st">"auth"</span>, <span class="kw">function</span><span class="op">(</span><span class="va">.req</span>, <span class="va">.res</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="kw">if</span> <span class="op">(</span><span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/identical.html" class="external-link">identical</a></span><span class="op">(</span><span class="va">.req</span><span class="op">$</span><span class="fu">get_header</span><span class="op">(</span><span class="st">"authorization"</span><span class="op">)</span>, <span class="st">"Bearer secret"</span><span class="op">)</span><span class="op">)</span> <span class="op">{</span></span>
 <span>    <span class="va">.res</span><span class="op">$</span><span class="fu">json</span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>error <span class="op">=</span> <span class="st">"unauthorized"</span><span class="op">)</span>, status <span class="op">=</span> <span class="fl">401L</span><span class="op">)</span></span>
@@ -280,7 +302,7 @@
 <h2 id="production-serving">Production serving<a class="anchor" aria-label="anchor" href="#production-serving"></a>
 </h2>
 <p><code><a href="reference/serve.html">serve()</a></code> starts worker processes (each with its own HTTP server) and (when available) nginx in front of them. It blocks, supervises crashed workers and handles graceful drain; <code><a href="reference/serve_background.html">serve_background()</a></code> returns a live <code>CiroServe</code> handle for tests, orchestration, metrics, hot reload and explicit rolling restarts:</p>
-<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># Production (foreground, supervised)</span></span>
 <span><span class="fu"><a href="reference/serve.html">serve</a></span><span class="op">(</span><span class="va">app</span>, port <span class="op">=</span> <span class="fl">8080</span>, workers <span class="op">=</span> <span class="fl">4</span><span class="op">)</span></span>
 <span></span>
@@ -356,8 +378,8 @@
 </tbody>
 </table>
 <p>Run it yourself (HTTP part needs <a href="https://github.com/hatoo/oha" class="external-link"><code>oha</code></a>):</p>
-<div class="sourceCode" id="cb12"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb12-1"><a href="#cb12-1" tabindex="-1"></a><span class="ex">Rscript</span> inst/bench.R <span class="at">--duration</span> 5 <span class="at">--concurrency</span> 64 <span class="at">--workers</span> 4</span>
-<span id="cb12-2"><a href="#cb12-2" tabindex="-1"></a><span class="ex">Rscript</span> inst/bench.R <span class="at">--duration</span> 5 <span class="at">--concurrency</span> 64 <span class="at">--workers</span> 4 <span class="at">--batch-mb</span> 1</span></code></pre></div>
+<div class="sourceCode" id="cb14"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb14-1"><a href="#cb14-1" tabindex="-1"></a><span class="ex">Rscript</span> inst/bench.R <span class="at">--duration</span> 5 <span class="at">--concurrency</span> 64 <span class="at">--workers</span> 4</span>
+<span id="cb14-2"><a href="#cb14-2" tabindex="-1"></a><span class="ex">Rscript</span> inst/bench.R <span class="at">--duration</span> 5 <span class="at">--concurrency</span> 64 <span class="at">--workers</span> 4 <span class="at">--batch-mb</span> 1</span></code></pre></div>
 <p><strong>Deployment rule of thumb</strong>: keep healthchecks and lightweight/lookup routes synchronous (<code>async = FALSE</code>); send heavy or I/O-bound handlers to <code>async = TRUE</code>, deferred handlers or micro-batches. R worker processes cannot beat the in-process event loop for trivial async routes, while heavy routes scale with workers (4 workers x 10 ms -&gt; ~400 req/s; micro-batching amortizes per-task overhead across requests).</p>
 </div>
 <div class="section level2">
@@ -421,8 +443,7 @@
 <li>nanonext/NNG overwrites duplicate header names in <code>set_header()</code>, so multiple cookies are combined into one <code>Set-Cookie</code> header with commas instead of separate RFC 6265 <code>Set-Cookie</code> headers; prefer a single cookie per response when strict client/proxy compliance is required.</li>
 <li>Streaming handlers run on the event loop; background workers return one response and cannot stream partial chunks (e.g. token-by-token LLM output).</li>
 <li>WebSockets are supported at the nanonext layer but Ciro does not yet expose a public WebSocket route API.</li>
-<li>
-<code>Request</code>/<code>Response</code> objects are pooled/reused in hot paths: copy values needed across <code>later()</code> callbacks or requests (deferred handlers receive dedicated per-request objects).</li>
+<li>Internal <code>Request</code>/<code>Response</code> objects are reused in synchronous hot paths and public <code>process_request()</code>/<code>request()</code> return detached copies. Copy any values you need before scheduling <code>later()</code> callbacks or streaming producers; deferred handlers receive dedicated per-request objects.</li>
 <li>Deferred handlers and the <code><a href="reference/serve_background.html">serve_background()</a></code> message bus rely on <code>later</code>; blocking <code><a href="reference/serve.html">serve()</a></code> has no handle for <code>$broadcast()</code>/<code>$update_shared()</code> and <code><a href="reference/serve_background.html">serve_background()</a></code> does not supervise workers continuously (use blocking <code><a href="reference/serve.html">serve()</a></code>, external supervision, or <code>handle$reload()</code>). The message bus is local to one host.</li>
 <li>A single public port for <code><a href="reference/serve.html">serve()</a></code> requires nginx; transparent multi-process binding (<code>SO_REUSEPORT</code>) is not exposed by nanonext yet.</li>
 </ul>
