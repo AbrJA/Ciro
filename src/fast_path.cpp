@@ -8,6 +8,8 @@ using namespace Rcpp;
 void reset_response_impl(SEXP response, SEXP content_type,
                          const std::string &server_header);
 void cpp_set_request(SEXP request, SEXP req_sexp, SEXP headers_to_split_sexp);
+void cpp_set_request_with_priv(SEXP request, SEXP req_sexp,
+                               SEXP headers_to_split_sexp, SEXP priv);
 SEXP cpp_wire_response(SEXP response);
 int route_request_handler(SEXP route_ptrs, SEXP request, SEXP handlers,
                           SEXP *fun_out, int *id_out);
@@ -237,7 +239,7 @@ SEXP cpp_http_sync(SEXP req, SEXP request, SEXP response, SEXP self,
   if (!fast_conditions_ok(self, priv)) {
     return R_NilValue;
   }
-  cpp_set_request(request, req, headers_to_split);
+  cpp_set_request_with_priv(request, req, headers_to_split, priv);
   if (!Rf_isNull(worker_state) || !Rf_isNull(worker_plugins) ||
       (TYPEOF(shared_list) == VECSXP && XLENGTH(shared_list) > 0)) {
     SEXP ctx = ciro_env_get(request, "context");

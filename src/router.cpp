@@ -3,6 +3,7 @@
 #include <vector>
 #include <unordered_map>
 #include <memory>
+#include <algorithm>
 #include "fast_env.h"
 
 using namespace Rcpp;
@@ -65,6 +66,44 @@ std::vector<std::string> split_path(const std::string &path) {
   // and drop trailing empty elements (strsplit behaviour)
   while (!out.empty() && out.back().empty()) {
     out.pop_back();
+  }
+  return out;
+}
+
+static std::string percent_decode_segment(const std::string &segment) {
+  auto hex = [](unsigned char ch) -> int {
+    if (ch >= '0' && ch <= '9') return ch - '0';
+    if (ch >= 'a' && ch <= 'f') return ch - 'a' + 10;
+    if (ch >= 'A' && ch <= 'F') return ch - 'A' + 10;
+    return -1;
+  };
+  std::string out;
+  out.reserve(segment.size());
+  for (std::size_t i = 0; i < segment.size(); ++i) {
+    if (segment[i] == '%' && i + 2 < segment.size()) {
+      int hi = hex(static_cast<unsigned char>(segment[i + 1]));
+      int lo = hex(static_cast<unsigned char>(segment[i + 2]));
+      if (hi >= 0 && lo >= 0) {
+        unsigned char c = static_cast<unsigned char>((hi << 4) | lo);
+        if (c != 0) {
+          out.push_back(static_cast<char>(c));
+        } else {
+          out += segment.substr(i, 3);
+        }
+        i += 2;
+        continue;
+      }
+    }
+    out.push_back(segment[i]);
+  }
+  return out;
+}
+
+static std::vector<std::string> decode_segments(const std::vector<std::string> &segs) {
+  std::vector<std::string> out;
+  out.reserve(segs.size());
+  for (const auto &seg : segs) {
+    out.push_back(percent_decode_segment(seg));
   }
   return out;
 }
@@ -154,6 +193,45 @@ SEXP cpp_router_build(CharacterVector exact_paths, IntegerVector exact_ids,
   return raw;
 }
 
+static bool template_match(const Template &t,
+                           const std::vector<std::string> &raw_segs,
+                           const std::vector<std::string> &decoded_segs,
+                           List &params_out, bool &has_params) {
+  const std::size_t k = t.segments.size();
+  const std::size_t n = raw_segs.size();
+  if (n != k) {
+    return false;
+  }
+  for (std::size_t i = 0; i < k; ++i) {
+    if (t.is_param[i]) {
+      if (raw_segs[i].empty()) {
+        return false;
+      }
+      continue;
+    }
+    if (decoded_segs[i] != t.segments[i]) {
+      return false;
+    }
+  }
+  List p(t.param_names.size());
+  CharacterVector pnames(t.param_names.size());
+  for (std::size_t i = 0; i < t.param_names.size(); ++i) {
+    pnames[i] = t.param_names[i];
+  }
+  p.attr("names") = pnames;
+  for (std::size_t i = 0; i < t.param_pos.size(); ++i) {
+    int pos = t.param_pos[i];
+    if (pos >= 1 && static_cast<std::size_t>(pos) <= n) {
+      p[i] = decoded_segs[static_cast<std::size_t>(pos) - 1];
+    } else {
+      p[i] = NA_STRING;
+    }
+  }
+  params_out = p;
+  has_params = true;
+  return true;
+}
+
 static bool router_match_impl(CiroRouter *router, const std::string &path,
                               int &id, List &params, bool &has_params) {
   has_params = false;
@@ -166,69 +244,57 @@ static bool router_match_impl(CiroRouter *router, const std::string &path,
     id = exact->second;
     return true;
   }
+  if (path.size() > 1 && path.back() == '/') {
+    std::string stripped = path.substr(0, path.size() - 1);
+    auto exact_stripped = router->exact.find(stripped);
+    if (exact_stripped != router->exact.end()) {
+      id = exact_stripped->second;
+      return true;
+    }
+  }
 
-  // longest matching prefix wins
-  PrefixGroup *matched = NULL;
+  // Try prefix groups from longest to shortest so an unmatched template in a
+  // more specific group does not shadow a valid route under a shorter prefix.
+  std::vector<PrefixGroup *> candidates;
   for (auto &g : router->groups) {
     if (starts_with(path, g.prefix)) {
-      if (matched == NULL || g.prefix.size() > matched->prefix.size()) {
-        matched = &g;
-      }
+      candidates.push_back(&g);
     }
   }
-  if (matched == NULL) {
+  if (candidates.empty()) {
     return false;
   }
+  std::sort(candidates.begin(), candidates.end(),
+            [](const PrefixGroup *a, const PrefixGroup *b) {
+              return a->prefix.size() > b->prefix.size();
+            });
 
-  std::vector<std::string> path_segs;
+  std::vector<std::string> raw_segs;
+  std::vector<std::string> decoded_segs;
   bool have_segs = false;
 
-  for (auto &t : matched->templates) {
-    const std::size_t k = t.segments.size();
-    if (!have_segs) {
-      path_segs = split_path(path);
-      have_segs = true;
-    }
-    const std::size_t n = path_segs.size();
-    if (n != k) {
-      continue;
-    }
-    bool ok = true;
-    for (std::size_t i = 0; i < k; ++i) {
-      if (t.is_param[i]) {
-        continue;
+  for (PrefixGroup *matched : candidates) {
+    for (auto &t : matched->templates) {
+      if (!have_segs) {
+        raw_segs = split_path(path);
+        decoded_segs = decode_segments(raw_segs);
+        have_segs = true;
       }
-      if (path_segs[i] != t.segments[i]) {
-        ok = false;
-        break;
+      List p = List::create();
+      bool t_has_params = false;
+      if (template_match(t, raw_segs, decoded_segs, p, t_has_params)) {
+        id = t.id;
+        if (t_has_params) {
+          params = p;
+          has_params = true;
+        }
+        return true;
       }
     }
-    if (!ok) {
-      continue;
+    if (matched->has_prefix && matched->id > 0) {
+      id = matched->id;
+      return true;
     }
-    List p(t.param_names.size());
-    CharacterVector pnames(t.param_names.size());
-    for (std::size_t i = 0; i < t.param_names.size(); ++i) {
-      pnames[i] = t.param_names[i];
-    }
-    p.attr("names") = pnames;
-    for (std::size_t i = 0; i < t.param_pos.size(); ++i) {
-      int pos = t.param_pos[i];
-      if (pos >= 1 && static_cast<std::size_t>(pos) <= n) {
-        p[i] = path_segs[static_cast<std::size_t>(pos) - 1];
-      } else {
-        p[i] = NA_STRING;
-      }
-    }
-    id = t.id;
-    params = p;
-    has_params = true;
-    return true;
-  }
-
-  if (matched->has_prefix && matched->id > 0) {
-    id = matched->id;
-    return true;
   }
   return false;
 }

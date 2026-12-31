@@ -63,8 +63,12 @@ Rcpp::CharacterVector cpp_format_cookies(Rcpp::ListOf<Rcpp::List> cookies) {
     out += '=';
     out += val;
     if (cookie.containsElementNamed("expires") && !Rf_isNull(cookie["expires"])) {
+      std::string expires = cookie_string(cookie, "expires");
+      if (expires.find(';') != std::string::npos) {
+        Rcpp::stop("cookie field 'expires' contains invalid character.");
+      }
       out += "; Expires=";
-      out += cookie_string(cookie, "expires");
+      out += expires;
     }
     if (cookie.containsElementNamed("max_age") && !Rf_isNull(cookie["max_age"])) {
       SEXP ma = cookie["max_age"];
@@ -72,7 +76,8 @@ Rcpp::CharacterVector cpp_format_cookies(Rcpp::ListOf<Rcpp::List> cookies) {
         Rcpp::stop("cookie field 'max_age' must be a numeric scalar.");
       }
       double v = Rf_asReal(ma);
-      if (!std::isfinite(v) || v < 0 || v != std::floor(v)) {
+      if (!std::isfinite(v) || v < 0 || v > 2147483647.0 ||
+          v != std::floor(v)) {
         Rcpp::stop("cookie field 'max_age' must be a non-negative integer.");
       }
       out += "; Max-Age=";

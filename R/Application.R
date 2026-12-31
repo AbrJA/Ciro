@@ -165,7 +165,7 @@ Application = R6::R6Class(
     #'   `nanonext::ncurl_aio(..., timeout = ...)`.
     #' @param max_body Maximum accepted request body size in bytes. Larger
     #'   requests are rejected with `413 Payload Too Large` before parsing.
-    #'   `NULL` (default) disables the limit.
+    #'   Default `1048576L` (1 MiB); `NULL` disables the limit.
     #' @param max_streams Maximum number of concurrent streaming responses
     #'   (`stream = TRUE`). Additional stream requests are rejected with
     #'   `503 Service Unavailable` and `Retry-After: 1`. `NULL` (default)
@@ -183,6 +183,13 @@ Application = R6::R6Class(
     #' @param max_query_bytes Maximum size in bytes of the query string (the part
     #'   after `?`). Larger query strings are rejected with `414 URI Too Long`.
     #'   Default `8192L` (8 KiB); `NULL` disables the check.
+    #' @param max_multipart_parts Maximum number of parts accepted in a
+    #'   `multipart/form-data` request body. Default `128L`; `NULL` disables the
+    #'   check. Form-urlencoded bodies use `max_query_params` as their field
+    #'   count limit.
+    #' @param max_multipart_header_bytes Maximum size in bytes of the MIME
+    #'   headers of each multipart part. Default `8192L` (8 KiB); `NULL`
+    #'   disables the check.
     #' @param request_id Logical; opt in to `X-Request-Id` propagation. When
     #'   `TRUE`, an inbound `X-Request-Id` request header is accepted as
     #'   `request$id` if it is a valid token (1-128 visible ASCII characters from
@@ -195,9 +202,11 @@ Application = R6::R6Class(
     initialize = function(middleware = list(EncodeDecodeMiddleware$new()), content_type = "text/plain",
                           executor = c("sync", "mirai", "mizu"), n_workers = 1L,
                           max_in_flight = NULL, timeout = NULL,
-                          max_body = NULL, max_streams = NULL,
+                          max_body = 1048576, max_streams = NULL,
                           max_headers = 100L, max_header_bytes = 16384L,
                           max_query_params = 256L, max_query_bytes = 8192L,
+                          max_multipart_parts = 128L,
+                          max_multipart_header_bytes = 8192L,
                           request_id = FALSE, ...) {
       default_mw = missing(middleware)
       private$routes = new.env(parent = emptyenv())
@@ -224,6 +233,8 @@ Application = R6::R6Class(
       private$max_header_bytes = checkmate::assert_int(max_header_bytes, lower = 0L, null.ok = TRUE)
       private$max_query_params = checkmate::assert_int(max_query_params, lower = 0L, null.ok = TRUE)
       private$max_query_bytes = checkmate::assert_int(max_query_bytes, lower = 0L, null.ok = TRUE)
+      private$max_multipart_parts = checkmate::assert_int(max_multipart_parts, lower = 0L, null.ok = TRUE)
+      private$max_multipart_header_bytes = checkmate::assert_int(max_multipart_header_bytes, lower = 0L, null.ok = TRUE)
       private$request_id_enabled = checkmate::assert_flag(request_id)
       private$metrics_env = new.env(parent = emptyenv())
       m = private$metrics_env
@@ -1485,6 +1496,8 @@ Application = R6::R6Class(
     max_header_bytes = NULL,
     max_query_params = NULL,
     max_query_bytes = NULL,
+    max_multipart_parts = NULL,
+    max_multipart_header_bytes = NULL,
     request_id_enabled = FALSE,
     detach_responses = TRUE,
     worker_id = NULL,
@@ -2454,14 +2467,21 @@ Application = R6::R6Class(
       if (inherits(x, "HTTPErrorRaise")) {
         x = x$response
       } else if (inherits(x, "error") || inherits(x, "condition")) {
-        self$logger$error(
-          "",
-          context = list(
-            request_id = if (is.null(request)) NULL else request$id,
-            message = get_traceback(x)
+        msg = tryCatch(conditionMessage(x), error = function(e) "")
+        if (is.character(msg) && length(msg) == 1L &&
+            msg %in% c("too many form parameters", "too many multipart parts",
+                       "multipart header too large")) {
+          x = self$HTTPError$payload_too_large(body = msg)
+        } else {
+          self$logger$error(
+            "",
+            context = list(
+              request_id = if (is.null(request)) NULL else request$id,
+              message = get_traceback(x)
+            )
           )
-        )
-        x = self$HTTPError$internal_server_error()
+          x = self$HTTPError$internal_server_error()
+        }
       }
       if (!inherits(x, "Response")) {
         x = self$HTTPError$internal_server_error()

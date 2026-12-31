@@ -154,13 +154,15 @@ BEGIN_RCPP
 END_RCPP
 }
 // cpp_parse_multipart_body
-Rcpp::List cpp_parse_multipart_body(Rcpp::RawVector body, const char* boundary);
-RcppExport SEXP _Ciro_cpp_parse_multipart_body(SEXP bodySEXP, SEXP boundarySEXP) {
+Rcpp::List cpp_parse_multipart_body(Rcpp::RawVector body, const char* boundary, int max_parts, int max_header_bytes);
+RcppExport SEXP _Ciro_cpp_parse_multipart_body(SEXP bodySEXP, SEXP boundarySEXP, SEXP max_partsSEXP, SEXP max_header_bytesSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< Rcpp::RawVector >::type body(bodySEXP);
     Rcpp::traits::input_parameter< const char* >::type boundary(boundarySEXP);
-    rcpp_result_gen = Rcpp::wrap(cpp_parse_multipart_body(body, boundary));
+    Rcpp::traits::input_parameter< int >::type max_parts(max_partsSEXP);
+    Rcpp::traits::input_parameter< int >::type max_header_bytes(max_header_bytesSEXP);
+    rcpp_result_gen = Rcpp::wrap(cpp_parse_multipart_body(body, boundary, max_parts, max_header_bytes));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -200,13 +202,16 @@ BEGIN_RCPP
 END_RCPP
 }
 // cpp_set_request
-void cpp_set_request(SEXP request, SEXP req_sexp, SEXP headers_to_split_sexp);
-RcppExport SEXP _Ciro_cpp_set_request(SEXP requestSEXP, SEXP req_sexpSEXP, SEXP headers_to_split_sexpSEXP) {
+void cpp_set_request(SEXP request, SEXP req_sexp, SEXP headers_to_split_sexp, int max_form_params, int max_multipart_parts, int max_multipart_header_bytes);
+RcppExport SEXP _Ciro_cpp_set_request(SEXP requestSEXP, SEXP req_sexpSEXP, SEXP headers_to_split_sexpSEXP, SEXP max_form_paramsSEXP, SEXP max_multipart_partsSEXP, SEXP max_multipart_header_bytesSEXP) {
 BEGIN_RCPP
     Rcpp::traits::input_parameter< SEXP >::type request(requestSEXP);
     Rcpp::traits::input_parameter< SEXP >::type req_sexp(req_sexpSEXP);
     Rcpp::traits::input_parameter< SEXP >::type headers_to_split_sexp(headers_to_split_sexpSEXP);
-    cpp_set_request(request, req_sexp, headers_to_split_sexp);
+    Rcpp::traits::input_parameter< int >::type max_form_params(max_form_paramsSEXP);
+    Rcpp::traits::input_parameter< int >::type max_multipart_parts(max_multipart_partsSEXP);
+    Rcpp::traits::input_parameter< int >::type max_multipart_header_bytes(max_multipart_header_bytesSEXP);
+    cpp_set_request(request, req_sexp, headers_to_split_sexp, max_form_params, max_multipart_parts, max_multipart_header_bytes);
     return R_NilValue;
 END_RCPP
 }
@@ -340,11 +345,11 @@ static const R_CallMethodDef CallEntries[] = {
     {"_Ciro_cpp_parse_cookies", (DL_FUNC) &_Ciro_cpp_parse_cookies, 1},
     {"_Ciro_cpp_parse_headers", (DL_FUNC) &_Ciro_cpp_parse_headers, 2},
     {"_Ciro_cpp_parse_multipart_boundary", (DL_FUNC) &_Ciro_cpp_parse_multipart_boundary, 1},
-    {"_Ciro_cpp_parse_multipart_body", (DL_FUNC) &_Ciro_cpp_parse_multipart_body, 2},
+    {"_Ciro_cpp_parse_multipart_body", (DL_FUNC) &_Ciro_cpp_parse_multipart_body, 4},
     {"_Ciro_raw_slice", (DL_FUNC) &_Ciro_raw_slice, 3},
     {"_Ciro_cpp_check_request_limits", (DL_FUNC) &_Ciro_cpp_check_request_limits, 5},
     {"_Ciro_cpp_new_request_id", (DL_FUNC) &_Ciro_cpp_new_request_id, 0},
-    {"_Ciro_cpp_set_request", (DL_FUNC) &_Ciro_cpp_set_request, 3},
+    {"_Ciro_cpp_set_request", (DL_FUNC) &_Ciro_cpp_set_request, 6},
     {"_Ciro_cpp_reset_response", (DL_FUNC) &_Ciro_cpp_reset_response, 3},
     {"_Ciro_cpp_wire_response", (DL_FUNC) &_Ciro_cpp_wire_response, 1},
     {"_Ciro_cpp_router_build", (DL_FUNC) &_Ciro_cpp_router_build, 8},

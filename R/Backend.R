@@ -114,6 +114,12 @@ BackendNanonext = R6::R6Class(
       limit_header_bytes = if (is.null(app_priv$max_header_bytes)) -1L else as.integer(app_priv$max_header_bytes)
       limit_query_params = if (is.null(app_priv$max_query_params)) -1L else as.integer(app_priv$max_query_params)
       limit_query_bytes = if (is.null(app_priv$max_query_bytes)) -1L else as.integer(app_priv$max_query_bytes)
+      max_form_params = limit_query_params
+      max_multipart_parts = if (is.null(app_priv$max_multipart_parts)) -1L else as.integer(app_priv$max_multipart_parts)
+      max_multipart_header_bytes = if (is.null(app_priv$max_multipart_header_bytes)) -1L else as.integer(app_priv$max_multipart_header_bytes)
+      private$max_form_params = max_form_params
+      private$max_multipart_parts = max_multipart_parts
+      private$max_multipart_header_bytes = max_multipart_header_bytes
       has_request_limits = limit_headers >= 0L || limit_header_bytes >= 0L ||
         limit_query_params >= 0L || limit_query_bytes >= 0L
       payload_too_large_response = function() {
@@ -477,7 +483,10 @@ BackendNanonext = R6::R6Class(
           return(record_wire(res))
         }
         if (is.null(res) || (is.integer(res) && res == 4L)) {
-          cpp_set_request(request, req, headers_to_split)
+          cpp_set_request(
+            request, req, headers_to_split,
+            max_form_params, max_multipart_parts, max_multipart_header_bytes
+          )
           result = process_request_fn(request)
           if (inherits(result, c("CiroTask", "CiroDeferred", "CiroBatchItem"))) {
             return(record_wire(async_misrouted(request)))
@@ -649,7 +658,12 @@ BackendNanonext = R6::R6Class(
         request = Request$new()
         private$request_pool = request
       }
-      cpp_set_request(request, req, private$headers_to_split)
+      cpp_set_request(
+        request, req, private$headers_to_split,
+        if (is.null(private$max_form_params)) -1L else as.integer(private$max_form_params),
+        if (is.null(private$max_multipart_parts)) -1L else as.integer(private$max_multipart_parts),
+        if (is.null(private$max_multipart_header_bytes)) -1L else as.integer(private$max_multipart_header_bytes)
+      )
       return(request)
     },
     #' @description
@@ -749,6 +763,9 @@ BackendNanonext = R6::R6Class(
     streams = NULL,
     stream_count = 0L,
     max_streams = NULL,
+    max_form_params = NULL,
+    max_multipart_parts = NULL,
+    max_multipart_header_bytes = NULL,
     metrics = NULL,
     record_status = function(status) {
       metrics = private$metrics

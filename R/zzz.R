@@ -96,7 +96,7 @@ Ciro.headers.split = c(
 
   default_options = options()
 
-  runtime_asserts = Sys.getenv("CIRO_RUNTIME_ASSERTS", unset = FALSE)
+  runtime_asserts = Sys.getenv("CIRO_RUNTIME_ASSERTS", unset = "TRUE")
   runtime_asserts = isTRUE(as.logical(runtime_asserts))
   runtime_traceback = Sys.getenv("CIRO_RUNTIME_TRACEBACK", unset = FALSE)
   runtime_traceback = isTRUE(as.logical(runtime_traceback))

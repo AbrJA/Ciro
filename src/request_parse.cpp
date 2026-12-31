@@ -15,7 +15,8 @@ using namespace Rcpp;
 // implemented in url_decode.cpp / parse_multipart.cpp / parse_cookies.cpp
 std::string url_decode_one(const std::string &value);
 std::string cpp_parse_multipart_boundary(const std::string &content_type);
-Rcpp::List cpp_parse_multipart_body(Rcpp::RawVector body, const char *boundary);
+Rcpp::List cpp_parse_multipart_body(Rcpp::RawVector body, const char *boundary,
+                                    int max_parts, int max_header_bytes);
 Rcpp::List cpp_parse_cookies(Rcpp::CharacterVector x);
 
 namespace {
@@ -62,7 +63,7 @@ SEXP nil_if_empty(const CharacterVector &x) {
   return x;
 }
 
-List parse_urlencoded(const std::string &s) {
+List parse_urlencoded(const std::string &s, int max_params = -1) {
   std::vector<std::string> keys;
   std::vector<std::string> values;
   std::size_t pos = 0;
@@ -77,12 +78,19 @@ List parse_urlencoded(const std::string &s) {
       key = url_decode_one(key);
       val = url_decode_one(val);
       if (!key.empty()) {
+        if (max_params >= 0 &&
+            keys.size() >= static_cast<std::size_t>(max_params)) {
+          Rcpp::stop("too many form parameters");
+        }
         keys.push_back(key);
         values.push_back(val);
       }
     }
     if (amp == std::string::npos) break;
     pos = amp + 1;
+    if ((pos & 255u) == 0u) {
+      Rcpp::checkUserInterrupt();
+    }
   }
   List out(keys.size());
   CharacterVector names(keys.size());
@@ -390,9 +398,42 @@ static SEXP req_field(SEXP req_sexp, const char *name) {
   return R_NilValue;
 }
 
-// [[Rcpp::export(rng = false)]]
-void cpp_set_request(SEXP request, SEXP req_sexp,
-                     SEXP headers_to_split_sexp) {
+struct CiroRequestLimits {
+  int max_form_params = -1;
+  int max_multipart_parts = -1;
+  int max_multipart_header_bytes = -1;
+};
+
+static int limit_or_neg1(SEXP v) {
+  if (TYPEOF(v) == INTSXP && XLENGTH(v) == 1) {
+    int iv = INTEGER(v)[0];
+    return iv == NA_INTEGER ? -1 : iv;
+  }
+  if (TYPEOF(v) == REALSXP && XLENGTH(v) == 1) {
+    double dv = REAL(v)[0];
+    if (R_FINITE(dv) && dv >= 0 && dv <= 2147483647.0) {
+      return static_cast<int>(dv);
+    }
+  }
+  return -1;
+}
+
+static CiroRequestLimits limits_from_priv(SEXP priv) {
+  CiroRequestLimits limits;
+  if (!Rf_isEnvironment(priv)) {
+    return limits;
+  }
+  limits.max_form_params = limit_or_neg1(ciro_env_get(priv, "max_query_params"));
+  limits.max_multipart_parts =
+    limit_or_neg1(ciro_env_get(priv, "max_multipart_parts"));
+  limits.max_multipart_header_bytes =
+    limit_or_neg1(ciro_env_get(priv, "max_multipart_header_bytes"));
+  return limits;
+}
+
+static void cpp_set_request_impl(SEXP request, SEXP req_sexp,
+                                 SEXP headers_to_split_sexp,
+                                 const CiroRequestLimits &limits) {
   SEXP uri_sexp = req_field(req_sexp, "uri");
   SEXP method_sexp = req_field(req_sexp, "method");
   SEXP headers_sexp = req_field(req_sexp, "headers");
@@ -471,7 +512,7 @@ void cpp_set_request(SEXP request, SEXP req_sexp,
     if (media_type == "application/x-www-form-urlencoded") {
       RawVector body(body_sexp);
       std::string form(reinterpret_cast<const char *>(body.begin()), body.size());
-      List parameters_body = parse_urlencoded(form);
+      List parameters_body = parse_urlencoded(form, limits.max_form_params);
       if (parameters_body.size() > 0) {
         ciro_env_set(request, "parameters_body", parameters_body.get__());
         body_assigned = true;
@@ -479,7 +520,10 @@ void cpp_set_request(SEXP request, SEXP req_sexp,
     } else if (media_type == "multipart/form-data") {
       RawVector body(body_sexp);
       std::string boundary = cpp_parse_multipart_boundary(content_type);
-      List mp = cpp_parse_multipart_body(body, boundary.c_str());
+      List mp = cpp_parse_multipart_body(
+        body, boundary.c_str(),
+        limits.max_multipart_parts, limits.max_multipart_header_bytes
+      );
       List parameters_body;
       List files;
       if (!Rf_isNull(mp) && !Rf_isNull(mp["values"]) && XLENGTH(mp["values"]) > 0) {
@@ -617,6 +661,25 @@ void cpp_set_request(SEXP request, SEXP req_sexp,
     }
   }
   return;
+}
+
+// [[Rcpp::export(rng = false)]]
+void cpp_set_request(SEXP request, SEXP req_sexp,
+                     SEXP headers_to_split_sexp,
+                     int max_form_params = -1,
+                     int max_multipart_parts = -1,
+                     int max_multipart_header_bytes = -1) {
+  CiroRequestLimits limits;
+  limits.max_form_params = max_form_params;
+  limits.max_multipart_parts = max_multipart_parts;
+  limits.max_multipart_header_bytes = max_multipart_header_bytes;
+  cpp_set_request_impl(request, req_sexp, headers_to_split_sexp, limits);
+}
+
+void cpp_set_request_with_priv(SEXP request, SEXP req_sexp,
+                               SEXP headers_to_split_sexp, SEXP priv) {
+  cpp_set_request_impl(request, req_sexp, headers_to_split_sexp,
+                       limits_from_priv(priv));
 }
 
 namespace {

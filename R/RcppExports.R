@@ -53,8 +53,8 @@ cpp_parse_multipart_boundary <- function(content_type) {
     .Call(`_Ciro_cpp_parse_multipart_boundary`, content_type)
 }
 
-cpp_parse_multipart_body <- function(body, boundary) {
-    .Call(`_Ciro_cpp_parse_multipart_body`, body, boundary)
+cpp_parse_multipart_body <- function(body, boundary, max_parts = -1L, max_header_bytes = -1L) {
+    .Call(`_Ciro_cpp_parse_multipart_body`, body, boundary, max_parts, max_header_bytes)
 }
 
 raw_slice <- function(x, offset, size) {
@@ -69,8 +69,8 @@ cpp_new_request_id <- function() {
     .Call(`_Ciro_cpp_new_request_id`)
 }
 
-cpp_set_request <- function(request, req_sexp, headers_to_split_sexp) {
-    invisible(.Call(`_Ciro_cpp_set_request`, request, req_sexp, headers_to_split_sexp))
+cpp_set_request <- function(request, req_sexp, headers_to_split_sexp, max_form_params = -1L, max_multipart_parts = -1L, max_multipart_header_bytes = -1L) {
+    invisible(.Call(`_Ciro_cpp_set_request`, request, req_sexp, headers_to_split_sexp, max_form_params, max_multipart_parts, max_multipart_header_bytes))
 }
 
 cpp_reset_response <- function(response, content_type, server_header) {

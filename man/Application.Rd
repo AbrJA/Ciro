@@ -190,12 +190,14 @@ asynchronous handlers (\code{mirai} daemons or \code{mizu} pool size).}
   n_workers = 1L,
   max_in_flight = NULL,
   timeout = NULL,
-  max_body = NULL,
+  max_body = 1048576,
   max_streams = NULL,
   max_headers = 100L,
   max_header_bytes = 16384L,
   max_query_params = 256L,
   max_query_bytes = 8192L,
+  max_multipart_parts = 128L,
+  max_multipart_header_bytes = 8192L,
   request_id = FALSE,
   ...
 )}
@@ -238,7 +240,7 @@ timeout in milliseconds is also available as
 \code{nanonext::ncurl_aio(..., timeout = ...)}.}
       \item{\code{max_body}}{Maximum accepted request body size in bytes. Larger
 requests are rejected with \verb{413 Payload Too Large} before parsing.
-\code{NULL} (default) disables the limit.}
+Default \code{1048576L} (1 MiB); \code{NULL} disables the limit.}
       \item{\code{max_streams}}{Maximum number of concurrent streaming responses
 (\code{stream = TRUE}). Additional stream requests are rejected with
 \verb{503 Service Unavailable} and \code{Retry-After: 1}. \code{NULL} (default)
@@ -256,6 +258,13 @@ query values. Default \code{256L}; \code{NULL} disables the check.}
       \item{\code{max_query_bytes}}{Maximum size in bytes of the query string (the part
 after \verb{?}). Larger query strings are rejected with \verb{414 URI Too Long}.
 Default \code{8192L} (8 KiB); \code{NULL} disables the check.}
+      \item{\code{max_multipart_parts}}{Maximum number of parts accepted in a
+\code{multipart/form-data} request body. Default \code{128L}; \code{NULL} disables the
+check. Form-urlencoded bodies use \code{max_query_params} as their field
+count limit.}
+      \item{\code{max_multipart_header_bytes}}{Maximum size in bytes of the MIME
+headers of each multipart part. Default \code{8192L} (8 KiB); \code{NULL}
+disables the check.}
       \item{\code{request_id}}{Logical; opt in to \code{X-Request-Id} propagation. When
 \code{TRUE}, an inbound \code{X-Request-Id} request header is accepted as
 \code{request$id} if it is a valid token (1-128 visible ASCII characters from
