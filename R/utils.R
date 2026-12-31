@@ -1,3 +1,10 @@
+# Null-coalescing infix. Base R only provides %||% since R 4.4.0, while Ciro
+# supports R >= 4.3.0, so keep a package-local definition with identical
+# semantics (shadowing the base version when present).
+`%||%` = function(x, y) {
+  if (is.null(x)) y else x
+}
+
 # borrowed from
 # https://github.com/r-lib/evaluate/blob/f0119259b3a1d335e399ac2235e91bb0e5b769b6/R/traceback.r#L29
 try_capture_stack = function(expr, env = environment()) {

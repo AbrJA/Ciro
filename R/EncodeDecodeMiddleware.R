@@ -88,8 +88,9 @@ EncodeDecodeMiddleware = R6::R6Class(
           response$body = encode(response$body)
         } else {
           body_name = names(response$body)
-          if (isTRUE(body_name ==  "file" || body_name == "tmpfile")) {
-            # do nothing - body cosnidered as file path
+          if (length(body_name) == 1L && !is.na(body_name) &&
+              body_name %in% c("file", "tmpfile")) {
+            # do nothing - body is considered as file path
           } else {
             if (!is.function(encode)) {
               encode = self$ContentHandlers$get_encode(response$content_type)
