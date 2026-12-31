@@ -33,9 +33,15 @@ EncodeDecodeMiddleware = R6::R6Class(
           return(invisible(TRUE))
         }
         body = request$body
+        empty_body = is.null(body) || (is.raw(body) && length(body) == 0L) ||
+          (is_string(body) && !nzchar(body))
         # fast path: requests without content type and body need no decoding
-        if (is.null(request$content_type) &&
-            (is.null(body) || (is.raw(body) && length(body) == 0L))) {
+        if (is.null(request$content_type) && empty_body) {
+          return(invisible(TRUE))
+        }
+        # JSON decoders reject empty input; an empty body is left untouched
+        if (is.null(request$decode) && empty_body &&
+            identical(.normalize_media_type(request$content_type), "application/json")) {
           return(invisible(TRUE))
         }
         decode = request$decode

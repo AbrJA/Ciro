@@ -961,10 +961,16 @@ Application = R6::R6Class(
               return(deferred)
             }
           } else {
-            tryCatch(
+            ret_obj = tryCatch(
               private$route_table$handlers[[handler_id]](request, response),
-              error = function(e) private$apply_error(e, request, response)
+              error = function(e) {
+                private$apply_error(e, request, response)
+                NULL
+              }
             )
+            if (inherits(ret_obj, "Response") && !identical(ret_obj, response)) {
+              private$adopt_response(response, ret_obj)
+            }
           }
         }
         if (!is.null(task)) {
@@ -1082,9 +1088,15 @@ Application = R6::R6Class(
                   )
                 }
                 if (expanded) {
-                  private$run_guarded(FUN(request, response), request, response)
+                  ret_obj = private$run_guarded(FUN(request, response), request, response)
+                  if (inherits(ret_obj, "CiroGuardError")) {
+                    ret_obj = NULL
+                  }
                 } else {
-                  FUN(request, response)
+                  ret_obj = FUN(request, response)
+                }
+                if (inherits(ret_obj, "Response") && !identical(ret_obj, response)) {
+                  private$adopt_response(response, ret_obj)
                 }
               }
             }
@@ -2373,6 +2385,24 @@ Application = R6::R6Class(
       return(res)
     },
     #------------------------------------------------------------------------
+    adopt_response = function(response, returned) {
+      response$body = returned$body
+      response$content_type = returned$content_type
+      response$headers = returned$headers
+      response$status_code = returned$status_code
+      response$cookies = returned$cookies
+      response$encode = returned$encode
+      response$stream = returned$stream
+      ctx = new.env(parent = emptyenv())
+      if (is.environment(returned$context)) {
+        for (nm in ls(returned$context, all.names = TRUE)) {
+          ctx[[nm]] = returned$context[[nm]]
+        }
+      }
+      response$context = ctx
+      invisible(NULL)
+    },
+    #------------------------------------------------------------------------
     maybe_detach_response = function(response) {
       if (isTRUE(private$detach_responses) && inherits(response, "Response")) {
         return(private$copy_response(response))
@@ -2521,8 +2551,8 @@ Application = R6::R6Class(
         }
       }
       had_error = inherits(x, "HTTPErrorRaise") || inherits(x, "error")
-      private$apply_error(x, request, response)
       if (had_error) {
+        private$apply_error(x, request, response)
         return(structure(list(), class = "CiroGuardError"))
       }
       return(x)

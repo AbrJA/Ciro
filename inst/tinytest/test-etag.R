@@ -22,7 +22,7 @@ expect_no_cached_obj = function(rs, obj) {
   expect_equal(rs$status_code, 200)
   expect_true(all(c("Last-Modified", "ETag") %in% names(rs$headers)))
   expect_equal(rs$headers$ETag,
-               paste0('"', digest::digest(obj, algo = "crc32"), '"'))
+               paste0('"', digest::digest(obj, algo = "sha256"), '"'))
   expect_equal(yyjsonr::read_json_raw(rs$body), as.list(obj))
 }
 
@@ -39,7 +39,7 @@ expect_no_cached_file = function(rs, file, last_modified) {
   expect_equal(rs$status_code, 200)
   expect_true(all(c("Last-Modified", "ETag") %in% names(rs$headers)))
   expect_equal(rs$headers$ETag,
-               paste0('"', digest::digest(file = file, algo = "crc32"), '"'))
+               paste0('"', digest::digest(file = file, algo = "sha256"), '"'))
   expect_equal(rs$headers$`Last-Modified`,
                format(last_modified, "%a, %d %b %Y %H:%M:%S GMT"))
   expect_true(file.exists(rs$body))
@@ -62,7 +62,7 @@ expect_no_etag = function(rs, obj) {
 app = ex_app("etag")
 # loads also the variables: static_dir, file_path
 last_modified = as.POSIXlt(file.info(file_path)[["mtime"]], tz = "UTC")
-actual_hash = digest::digest(file = file_path, algo = "crc32")
+actual_hash = digest::digest(file = file_path, algo = "sha256")
 time_fmt = "%a, %d %b %Y %H:%M:%S GMT"
 
 
@@ -78,7 +78,7 @@ expect_no_cached_obj(rs, data.frame(x = "hello world"))
 
 
 # test /data.frame but If-None-Match is also provided
-df_hash = digest::digest(data.frame(x = "hello world"), algo = "crc32")
+df_hash = digest::digest(data.frame(x = "hello world"), algo = "sha256")
 rq = Request$new(
   path = "/data.frame",
   headers = list("If-None-Match" = df_hash)

@@ -199,9 +199,28 @@ static int dispatch_core(SEXP request, SEXP response, SEXP self, SEXP priv) {
     return 2;
   }
   SEXP call = PROTECT(Rf_lang3(handler_fun, request, response));
-  SEXP hres = Rf_eval(call, R_GlobalEnv);
-  UNPROTECT(1);
-  (void)hres;
+  SEXP hres = PROTECT(Rf_eval(call, R_GlobalEnv));
+  if (hres != response && Rf_isEnvironment(hres)) {
+    SEXP cls = Rf_getAttrib(hres, R_ClassSymbol);
+    bool is_response = false;
+    if (TYPEOF(cls) == STRSXP) {
+      for (R_xlen_t i = 0; i < XLENGTH(cls); ++i) {
+        SEXP c0 = STRING_ELT(cls, i);
+        if (c0 != NA_STRING && strcmp(CHAR(c0), "Response") == 0) {
+          is_response = true;
+          break;
+        }
+      }
+    }
+    if (is_response) {
+      const char *fields[] = {"body", "content_type", "headers", "status_code",
+                              "cookies", "context", "encode", "stream"};
+      for (const char *field : fields) {
+        ciro_env_set(response, field, ciro_env_get(hres, field));
+      }
+    }
+  }
+  UNPROTECT(2);
   SEXP fast = cpp_response_fast(response);
   return ciro_is_true(fast) ? 0 : 1;
 }

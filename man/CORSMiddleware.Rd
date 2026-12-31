@@ -4,16 +4,15 @@
 \alias{CORSMiddleware}
 \title{Creates CORS middleware object}
 \description{
-Adds CORS to \link{Application}. CORS Middleware out of the box in Ciro to turn on/off the CORS
-Headers on preflight validation from the browser. \cr
+Adds CORS to \link{Application}. CORS Middleware out of the box in Ciro to turn
+on/off the CORS headers on preflight validation from the browser. \cr
 
-Cross Origin Resource Sharing is an additional security check done by moderns
-browsers to avoid request between different domains. To allow it Ciro
-has easy way to enable your CORS policies. By default CORS policies are disabled.
-So if any request is coming from a different domain will be blocked
-by the browser as default because Ciro will not send the headers required
-by the browser to allow cross site resource sharing. You can change this easy
-just by providing \code{CORSMiddleware} as middleware to the \link{Application}.
+Cross Origin Resource Sharing is an additional security check done by
+modern browsers to avoid request between different domains. With this
+middleware you can configure an origin allowlist, credentials, exposed
+headers and preflight responses. By default any origin is allowed
+(\code{allow_origin = "*"}), which is convenient for local development but
+must usually be restricted in production.
 }
 \examples{
 app = Application$new(middleware = list(CORSMiddleware$new()))
@@ -51,10 +50,20 @@ app$process_request(req)
 \if{html}{\out{<a id="method-CORSMiddleware-initialize"></a>}}
 \if{latex}{\out{\hypertarget{method-CORSMiddleware-initialize}{}}}
 \subsection{\code{CORSMiddleware$new()}}{
-  Creates CORS middleware object
+  Creates CORS middleware object.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
-    \preformatted{CORSMiddleware$new(routes = "/", match = "partial", id = "CORSMiddleware")}
+    \preformatted{CORSMiddleware$new(
+  routes = "/",
+  match = "partial",
+  id = "CORSMiddleware",
+  allow_origin = "*",
+  allow_methods = NULL,
+  allow_headers = NULL,
+  expose_headers = NULL,
+  allow_credentials = FALSE,
+  max_age = 86400
+)}
     \if{html}{\out{</div>}}
   }
   \subsection{Arguments}{
@@ -63,6 +72,22 @@ app$process_request(req)
       \item{\code{routes}}{Routes paths to protect.}
       \item{\code{match}}{How routes will be matched: exact or partial (as prefix).}
       \item{\code{id}}{Middleware id.}
+      \item{\code{allow_origin}}{Allowed origin(s): \code{"*"}, a character vector of
+exact origins, or a function taking the request \code{Origin} and returning
+\code{TRUE}/\code{FALSE}. \code{"*"} cannot be combined with
+\code{allow_credentials = TRUE}.}
+      \item{\code{allow_methods}}{Optional character vector of allowed methods for
+preflight responses. When \code{NULL} (default) the \code{Allow} header set by
+the OPTIONS handler is used.}
+      \item{\code{allow_headers}}{Optional character vector of allowed request
+headers. When \code{NULL} (default) the preflight request headers are
+echoed (or \code{"*"} when none are requested).}
+      \item{\code{expose_headers}}{Optional character vector of response headers
+exposed to browsers.}
+      \item{\code{allow_credentials}}{Whether credentials (cookies, TLS client
+certificates) are allowed.}
+      \item{\code{max_age}}{Preflight cache duration in seconds (\code{NULL} omits the
+\code{Access-Control-Max-Age} header).}
     }
     \if{html}{\out{</div>}}
   }

@@ -254,7 +254,8 @@ body and optionally the status code.
 \if{html}{\out{<a id="method-Response-get_header"></a>}}
 \if{latex}{\out{\hypertarget{method-Response-get_header}{}}}
 \subsection{\code{Response$get_header()}}{
-  Get HTTP response header value. If requested header is empty returns \code{default}.
+  Get HTTP response header value (case-insensitive). If requested header is
+empty returns \code{default}.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{Response$get_header(name, default = NULL)}
@@ -277,8 +278,9 @@ body and optionally the status code.
 \if{html}{\out{<a id="method-Response-set_header"></a>}}
 \if{latex}{\out{\hypertarget{method-Response-set_header}{}}}
 \subsection{\code{Response$set_header()}}{
-  Set HTTP response header. \code{Content-type} and \code{Content-length} headers not
-allowed (use \code{content_type} field instead).
+  Set HTTP response header (case-insensitive). Managed headers
+(\code{Content-Type}, \code{Content-Length}, \code{Transfer-Encoding}, \code{Connection},
+\code{Set-Cookie}) are not allowed.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{Response$set_header(name, value)}
@@ -298,7 +300,7 @@ allowed (use \code{content_type} field instead).
 \if{html}{\out{<a id="method-Response-delete_header"></a>}}
 \if{latex}{\out{\hypertarget{method-Response-delete_header}{}}}
 \subsection{\code{Response$delete_header()}}{
-  Unset HTTP response header.
+  Unset HTTP response header (case-insensitive).
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{Response$delete_header(name)}
@@ -320,8 +322,9 @@ allowed (use \code{content_type} field instead).
 \if{html}{\out{<a id="method-Response-append_header"></a>}}
 \if{latex}{\out{\hypertarget{method-Response-append_header}{}}}
 \subsection{\code{Response$append_header()}}{
-  Append HTTP response header. If header exists \verb{,} separator will be used.
-Don't use this method to set cookie (use \code{set_cookie} method instead).
+  Append HTTP response header (case-insensitive). If header exists \verb{,}
+separator will be used. Don't use this method to set cookie (use
+\code{set_cookie} method instead).
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{Response$append_header(name, value)}

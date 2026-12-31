@@ -6,29 +6,90 @@
   paste0('"', h, '"')
 }
 
-.etag_tokens = function(x) {
+.etag_split = function(x) {
   if (is.null(x)) return(character(0))
   x = as.character(x)
   x = x[!is.na(x) & nzchar(trimws(x))]
   if (length(x) == 0L) return(character(0))
-  x = unlist(strsplit(x, ",", fixed = TRUE), use.names = FALSE)
-  x = trimws(x)
-  x = sub("^W/", "", x)
-  x = gsub('^"|"$', "", x)
-  x[!is.na(x) & nzchar(x)]
+  out = character(0)
+  for (s in x) {
+    chars = strsplit(s, "", fixed = TRUE)[[1L]]
+    cur = ""
+    in_quotes = FALSE
+    escaped = FALSE
+    for (ch in chars) {
+      if (escaped) {
+        cur = paste0(cur, ch)
+        escaped = FALSE
+        next
+      }
+      if (in_quotes) {
+        if (ch == "\\") {
+          cur = paste0(cur, ch)
+          escaped = TRUE
+        } else if (ch == '"') {
+          in_quotes = FALSE
+          cur = paste0(cur, ch)
+        } else {
+          cur = paste0(cur, ch)
+        }
+        next
+      }
+      if (ch == '"') {
+        in_quotes = TRUE
+        cur = paste0(cur, ch)
+      } else if (ch == ",") {
+        out = c(out, trimws(cur))
+        cur = ""
+      } else {
+        cur = paste0(cur, ch)
+      }
+    }
+    out = c(out, trimws(cur))
+  }
+  out = out[nzchar(out)]
+  out
 }
 
-.etag_parse_date = function(x, time_fmt) {
+.etag_parse = function(x) {
+  raw_tokens = .etag_split(x)
+  if (length(raw_tokens) == 0L) {
+    return(list(value = character(0), weak = logical(0)))
+  }
+  weak = grepl("^W/", raw_tokens)
+  value = sub("^W/", "", raw_tokens)
+  value = sub('^"(.*)"$', "\\1", value)
+  keep = nzchar(value)
+  list(value = value[keep], weak = weak[keep])
+}
+
+.etag_tokens = function(x) {
+  .etag_parse(x)$value
+}
+
+.etag_matches = function(x, actual_value, actual_weak = FALSE, strong = FALSE) {
+  parsed = .etag_parse(x)
+  if (length(parsed$value) == 0L) return(FALSE)
+  if ("*" %in% parsed$value) return(TRUE)
+  if (isTRUE(strong)) {
+    if (isTRUE(actual_weak)) return(FALSE)
+    return(any(!parsed$weak & parsed$value == actual_value))
+  }
+  any(parsed$value == actual_value)
+}
+
+.etag_parse_date = function(x, time_fmt = NULL) {
   if (is.null(x) || length(x) == 0L) return(NULL)
   x = x[[1L]]
   if (is.na(x) || !nzchar(x)) return(NULL)
-  d = tryCatch(as.POSIXlt(
-    x, tryFormats = c(
+  d = .http_parse_date(x)
+  if (!is.null(d)) return(as.POSIXlt(d, tz = "GMT"))
+  tryCatch(as.POSIXlt(
+    x, tryFormats = unique(c(
       time_fmt, "%FT%TZ", "%Y-%m-%d %H:%M:%OS", "%Y/%m/%d %H:%M:%OS",
       "%Y-%m-%d %H:%M", "%Y/%m/%d %H:%M", "%Y-%m-%d", "%Y/%m/%d"
-    ), tz = "GMT"
+    )), tz = "GMT"
   ), error = function(e) NULL)
-  if (is.null(d) || is.na(d)) NULL else d
 }
 
 #' @title Creates ETag middleware object
@@ -85,7 +146,7 @@
 #'
 #' # get the time the file was last modified in UTC time
 #' last_modified = as.POSIXlt(file.info(file_path)[["mtime"]], tz = "UTC")
-#' file_hash = digest::digest(file = file_path, algo = "crc32")
+#' file_hash = digest::digest(file = file_path, algo = "sha256")
 #'
 #' time_fmt = "%a, %d %b %Y %H:%M:%S GMT"
 #'
@@ -185,7 +246,7 @@
 #'                   headers = list("If-None-Match" = filename))
 #' app$process_request(req)
 ETagMiddleware = R6::R6Class(
-  classname = "EtagMiddleware",
+  classname = "ETagMiddleware",
   inherit = Middleware,
   public = list(
     #' @field hash_function Function that takes an object or file and computes
@@ -201,7 +262,7 @@ ETagMiddleware = R6::R6Class(
     #' @param id Middleware id.
     #' @param hash_function a function that generates the ETag hash.
     #' The function takes the body of the response and returns a single
-    #' character. Default is crc32 using [digest::digest].
+    #' character. Default is sha256 using [digest::digest].
     #' @param last_modified_function a function that takes the body of the
     #' response and returns the last time this was changed. The default is to
     #' take the mtime (last time the file was modified) if its a file,
@@ -212,9 +273,9 @@ ETagMiddleware = R6::R6Class(
                           hash_function = function(body) {
                             if ("file" %in% names(body)) {
                               digest::digest(file = body[["file"]],
-                                             algo = "crc32")
+                                             algo = "sha256")
                             } else {
-                              digest::digest(body, algo = "crc32")
+                              digest::digest(body, algo = "sha256")
                             }
                           },
                           last_modified_function = function(body) {
@@ -247,17 +308,6 @@ ETagMiddleware = R6::R6Class(
       self$last_modified_function = last_modified_function
 
 
-      # check if the time is printed correctly (Eg Thursday is Thu and not Do)
-      date = format(as.Date("2000-03-07"), "%a %d %b %Y")
-      if (date != "Tue 07 Mar 2000") {
-        warning(sprintf(paste(
-          "Your LC_TIME locale is set to 'C' to format dates correctly.",
-          "Reset with: Sys.setlocale(\"LC_TIME\", \"%s\")",
-          sep = "\n"), Sys.getlocale("LC_TIME")))
-        Sys.setlocale("LC_TIME", "C")
-      }
-
-
       self$process_request =  function(request, response) {
         invisible(TRUE)
       }
@@ -275,32 +325,47 @@ ETagMiddleware = R6::R6Class(
             response$status_code >= 300) {
           return()
         }
+        # Do not issue validators for sensitive or explicitly private responses
+        if (length(response$cookies) > 0L ||
+            response$has_header("Set-Cookie") ||
+            !is.null(request$get_header("authorization"))) {
+          return()
+        }
+        cache_control = response$get_header("Cache-Control")
+        if (!is.null(cache_control) &&
+            any(grepl("no-store|private", tolower(as.character(cache_control))))) {
+          return()
+        }
 
         time_fmt = "%a, %d %b %Y %H:%M:%S GMT"
         actual_hash = self$hash_function(response$body)
-        actual_tokens = .etag_tokens(actual_hash)
+        actual_parsed = .etag_parse(actual_hash)
+        actual_value = if (length(actual_parsed$value) > 0L) actual_parsed$value[[1L]] else ""
+        actual_weak = length(actual_parsed$weak) > 0L && isTRUE(actual_parsed$weak[[1L]])
         etag_value = .etag_quote(actual_hash)
         last_modified = self$last_modified_function(response$body)
         is_get_head = request$method %in% c("GET", "HEAD")
         set_validators = function() {
-          response$set_header("Last-Modified", format(last_modified, time_fmt))
+          response$set_header("Last-Modified", .http_date_format(last_modified))
           response$set_header("ETag", etag_value)
         }
 
-        # If-Match takes precedence over If-Unmodified-Since
+        # If-Match uses strong comparison and takes precedence over
+        # If-Unmodified-Since
         im = request$get_header("if-match", NULL)
-        im_tokens = .etag_tokens(im)
-        if (length(im_tokens) > 0L && !"*" %in% im_tokens &&
-            !any(actual_tokens %in% im_tokens)) {
-          response$set_body(NULL)
-          response$set_status_code(412L)
-          response$set_content_type("text/plain")
-          return()
+        im_parsed = .etag_parse(im)
+        if (length(im_parsed$value) > 0L) {
+          if (!.etag_matches(im, actual_value, actual_weak, strong = TRUE)) {
+            response$set_body(NULL)
+            response$set_status_code(412L)
+            response$set_content_type("text/plain")
+            return()
+          }
         }
 
         # If-Unmodified-Since is ignored when If-Match is present
         ius = request$get_header("if-unmodified-since", NULL)
-        if (length(im_tokens) == 0L && !is.null(ius)) {
+        if (length(im_parsed$value) == 0L && !is.null(ius)) {
           ius_date = .etag_parse_date(ius, time_fmt)
           if (!is.null(ius_date) && !is.na(last_modified) && last_modified > ius_date) {
             response$set_body(NULL)
@@ -310,11 +375,11 @@ ETagMiddleware = R6::R6Class(
           }
         }
 
-        # Check for If-None-Match Header
+        # Check for If-None-Match Header (weak comparison)
         inm = request$get_header("if-none-match", NULL)
-        inm_tokens = .etag_tokens(inm)
-        if (length(inm_tokens) > 0L &&
-            ("*" %in% inm_tokens || any(actual_tokens %in% inm_tokens))) {
+        inm_parsed = .etag_parse(inm)
+        if (length(inm_parsed$value) > 0L &&
+            .etag_matches(inm, actual_value, actual_weak, strong = FALSE)) {
           response$set_body(NULL)
           response$set_status_code(if (is_get_head) 304L else 412L)
           response$set_content_type("text/plain")
@@ -322,10 +387,10 @@ ETagMiddleware = R6::R6Class(
           return()
         }
 
-        # If-Modified-Since takes precedence over Last-Modified only when
-        # If-None-Match is not present
+        # If-Modified-Since only applies to GET/HEAD and is ignored when
+        # If-None-Match is present
         ims = request$get_header("if-modified-since", NULL)
-        if (length(inm_tokens) == 0L && !is.null(ims)) {
+        if (is_get_head && length(inm_parsed$value) == 0L && !is.null(ims)) {
           ims_date = .etag_parse_date(ims, time_fmt)
           if (!is.null(ims_date) && !is.na(last_modified) && last_modified <= ims_date) {
             response$set_body(NULL)

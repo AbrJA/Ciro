@@ -27,16 +27,10 @@
 setClass("HTTPDate")
 
 as_http_date = function(from) {
-  if (is.null(from) || is.na(from)) {
+  if (is.null(from) || length(from) == 0L || anyNA(from)) {
     return(NULL)
   }
-  ## An RFC 5322 header (Eastern Canada, during DST)
-  ## In a non-English locale the commented lines may be needed.
-  ## see ?strptime
-  old_loc = Sys.getlocale("LC_TIME")
-  on.exit(Sys.setlocale("LC_TIME", old_loc))
-  Sys.setlocale("LC_TIME", "C")
-  res = format(from, format = "%a, %d %b %Y %H:%M:%S %Z", tz = "GMT")
+  res = .http_date_format(as.POSIXlt(from, tz = "GMT"))
   return(structure(res, class = "HTTPDate"))
 }
 
@@ -45,12 +39,12 @@ setAs("NULL", "HTTPDate", function(from)  {
 })
 
 setAs("integer", "HTTPDate", function(from)  {
-  from = as.POSIXct(from, origin = "1970-01-01")
+  from = as.POSIXct(from, origin = "1970-01-01", tz = "GMT")
   as_http_date(from)
 })
 
 setAs("numeric", "HTTPDate", function(from)  {
-  from = as.POSIXct(from, origin = "1970-01-01")
+  from = as.POSIXct(from, origin = "1970-01-01", tz = "GMT")
   as_http_date(from)
 })
 
@@ -64,14 +58,15 @@ from_http_date = function(from) {
   if (is.null(from)) {
     return(NULL)
   }
-  ## An RFC 5322 header (Eastern Canada, during DST)
-  ## In a non-English locale the commented lines may be needed.
-  ## see ?strptime
-  old_loc = Sys.getlocale("LC_TIME")
-  on.exit(Sys.setlocale("LC_TIME", old_loc))
-  Sys.setlocale("LC_TIME", "C")
-  res = as.POSIXct(strptime(from, format = "%a, %d %b %Y %H:%M:%S", tz = "GMT"))
-  return(res)
+  if (length(from) > 1L) {
+    out = lapply(as.character(from), .http_parse_date)
+    return(as.POSIXct(unlist(out), origin = "1970-01-01", tz = "GMT"))
+  }
+  res = .http_parse_date(as.character(from))
+  if (is.null(res)) {
+    stop("cannot parse HTTP date", call. = FALSE)
+  }
+  res
 }
 
 setAs("HTTPDate", "POSIXct", function(from)  {

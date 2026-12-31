@@ -264,7 +264,7 @@ app_cors_err$add_get("/api", function(.req, .res) {
   .res$set_body("fail")
 })
 r_cors_err = app_cors_err$process_request(Request$new(path = "/api"))
-expect_false(r_cors_err$has_header("Access-Control-Allow-Origin"))
+expect_equal(r_cors_err$get_header("Access-Control-Allow-Origin"), "*")
 
 app_etag = Application$new(middleware = list(
   EncodeDecodeMiddleware$new(),

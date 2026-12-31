@@ -245,13 +245,22 @@ assert_http_header_name = function(name, label = "header name") {
 }
 
 assert_http_header_value = function(value, label = "header value") {
-  if (!is_string(value)) {
+  if (!is_string(value) || is.na(value)) {
     stop(sprintf("HTTP %s must be a character scalar", label), call. = FALSE)
   }
-  if (grepl("[\r\n]", value, useBytes = TRUE) || any(charToRaw(value) == as.raw(0))) {
-    stop(sprintf("invalid HTTP %s: control characters are not allowed", label), call. = FALSE)
+  bytes = charToRaw(value)
+  if (length(bytes) > 0L) {
+    ctl = bytes < as.raw(0x20) & bytes != as.raw(0x09)
+    if (any(ctl) || any(bytes == as.raw(0x7f))) {
+      stop(sprintf("invalid HTTP %s: control characters are not allowed", label), call. = FALSE)
+    }
   }
   invisible(TRUE)
+}
+
+.is_managed_response_header = function(name) {
+  tolower(name) %in% c("content-type", "content-length", "transfer-encoding",
+                       "connection", "set-cookie")
 }
 
 .normalize_media_type = function(content_type) {
@@ -396,4 +405,46 @@ assert_http_header_value = function(value, label = "header value") {
     stop("'tls' character vector must have length 1 or 2", call. = FALSE)
   }
   stop("'tls' must be a PEM path, c(cert, key), list(cert=, key=), or a nanonext::tls_config() object", call. = FALSE)
+}
+
+.http_date_format = function(dt) {
+  if (is.null(dt) || length(dt) == 0L) return(NA_character_)
+  lt = if (inherits(dt, "POSIXlt")) dt else as.POSIXlt(dt, tz = "GMT")
+  if (anyNA(lt)) {
+    out = rep(NA_character_, length(lt))
+    ok = !is.na(lt)
+    if (any(ok)) out[ok] = .http_date_format(lt[ok])
+    return(out)
+  }
+  wd = c("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")[lt$wday + 1L]
+  mon = c("Jan", "Feb", "Mar", "Apr", "May", "Jun",
+          "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")[lt$mon + 1L]
+  sprintf("%s, %02d %s %04d %02d:%02d:%02d GMT",
+          wd, lt$mday, mon, lt$year + 1900L, lt$hour, lt$min,
+          as.integer(floor(lt$sec)))
+}
+
+.http_parse_date = function(x) {
+  if (is.null(x) || length(x) == 0L) return(NULL)
+  if (length(x) > 1L) {
+    return(lapply(x, .http_parse_date))
+  }
+  if (is.na(x) || !nzchar(x)) return(NULL)
+  months = c(jan = 1L, feb = 2L, mar = 3L, apr = 4L, may = 5L, jun = 6L,
+             jul = 7L, aug = 8L, sep = 9L, oct = 10L, nov = 11L, dec = 12L)
+  m = regmatches(as.character(x), regexec(
+    "^[A-Za-z]{3}, ([0-9]{2}) ([A-Za-z]{3}) ([0-9]{4}) ([0-9]{2}):([0-9]{2}):([0-9]{2}) GMT$",
+    as.character(x)
+  ))[[1L]]
+  if (length(m) == 7L) {
+    mon = months[[tolower(m[[3L]])]]
+    if (!is.null(mon)) {
+      return(as.POSIXct(ISOdate(
+        as.integer(m[[4L]]), mon, as.integer(m[[2L]]),
+        as.integer(m[[5L]]), as.integer(m[[6L]]), as.integer(m[[7L]]),
+        tz = "GMT"
+      )))
+    }
+  }
+  NULL
 }

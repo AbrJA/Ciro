@@ -76,16 +76,17 @@ Response = R6::R6Class(
                           encode = NULL,
                           ...) {
 
-      if (isTRUE(getOption('Ciro.runtime.asserts', TRUE))) {
-        checkmate::assert_int(status_code, lower = 100L, upper = 599L)
-        checkmate::assert_string(content_type, pattern = ".*/.*")
-        checkmate::assert_list(headers, names = "named")
-        checkmate::assert_function(encode, null.ok = TRUE)
-      }
+      checkmate::assert_int(status_code, lower = 100L, upper = 599L)
+      checkmate::assert_string(content_type, pattern = ".*/.*")
+      checkmate::assert_list(headers, names = "named")
+      checkmate::assert_function(encode, null.ok = TRUE)
       assert_http_header_value(content_type, "content type")
       if (length(headers) > 0L) {
         for (nm in names(headers)) {
           assert_http_header_name(nm)
+          if (.is_managed_response_header(nm)) {
+            stop(sprintf("HTTP header '%s' is managed by Ciro", nm), call. = FALSE)
+          }
         }
         for (val in headers) {
           if (is.character(val)) {
@@ -119,9 +120,7 @@ Response = R6::R6Class(
     #' Set content type for response body.
     #' @param content_type Response body content (media) type.
     set_content_type = function(content_type = 'text/plain') {
-      if (isTRUE(getOption('Ciro.runtime.asserts', TRUE))) {
-        checkmate::assert_string(content_type, pattern = ".*/.*")
-      }
+      checkmate::assert_string(content_type, pattern = ".*/.*")
       assert_http_header_value(content_type, "content type")
       self$content_type = content_type
       return(invisible(self))
@@ -130,9 +129,7 @@ Response = R6::R6Class(
     #' Set HTTP status code for response. See [docs on MDN](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status).
     #' @param code Status code as integer number.
     set_status_code = function(code) {
-      if (isTRUE(getOption('Ciro.runtime.asserts', TRUE))) {
-        checkmate::assert_int(code, lower = 100L, upper = 599L)
-      }
+      checkmate::assert_int(code, lower = 100L, upper = 599L)
       self$status_code = as.integer(code)
       return(invisible(self))
     },
@@ -169,104 +166,126 @@ Response = R6::R6Class(
     #' @param name Header field name.
     #' @return Logical value.
     has_header = function(name) {
-      if (isTRUE(getOption('Ciro.runtime.asserts', TRUE))) {
-        checkmate::assert_string(name)
-      }
-      return(!is.null(self$headers[[name]]))
+      checkmate::assert_string(name)
+      if (length(self$headers) == 0L) return(FALSE)
+      any(tolower(names(self$headers)) == tolower(name))
     },
     #' @description
-    #' Get HTTP response header value. If requested header is empty returns `default`.
+    #' Get HTTP response header value (case-insensitive). If requested header is
+    #'   empty returns `default`.
     #' @param name Header field name.
     #' @param default Default value if header does not exists.
     #' @return Header field values (character string).
     get_header = function(name, default = NULL) {
-      if (isTRUE(getOption('Ciro.runtime.asserts', TRUE))) {
-        checkmate::assert_string(name)
-        checkmate::assert_string(default, null.ok = TRUE)
-      }
-      # NOTE that here we do not use tolower(name) as user may want to set case sensitive headers
-      # as they are used in the wild (despite standards claim that headers should be case insensitive)
-      res = self$headers[[name]]
-      if (is.null(res))
-        res = default
-      return(res)
+      checkmate::assert_string(name)
+      checkmate::assert_string(default, null.ok = TRUE)
+      if (length(self$headers) == 0L) return(default)
+      idx = match(tolower(name), tolower(names(self$headers)))
+      if (is.na(idx)) return(default)
+      self$headers[[idx]]
     },
     #' @description
-    #' Set HTTP response header. `Content-type` and `Content-length` headers not
-    #'   allowed (use `content_type` field instead).
+    #' Set HTTP response header (case-insensitive). Managed headers
+    #'   (`Content-Type`, `Content-Length`, `Transfer-Encoding`, `Connection`,
+    #'   `Set-Cookie`) are not allowed.
     #' @param name Header field name.
     #' @param value  Header field value.
     set_header = function(name, value) {
-      if (isTRUE(getOption('Ciro.runtime.asserts', TRUE))) {
-        checkmate::assert_string(name)
-        checkmate::assert_string(value)
-      }
+      checkmate::assert_string(name)
+      checkmate::assert_string(value)
       assert_http_header_name(name)
       assert_http_header_value(value)
-      if (tolower(name) %in% c("content-type", "content-length")) {
+      lname = tolower(name)
+      if (lname %in% c("content-type", "content-length")) {
         warning("'Content-Length' and 'Content-Type' are managed by Ciro - ",
                 "use `set_content_type()` to change the response content type.")
         return(invisible(self))
       }
-      if (tolower(name) == "set-cookie") {
+      if (lname == "set-cookie") {
         warning("Use 'set_cookie' method instead")
         return(invisible(self))
       }
-      self$headers[[name]] = value
+      if (lname %in% c("transfer-encoding", "connection")) {
+        warning(sprintf("'%s' is managed by Ciro", name))
+        return(invisible(self))
+      }
+      idx = if (length(self$headers) > 0L) {
+        match(lname, tolower(names(self$headers)))
+      } else {
+        NA_integer_
+      }
+      if (!is.na(idx)) {
+        self$headers[[idx]] = value
+      } else {
+        self$headers[[name]] = value
+      }
       return(invisible(self))
     },
     #' @description
-    #' Unset HTTP response header.
+    #' Unset HTTP response header (case-insensitive).
     #' @param name Header field name.
     #' @return Logical value.
     delete_header = function(name) {
-      if (isTRUE(getOption('Ciro.runtime.asserts', TRUE))) {
-        checkmate::assert_string(name)
+      checkmate::assert_string(name)
+      if (length(self$headers) > 0L) {
+        idx = which(tolower(names(self$headers)) == tolower(name))
+        if (length(idx) > 0L) {
+          self$headers[idx] = NULL
+        }
       }
-      self$headers[[name]] = NULL
       return(invisible(TRUE))
     },
     #' @description
-    #' Append HTTP response header. If header exists `,` separator will be used.
-    #'   Don't use this method to set cookie (use `set_cookie` method instead).
+    #' Append HTTP response header (case-insensitive). If header exists `,`
+    #'   separator will be used. Don't use this method to set cookie (use
+    #' `set_cookie` method instead).
     #' @param name Header field name.
     #' @param value  Header field value.
     append_header = function(name, value) {
-      if (isTRUE(getOption('Ciro.runtime.asserts', TRUE))) {
-        checkmate::assert_string(name)
-        checkmate::assert_string(value)
-      }
+      checkmate::assert_string(name)
+      checkmate::assert_string(value)
       assert_http_header_name(name)
       assert_http_header_value(value)
-      if (tolower(name) %in% c("content-type", "content-length")) {
+      lname = tolower(name)
+      if (lname %in% c("content-type", "content-length")) {
         warning("'Content-Length' and 'Content-Type' are managed by Ciro - ",
                 "use `set_content_type()` to change the response content type.")
         return(invisible(self))
       }
-      if (tolower(name) == "set-cookie") {
+      if (lname == "set-cookie") {
         warning("Use 'set_cookie' method instead")
         return(invisible(self))
       }
-      value = append(self$headers[[name]], value)
-      self$headers[[name]] = value
+      if (lname %in% c("transfer-encoding", "connection")) {
+        warning(sprintf("'%s' is managed by Ciro", name))
+        return(invisible(self))
+      }
+      idx = if (length(self$headers) > 0L) {
+        match(lname, tolower(names(self$headers)))
+      } else {
+        NA_integer_
+      }
+      if (!is.na(idx)) {
+        self$headers[[idx]] = append(self$headers[[idx]], value)
+      } else {
+        self$headers[[name]] = value
+      }
       return(invisible(self))
     },
     #' @description
     #' Set `Date` HTTP header. See [docs on MDN](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Date).
     #' @param dtm POSIXct value.
     set_date = function(dtm = Sys.time()) {
-      if (isTRUE(getOption('Ciro.runtime.asserts', TRUE))) {
-        checkmate::assert_posixct(dtm, null.ok = TRUE)
-      }
+      checkmate::assert_posixct(dtm, null.ok = TRUE)
       res = as(dtm, "HTTPDate")
-      self$headers[["Date"]] = res
+      self$set_header("Date", res)
       return(invisible(self))
     },
     #' @description
     #' Unset `Date` HTTP header.
     #' @return Logical value.
     unset_date = function() {
-      self$headers[["Date"]] = NULL
+      self$delete_header("Date")
       return(invisible(TRUE))
     },
     #' @description
@@ -297,8 +316,14 @@ Response = R6::R6Class(
       if (grepl("[;]", value, useBytes = TRUE)) {
         stop("invalid HTTP cookie value: ';' is not allowed", call. = FALSE)
       }
-      if (!is.null(domain)) assert_http_header_value(domain, "cookie domain")
-      if (!is.null(path)) assert_http_header_value(path, "cookie path")
+      if (!is.null(domain)) {
+        assert_http_header_value(domain, "cookie domain")
+        if (grepl(";", domain, useBytes = TRUE)) stop("invalid cookie domain", call. = FALSE)
+      }
+      if (!is.null(path)) {
+        assert_http_header_value(path, "cookie path")
+        if (grepl(";", path, useBytes = TRUE)) stop("invalid cookie path", call. = FALSE)
+      }
       if (!is.null(expires)) expires = as(expires, "HTTPDate")
       cookie = list(
         name = name,
@@ -364,10 +389,9 @@ Response = R6::R6Class(
     #' @param body Response body.
     #' @param content_type content_type Response body content (media) type.
     set_response = function(status_code, body = NULL, content_type = self$content_type) {
-      if (isTRUE(getOption('Ciro.runtime.asserts', TRUE))) {
-        checkmate::assert_int(status_code, lower = 100L, upper = 599L)
-        checkmate::assert_string(content_type, pattern = ".*/.*")
-      }
+      checkmate::assert_int(status_code, lower = 100L, upper = 599L)
+      checkmate::assert_string(content_type, pattern = ".*/.*")
+      assert_http_header_value(content_type, "content type")
 
       status_code_int = as.integer(status_code)
       status_code_char = as.character(status_code)

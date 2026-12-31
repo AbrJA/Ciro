@@ -71,8 +71,13 @@
 # Decodes a raw body inside the worker using the default content handlers
 # cached per worker process (or an explicit decoder function).
 .worker_decode_body = function(body, content_type, decode = NULL) {
-  if (is.null(content_type) &&
-      (is.null(body) || (is.raw(body) && length(body) == 0L))) {
+  empty_body = is.null(body) || (is.raw(body) && length(body) == 0L) ||
+    (is_string(body) && !nzchar(body))
+  if (is.null(content_type) && empty_body) {
+    return(body)
+  }
+  if (is.null(decode) && empty_body &&
+      identical(.normalize_media_type(content_type), "application/json")) {
     return(body)
   }
   if (!is.function(decode)) {

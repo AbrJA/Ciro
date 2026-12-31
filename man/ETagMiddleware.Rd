@@ -47,7 +47,7 @@ writeLines("Hello World", file_path)
 
 # get the time the file was last modified in UTC time
 last_modified = as.POSIXlt(file.info(file_path)[["mtime"]], tz = "UTC")
-file_hash = digest::digest(file = file_path, algo = "crc32")
+file_hash = digest::digest(file = file_path, algo = "sha256")
 
 time_fmt = "\%a, \%d \%b \%Y \%H:\%M:\%S GMT"
 
@@ -154,7 +154,7 @@ app$process_request(req)
 \link{Middleware} \link{Application}
 }
 \section{Super class}{
-\code{\link[Ciro:Middleware]{Middleware}} -> \code{EtagMiddleware}
+\code{\link[Ciro:Middleware]{Middleware}} -> \code{ETagMiddleware}
 }
 \section{Public fields}{
   \if{html}{\out{<div class="r6-fields">}}
@@ -170,29 +170,29 @@ computes the last time it was modified}
 \section{Methods}{
 \subsection{Public methods}{
   \itemize{
-    \item \href{#method-EtagMiddleware-initialize}{\code{EtagMiddleware$new()}}
-    \item \href{#method-EtagMiddleware-clone}{\code{EtagMiddleware$clone()}}
+    \item \href{#method-ETagMiddleware-initialize}{\code{ETagMiddleware$new()}}
+    \item \href{#method-ETagMiddleware-clone}{\code{ETagMiddleware$clone()}}
   }
 }
 \if{html}{\out{<hr>}}
-\if{html}{\out{<a id="method-EtagMiddleware-initialize"></a>}}
-\if{latex}{\out{\hypertarget{method-EtagMiddleware-initialize}{}}}
-\subsection{\code{EtagMiddleware$new()}}{
+\if{html}{\out{<a id="method-ETagMiddleware-initialize"></a>}}
+\if{latex}{\out{\hypertarget{method-ETagMiddleware-initialize}{}}}
+\subsection{\code{ETagMiddleware$new()}}{
   Creates ETag middleware object
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
-    \preformatted{EtagMiddleware$new(
+    \preformatted{ETagMiddleware$new(
   routes = "/",
   match = "partial",
   id = "ETagMiddleware",
   hash_function = function(body) {
      if ("file" \%in\% names(body)) {
         
-    digest::digest(file = body[["file"]], algo = "crc32")
+    digest::digest(file = body[["file"]], algo = "sha256")
      }
      else {
         
-    digest::digest(body, algo = "crc32")
+    digest::digest(body, algo = "sha256")
      }
  },
   last_modified_function = function(body) {
@@ -216,7 +216,7 @@ computes the last time it was modified}
       \item{\code{id}}{Middleware id.}
       \item{\code{hash_function}}{a function that generates the ETag hash.
 The function takes the body of the response and returns a single
-character. Default is crc32 using \link[digest:digest]{digest::digest}.}
+character. Default is sha256 using \link[digest:digest]{digest::digest}.}
       \item{\code{last_modified_function}}{a function that takes the body of the
 response and returns the last time this was changed. The default is to
 take the mtime (last time the file was modified) if its a file,
@@ -228,13 +228,13 @@ resulting in no caching)}
 }
 
 \if{html}{\out{<hr>}}
-\if{html}{\out{<a id="method-EtagMiddleware-clone"></a>}}
-\if{latex}{\out{\hypertarget{method-EtagMiddleware-clone}{}}}
-\subsection{\code{EtagMiddleware$clone()}}{
+\if{html}{\out{<a id="method-ETagMiddleware-clone"></a>}}
+\if{latex}{\out{\hypertarget{method-ETagMiddleware-clone}{}}}
+\subsection{\code{ETagMiddleware$clone()}}{
   The objects of this class are cloneable with this method.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
-    \preformatted{EtagMiddleware$clone(deep = FALSE)}
+    \preformatted{ETagMiddleware$clone(deep = FALSE)}
     \if{html}{\out{</div>}}
   }
   \subsection{Arguments}{
