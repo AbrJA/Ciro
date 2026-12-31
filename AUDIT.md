@@ -1,0 +1,174 @@
+# Ciro 0.3.0 — Production-Readiness Audit
+
+**Auditor:** Principal R Engineer review · **Date:** 2026-12-31
+**Method:** Static review of `DESCRIPTION`, `NAMESPACE`, all 40 `R/` files, all 11 `src/` files, `inst/tinytest/` (2,321 assertions across 72 files), vignettes and build config, followed by **Phase 0 runtime verification** on R 4.6.1 and R 4.3.3 (the declared support floor) with `uvr`-managed R installations.
+
+> **Phase 0 verification outcome (2026-12-31):**
+> - **C1 confirmed** — `%||%` exists in base R only since **R 4.4.0** (`exists("%||%", baseenv())` is `FALSE` on R 4.3.3, `TRUE` on R 4.6.1). With `R (>= 4.3.0)` in `DESCRIPTION`, `openapi_spec()`, `serve(rate_limit = ...)` and string schema coercion fail on R 4.3.x. **Fixed** by defining `%||%` locally in `R/utils.R` (see `UPGRADE-PLAN.md` Phase 1).
+> - **C2 retracted** — on R 4.3.3 and R 4.6.1 `logical(0) || FALSE` evaluates to `NA` (not an error; only a literal `NULL || ...` errors), so `isTRUE(logical(0) || logical(0))` is `FALSE` and the middleware does not crash. The guard was still rewritten in `R/EncodeDecodeMiddleware.R` as an explicit `length() == 1L && %in%` check for clarity (behaviour unchanged).
+> - Baseline test suite: **2,195 assertions OK, 0 failures** (suite without `NOT_CRAN=true` HTTP integration tests).
+
+---
+
+## 1. Executive Verdict
+
+**Rating: 8.5/10 architecture, 7/10 correctness, 8/10 documentation·tests — not yet safe to ship 0.3.0 as-is.**
+
+Ciro is an unusually well-engineered R package. This is one of the few R HTTP frameworks with a genuine performance envelope: pooled R6 `Request`/`Response` objects mutated in place and reused via a C++ fast path (`Rcpp` + raw environment access in `src/fast_env.h`, `src/fast_path.cpp`, `src/request_parse.cpp`), object-pooled async coordination (`task_coordinator.R`), minimal serialization to background workers (`async-utils.R` strips `srcref`, prunes closure environments, ships plain lists), and a hybrid HTTP/1.1-vs-stream transport selection in `Backend.R`/`serve.R`. The test suite is deep (edge cases, error paths, HTTP conformance, drain semantics), CI is multi-OS, and the package recently passed `R CMD check --as-cran` with 0 errors / 0 warnings / 0 notes.
+
+**Biggest architectural strength:** the *layered performance envelope*. Hot work happens in C++; user-facing behavior has a correct, debuggable R reference implementation; async/batch/stream paths share one coordinator. Few packages—including most CRAN web frameworks—reach this maturity.
+
+**Biggest architectural weakness:** the *triple-dispatch pipeline* in `Application$process_request()` (C++ fast path → R "light" fast path → full R pipeline; ~350 lines, `R/Application.R:951-1239`) **plus reliance on undocumented internals of third-party packages** (`nanonext::.keep`, `nanonext::.unresolved`, mizu promise private fields). The Phase 0 runtime check also confirmed one portability defect on R 4.3 (`%||%` is a base-R addition from 4.4.0, while the package declares `R (>= 4.3.0)`), now fixed by a local definition. The suspected encode-path crash (former C2) was a false positive and retracted.
+
+**Bottom line:** keep the architecture; close the remaining API-hygiene and robustness items, then re-run the full `NOT_CRAN=true` suite on R 4.3, 4.4, 4.5, 4.6 before the CRAN submission.
+
+---
+
+## 2. Critical Issues (Must Fix)
+
+### C1. `%||%` is used but not provided on the declared R floor (CONFIRMED — fixed in Phase 1)
+
+`%||%` is called in 10 places and was **not defined anywhere in `R/`, `src/`, or `NAMESPACE`**:
+
+```
+R/serve.R:173,175,177,179
+R/schema.R:272
+R/openapi_generator.R:110,112,145,184,194
+```
+
+**Verified in Phase 0:** base R provides `%||%` only since **R 4.4.0** (its NEWS entry sits in the 4.4.0 section). On R 4.3.3 — the declared floor of `R (>= 4.3.0)` — `exists("%||%", baseenv())` is `FALSE`, so:
+
+- `app$openapi_spec()` fails on R 4.3.x (first statement, `openapi_generator.R:110`).
+- `serve(rate_limit = ...)` fails on R 4.3.x when `rate`/`burst`/`nodelay`/`zone_size` are omitted.
+- Schema coercion of character query/path params fails on R 4.3.x in `.schema_coerce()`.
+
+R 4.4–4.6 (including the R 4.6.1 dev machine and oldrel-1 CI) are unaffected, which is why the suite was green.
+
+**Fix applied:** package-local definition in `R/utils.R` (shadows the base version when present, identical semantics):
+
+```r
+`%||%` = function(x, y) {
+  if (is.null(x)) y else x
+}
+```
+
+Regression coverage added in `inst/tinytest/test-r43-compat.R` (asserts the binding exists in the Ciro namespace and exercises `openapi_spec()`, `/metrics` and `/openapi.json`).
+
+### C2. ~~`EncodeDecodeMiddleware` zero-length logical `||`~~ — RETRACTED after Phase 0 (not a bug)
+
+`R/EncodeDecodeMiddleware.R:90-91` originally read:
+
+```r
+body_name = names(response$body)          # NULL for any unnamed scalar body
+if (isTRUE(body_name == "file" || body_name == "tmpfile")) {
+```
+
+`NULL == "file"` is `logical(0)`, but on all supported R versions `logical(0) || logical(0)` evaluates to `NA` (not an error; only a literal `NULL || ...` errors — verified on 4.3.3 and 4.6.1), so `isTRUE(NA)` is `FALSE` and the middleware encodes the body as intended. No runtime failure.
+
+The guard was nevertheless rewritten to the explicit form for readability (behaviour unchanged) and covered by `test-r43-compat.R`:
+
+```r
+if (length(body_name) == 1L && !is.na(body_name) &&
+    body_name %in% c("file", "tmpfile")) {
+```
+
+### C3. Hard dependency on undocumented nanonext/mizu internals
+
+`R/executor.R` reaches into private, unexported APIs of two external packages:
+
+- `R/executor.R:15` — `get(".keep", envir = asNamespace("nanonext"))`
+- `R/executor.R:149` — `while (nanonext::.unresolved(task$data))` (accessing `.unresolved` via `::`; may also trip `R CMD check` FOREIGN checks on stricter settings)
+- `R/executor.R:44-70` — pokes mizu's promise object internals: `impl$.__enclos_env__$private`, reads/writes `priv$state`, `priv$onFulfilled`, `priv$onRejected`, `priv$rejectionHandled`.
+
+The code has fallbacks (`.executor_promise_fallback`) — good — but the internals are used on the *primary* path, so any upstream refactor of `nanonext`/`mizu` silently degrades or breaks the async hot path. `DESCRIPTION` minimums (`nanonext >= 1.10.0`, `mizu >= 0.1.0`) are not tied to the versions where these internals were verified.
+
+Fix / mitigate:
+1. Feature-detect at first use and cache the result (already partially done) — additionally cap by `packageVersion()` so the fast path is only taken on known-good versions and the fallback is automatic otherwise.
+2. Request public API covers upstream (nanonext completion hooks, mizu promise subscription) and cite the issues in comments.
+3. Document the coupling in `DESCRIPTION`/comment and pin `mizu (>= <verified version>)`.
+
+### C4. Public API silently swallows misspelled arguments
+
+`Application$new(..., )` (`R/Application.R:210`), `Application$add_route(..., )` (`:392-395`), the `add_get/post/...` shorthands, `Router$add_route(..., )` (`R/router_group.R:176-179`) and `Application$run(..., )` all accept `...` that is **never inspected**. A typo like `add_route(..., asnyc=TRUE)` is silently dropped — the classic "works but does nothing" production footgun. For an options-heavy API surface (20+ registration arguments) this is a real hazard.
+
+Fix (no new dependency needed):
+
+```r
+add_route = function(..., ) {  # keep the signature
+  dots = list(...)
+  if (length(dots) > 0L) {
+    stop("unused argument(s): ", paste(names(dots), collapse = ", "), call. = FALSE)
+  }
+  ...
+}
+```
+
+or adopt `rlang::check_dots_empty()` if you are willing to take rlang. Same for `initialize(...)`, `Router$add_route`, and the verb shorthands.
+
+---
+
+## 3. High / Medium Issues
+
+### Correctness & edge cases
+
+| # | Location | Issue | Suggested fix |
+|---|----------|-------|---------------|
+| H1 | `R/RateLimitMiddleware.R:119-141, 176` | `RateLimit-Reset` reports *seconds-until-reset* (`reset_in`), passed as `reset_at` into `reject()`; the header is conventionally an epoch timestamp. `RateLimit-Limit` is applied even to skipped/exempt requests. | Emit `as.character(as.integer(now_t + reset_in))`; add a test for the epochs semantics. |
+| H2 | `R/Response.R:161-168` (`$json()`, `$text()`) | `as.integer(status)` silently truncates (200.5 -> 200); `set_status_code` validation only runs afterwards. | Validate status first (`set_status_code` then set body) or `checkmate::assert_count`. |
+| H3 | `R/utils.R:58-60, 69-83` | `is_path()`, `list_named()` are dead code (RestRserve leftovers, never called). | Delete. |
+| H4 | `R/zzz.R:6` | `importFrom(stats, runif)` is unused (also several checkmate imports appear unused). | Drop from roxygen; purge unused `importFrom` entries. |
+| H5 | `src/url_decode.cpp:54-56`, `src/url_encode.cpp:38-40` | `NA_character_` input returns the literal string `"NA"` in the public `cpp_url_decode`/`cpp_url_encode` helpers (used by tests/utilities). | Output `NA_character_` for NA input (the hot-path callers don't pass NAs). |
+| H6 | `R/schema.R:243-244` | Operator-precedence soup: `if (!is.null(sch$items) && !is.list(sch$items) || is.list(sch$items) && ...)` — unreadable and fragile. `R/schema.R:432` — `err = .pipeline_apply_error` assigned and never used. | Refactor into `items_is_schema` / `items_is_tuple` helpers; delete dead assignment. |
+| H7 | `R/auth` + several stops | `stop()` calls without `call. = FALSE` in `route_registry.R:25,28,31`, `AuthMiddleware.R:33`, `ETagMiddleware.R:297,304` etc. — internal calls leak into user-facing errors. | Add `call. = FALSE` (or switch to `cli::cli_abort`) consistently for user-facing validation errors. |
+| H8 | `R/Application.R:670` | `add_swagger_ui()` requires the OpenAPI endpoint to be registered *first* (`assert_choice(path_openapi, self$endpoints$GET[...])`); ordering requirement is not documented and the error is cryptic. | Validate lazily or document the order; produce a named error. |
+| H9 | `R/Backend.R:762` | `cookies = strsplit(...); headers = c(headers, c("Set-Cookie" = paste(cookies, collapse=", ")))` — concatenating multiple `Set-Cookie` headers with `,` is lossy per RFC 6265 (clients parse cookies poorly); C++ `cpp_format_cookies` already returns them `\r\n`-separated. | Follow the C++ fast-path behavior: separate entries or pass through as-is (check nanonext multi-header support). |
+| M1 | `R/Response.R:39-64` | `Response` allows `status_code` 1xx/others to carry `Set-Cookie`/`Content-Length` etc.; managed-header list checks are centralized in C++ fallback but R validation duplicated between `initialize`, `set_header`, `append_header`, `set_cookie`. | Extract a private `check_managed_header(name)` helper to remove triplication. |
+| M2 | `R/utils.R:410-425` | `.http_date_format` truncates sub-seconds (`as.integer(floor(lt$sec))`) and returns `NA_character_` for any NA — acceptable, but `leap second 60` is not rendered. | Leave as-is; add a comment. |
+| M3 | `.onLoad` (zzz.R:91-123) | Assigns `HTTPError`/`.req`/`.res` into the imports environment and only *adds* options that don't exist (won't restore on unload). RestRserve heritage, works, but the global-singleton contract is undocumented at the object level. | Document in `HTTPError` Rd that mutation is process-global (tests already rely on `Ciro::HTTPError$reset()`). |
+
+### Performance
+
+| # | Location | Issue | Fix |
+|---|----------|-------|-----|
+| P1 | `R/Router.R:141-152` | `tmpl_prefixes <- c(tmpl_prefixes, pfx)` etc. inside a nested loop — quadratic copy during router rebuild (once per route dirties). Small *n*, but trivially fixable. | Preallocate via `vector("character", n_patterns)` with index counter, or `unlist(lapply(...), use.names=FALSE)`. |
+| P2 | `R/http_utils.R:19-41` | `.parse_q_list` grows `tokens`/`weights` with `c()` per token and returns a `data.frame` per `Accept-Encoding` parse — allocation churn on a per-response header path (`CompressionMiddleware`). | Build with preallocated vectors or an index counter; return a `list(token=, q=)` and adapt `.encoding_q` (data.frame rarely needed). |
+| P3 | `R/Application.R:1114-1148` | `mw_called <- c(mw_called, id)` in a loop — O(n_mw²) cumulatively per request. Negligible for small n_mw; leave or switch to `length(n_mw)` counter. | Low priority; note only. |
+| P4 | `R/CompressionMiddleware.R:130` | `memCompress(type="gzip")` (zlib) runs **on the server event-loop thread** in the `post_encode` stage — large bodies stall all requests. For a "high-performance" framework this is the single most visible blocking point. | (a) Guard: skip compression above a size cap or offload to `n_workers` executors for async-capable apps; (b) benchmark; optionally use a faster gzip strategy (e.g., `gzcon` level tuning or nanonext's compress utilities if available). Document the tradeoff. |
+| P5 | `R/ContentHandlersFactory.R:40-60,79-104` | `get_encode`/`get_decode` reconstruct env lookups per response; fine, but `handlers[[content_type]]` on a missing key then `normalize_media_type` adds a second lookup + regex. | Acceptable; consider caching the charset-stripped key per content handler factory (one-time). |
+| P6 | `R/Application.R:987-991` | `getOption("Ciro.headers.server")` read in R on the fallback path each request before `cpp_reset_response` (C++ already caches by string compare). | Move the option read into the C++ reset (already partially done); or cache in the private env, invalidated rarely. |
+
+### Robustness / tooling
+
+| # | Location | Issue |
+|---|----------|-------|
+| T1 | `src/` (whole tree) | Heavy-but-careful use of `R_PreserveObject`/`R_ReleaseObject`, static caches (`fast_env.h`, `split_names_cache`, `reset_cached_headers`). Nobody has run this under **valgrind/rchk** per the docs. | Add a scheduled CI job: `R CMD check --use-valgrind` for the async/stream tests; run rchk locally before CRAN. This is the highest-leverage C++ QA action available. |
+| T2 | `uvr.toml:3` | Pins `r_version = ">=4.6.0"` while `DESCRIPTION` says `R (>= 4.3.0)` — dev envs may silently hide 4.3–4.5 bugs (possibly exactly what happened with `%||%`, C1). | Align pins; keep oldrel-1 in CI *actually running* the full suite (currently `NOT_CRAN=true` only on specified runners). |
+| T3 | Repo root | Stale `Ciro_0.1.1.tar.gz` (771 KB) committed; `.Rbuildignore` excludes it from the build but it bloats the source tree. | Delete and add `*.tar.gz` note to `.gitignore`. |
+| T4 | `tests/tinytest.R` | Thin wrapper is fine, but no `tinytest` **snapshot/expect** for C2-relevant strings; add them (Phase 1). |
+| T5 | `man/` | Docs are complete, `@examples` run (many in tests). `HTTPError` Rd is generated from `error_methods` — keep generator comment in sync (`R/HTTPError.R:34-41`). |
+
+---
+
+## 4. What is *right* (don't touch)
+
+- **R6 over R7/S4 is the correct choice here.** The C++ layer reads object fields via raw environment access; R6 is the only OOP system where that's clean, and S4 (`HTTPDate`) is used only where `setAs` coercions justify it. Do not "simplify" into S3/functions — it would cost the fast path.
+- Pooled Request/Response + `detach_responses` copy-on-escape semantics (`.pipeline_maybe_detach_response`) is a rare and correct instance of mutability discipline in R.
+- The `route_table` structure-of-arrays + C++ external-pointer router (`src/router.cpp`) is idiomatic for the performance tier claimed.
+- Error-mapping pipeline (`.pipeline_apply_error`, `CiroDaemonError` round-trips, `HTTPErrorRaise` as a signal class) is coherent and test-covered.
+- `NAMESPACE` hygiene is otherwise good: internal helpers dot-prefixed, exports minimal, `useDynLib(..., .registration=TRUE)`.
+- Documentation quality (`@param` coverage on 20-arg initializers, `@examples` that actually run) is well above the CRAN median.
+- Test suite: 72 files / 2,321 assertions including conformance tests is excellent; error paths are explicitly tested.
+
+---
+
+## 5. Actionable Checklist
+
+Priority-ordered; see `UPGRADE-PLAN.md` for the working plan with code.
+
+1. **[P0 · DONE in Phase 1]** C1 verified and fixed (package-local `%||%` in `R/utils.R`); C2 retracted after Phase 0 (zero-length logical `||` yields `NA`, not an error); `EncodeDecodeMiddleware` guard made explicit; regression tests in `inst/tinytest/test-r43-compat.R`.
+2. **[P0]** Fix C4 — fail loudly on non-empty `...` in `Application$new`, `add_route` + shorthands, `Router$add_route`, `run`.
+3. **[P1]** C3 — pin and feature-gate nanonext/mizu private APIs; add fallback tests by stubbing versions.
+4. **[P1]** H1, H2, H5, H9 — rate-limit reset epoch, status validation, NA URL encoding, multi-Set-Cookie.
+5. **[P1]** H3, H4, H6, H7 — dead code, unused imports, schema readability, `call. = FALSE`.
+6. **[P2]** P1, P2 — vectorize router build & q-list parse; T2 align uvr/R version pins; T3 delete stale tarball.
+7. **[P2]** Add valgrind/rchk + benchmark CI job (T1); re-run `R CMD check --as-cran` on R 4.3–4.6 with `NOT_CRAN=true` before CRAN submission.
