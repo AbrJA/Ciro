@@ -83,13 +83,16 @@ expect_equal(r8$body, "pong")
 priv = app$.__enclos_env__$private
 # users, items, async, batch, lazy, stats, ping GET+HEAD...
 table = priv$route_table
-inspect = function(id) list(
-  async = table$async[[id]],
-  timeout = table$timeout[[id]],
-  parse_body = table$parse_body[[id]],
-  has_batch = !is.null(table$batch[[id]]),
-  guards = length(table$guards[[id]] %||% list())
-)
+inspect = function(id) {
+  g = table$guards[[id]]
+  list(
+    async = table$async[[id]],
+    timeout = table$timeout[[id]],
+    parse_body = table$parse_body[[id]],
+    has_batch = !is.null(table$batch[[id]]),
+    guards = if (is.null(g)) 0L else length(g)
+  )
+}
 meta = lapply(seq_len(table$n), function(id) inspect(id))
 timeouts = vapply(meta, function(x) x$timeout, numeric(1))
 expect_true(all(c(2, 1) %in% timeouts))
