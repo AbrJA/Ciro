@@ -22,13 +22,13 @@
     parse_body = FALSE
   }
   if (!is.null(batch) && (isTRUE(stream) || isTRUE(defer))) {
-    stop("batch is only supported for asynchronous routes (async = TRUE)")
+    stop("batch is only supported for asynchronous routes (async = TRUE)", call. = FALSE)
   }
   if (isTRUE(stream) && isTRUE(async)) {
-    stop("streaming handlers cannot run asynchronously: use stream = TRUE with async = FALSE or omit async")
+    stop("streaming handlers cannot run asynchronously: use stream = TRUE with async = FALSE or omit async", call. = FALSE)
   }
   if (isTRUE(defer) && (isTRUE(stream) || isTRUE(async))) {
-    stop("deferred handlers cannot be combined with stream = TRUE or async = TRUE")
+    stop("deferred handlers cannot be combined with stream = TRUE or async = TRUE", call. = FALSE)
   }
   match = match.arg(match_mode, c("exact", "partial", "regex"))
   resolved_guards = private$resolve_guards(guards)
@@ -36,17 +36,17 @@
   batch_spec = NULL
   if (!is.null(batch)) {
     if (!is_async || isTRUE(stream) || isTRUE(defer)) {
-      stop("batch is only supported for asynchronous routes (async = TRUE)")
+      stop("batch is only supported for asynchronous routes (async = TRUE)", call. = FALSE)
     }
     batch_spec = .batch_parse_config(batch, app$content_type)
   }
 
   # Validate route mode before mutating router or table state
   if ((isTRUE(stream) || isTRUE(defer)) && !isTRUE(parse_body)) {
-    stop("parse_body = FALSE is only supported for asynchronous routes (async = TRUE)")
+    stop("parse_body = FALSE is only supported for asynchronous routes (async = TRUE)", call. = FALSE)
   }
   if (!isTRUE(parse_body) && !isTRUE(stream) && !isTRUE(defer) && !is_async) {
-    stop("parse_body = FALSE is only supported for asynchronous routes (async = TRUE)")
+    stop("parse_body = FALSE is only supported for asynchronous routes (async = TRUE)", call. = FALSE)
   }
 
   schema_spec = .normalize_route_schema(schema)

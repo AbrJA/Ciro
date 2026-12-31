@@ -166,25 +166,27 @@ already validated control-char-free in `cpp_format_cookies`). Test added in
 
 ---
 
-## Phase 5 — Simplification & hygiene (H3, H4, H6, H7)
+## Phase 5 — Simplification & hygiene (H3, H4, H6, H7) — DONE
 
-1. Delete `is_path()` and `list_named()` from `R/utils.R`.
-2. Purge unused roxygen imports (`stats::runif`, unused `checkmate` entries); re-run `roxygen2::roxygenise()`.
-3. `R/schema.R:243` — replace the precedence puzzle:
-
-```r
-items = sch$items
-if (!is.null(items) && (!is.list(items) || !is.null(names(items)))) {
-  for (i in seq_len(n)) validate(arr[[i]], items, paste0(p, "/", i - 1L))
-} else if (is.list(items)) {
-  for (i in seq_len(min(n, length(items)))) validate(arr[[i]], items[[i]], paste0(p, "/", i - 1L))
-}
-```
-
-   and delete the unused `err = .pipeline_apply_error` at `R/schema.R:432`.
-4. Add `call. = FALSE` to the user-facing `stop()`s listed in AUDIT (route_registry, AuthMiddleware, ETagMiddleware, logging, CORSMiddleware).
-5. Optionally unify `.pipeline_copy_response` / `.pipeline_adopt_response` (identical field lists, `R/middleware_pipeline.R:23-58`) via a single internal `Response$load(response)` R6 method; keeps one canonical field list.
-6. Optionally add a "dispatch decision table" comment block above `Application$process_request()` documenting which path serves which app configuration (C++ fast / R light / full) — this is the main readability gap of the file.
+1. Deleted dead `is_path()` and `list_named()` from `R/utils.R` (plus their tests
+   in `test-misc.R` and one assertion in `test-hardening.R`; 16 assertions
+   removed, suite remains green at 2,217 assertions).
+2. Purged unnecessary roxygen imports: `R/zzz.R` now only imports `methods`,
+   `Rcpp::sourceCpp`, `utils::packageName/packageVersion` and `stats::setNames`
+   (everything else is called with `pkg::fun`). `NAMESPACE` regenerated with
+   roxygen2 8.1.2 (diff: -45 lines, no other generated changes).
+3. Rewrote the `items` condition in `.schema_validate()` with an explicit
+   `single_schema` flag and comment; removed the dead
+   `err = .pipeline_apply_error` assignment in `.validate_response_schema()`.
+4. Added `call. = FALSE` to all remaining user-facing `stop()` calls
+   (`route_registry.R`, `AuthMiddleware.R`, `AuthBackend.R`, `ETagMiddleware.R`,
+   `CORSMiddleware.R`, `logging.R`, `Stream.R`, `Application.R`, `Backend.R`).
+5. Deduplicated `.pipeline_copy_response()` / `.pipeline_adopt_response()` via
+   the shared internal `.pipeline_copy_response_fields()` helper (single
+   canonical Response field list).
+6. Added a "dispatch strategy" comment block above the fast paths in
+   `Application$process_request()` documenting the C++ fast / R light / full
+   pipeline selection.
 
 ---
 

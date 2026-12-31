@@ -30,7 +30,7 @@ AuthMiddleware = R6::R6Class(
         match = rep(match, length(routes))
       }
       if (length(routes) != length(match)) {
-        stop("length 'match' must be 1 or equal length 'routes'")
+        stop("length 'match' must be 1 or equal length 'routes'", call. = FALSE)
       }
 
       private$auth_backend = auth_backend

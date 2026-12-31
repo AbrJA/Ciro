@@ -864,7 +864,7 @@ Application = R6::R6Class(
     on_worker_start = function(fun) {
       checkmate::assert_function(fun)
       if (length(formals(fun)) > 1L) {
-        stop("on_worker_start callback must take zero or one argument (worker state)")
+        stop("on_worker_start callback must take zero or one argument (worker state)", call. = FALSE)
       }
       private$worker_start_hooks = c(private$worker_start_hooks, list(fun))
       private$refresh_worker_lifecycle()
@@ -882,7 +882,7 @@ Application = R6::R6Class(
     on_shutdown = function(fun) {
       checkmate::assert_function(fun)
       if (length(formals(fun)) > 1L) {
-        stop("on_shutdown callback must take zero or one argument (worker state)")
+        stop("on_shutdown callback must take zero or one argument (worker state)", call. = FALSE)
       }
       private$worker_shutdown_hooks = c(private$worker_shutdown_hooks, list(fun))
       private$refresh_worker_lifecycle()
@@ -947,9 +947,20 @@ Application = R6::R6Class(
       }
 
       response = private$response
-      # ultra-fast synchronous dispatch: default EncodeDecode middleware,
-      # quiet logging, no expanded traceback, sync-only application - all
-      # common work happens in a single C++ call
+      # Dispatch strategy (highest priority first):
+      # 1. C++ fast path (`cpp_sync_dispatch`): default middleware, no route
+      #    schemas, quiet logging, no expanded traceback. Routing, response
+      #    reset and the handler call happen in one C++ call. It returns 1 when
+      #    the default response middleware is still needed and 6/7 when the
+      #    matched route is async/deferred (the R paths below handle it).
+      # 2. R "light" path (next block, same conditions plus no debug/trace
+      #    logging): routing via C++, the single default middleware and the
+      #    handler run from R.
+      # 3. Full R pipeline: all middlewares, guards, schema validation,
+      #    per-step logging and tracebacks.
+      # All paths share the same route table and finish with
+      # `.pipeline_apply_error()` / `.pipeline_run_response_phase()`, so the
+      # observable behaviour is the same; only the overhead differs.
       if (private$default_mw && !isTRUE(private$has_schema)) {
         code = tryCatch(
           cpp_sync_dispatch(request, response, self, private, private$shared_list),

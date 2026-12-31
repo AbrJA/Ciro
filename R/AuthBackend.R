@@ -38,7 +38,7 @@ AuthBackend = R6::R6Class(
     #' @description
     #' This placeholder. It must be implemented in the subclass.
     authenticate = function() {
-      stop("not implemented")
+      stop("not implemented", call. = FALSE)
     }
   ),
   private = list(

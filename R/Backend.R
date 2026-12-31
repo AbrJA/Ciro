@@ -858,7 +858,7 @@ BackendNanonext = R6::R6Class(
       }
       wire = tryCatch({
         if (!inherits(response, "Response")) {
-          stop("not a Response object")
+          stop("not a Response object", call. = FALSE)
         }
         self$convert_response(response)
       }, error = function(e) NULL)

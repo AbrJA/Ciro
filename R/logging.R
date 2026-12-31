@@ -96,9 +96,9 @@ Logger = R6::R6Class(
         }
       }
       if (!is.function(FUN))
-        stop("'FUN' should function or NULL")
+        stop("'FUN' should function or NULL", call. = FALSE)
       if (length(formals(FUN)) != 6L)
-        stop("FUN should be a function with 6 formal arguments - (timestamp, level, logger_name, pid, message, ...)")
+        stop("FUN should be a function with 6 formal arguments - (timestamp, level, logger_name, pid, message, ...)", call. = FALSE)
       private$printer = FUN
       return(invisible(self))
     },

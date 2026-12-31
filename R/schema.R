@@ -240,14 +240,20 @@
         if (!is.null(sch$maxItems) && n > sch$maxItems) {
           add_error(p, sprintf("must have at most %d item(s)", sch$maxItems))
         }
-        if (!is.null(sch$items) && !is.list(sch$items) || is.list(sch$items) &&
-            !is.null(sch$items) && !is.null(names(sch$items))) {
-          for (i in seq_len(n)) {
-            validate(arr[[i]], sch$items, paste0(p, "/", i - 1L))
-          }
-        } else if (is.list(sch$items)) {
-          for (i in seq_len(min(n, length(sch$items)))) {
-            validate(arr[[i]], sch$items[[i]], paste0(p, "/", i - 1L))
+        items = sch$items
+        if (!is.null(items)) {
+          # `items` is either a single schema (non-list or named list, since
+          # schema objects are named lists) or a tuple of positional schemas
+          # (unnamed list) per JSON Schema draft 2020-12.
+          single_schema = !is.list(items) || !is.null(names(items))
+          if (single_schema) {
+            for (i in seq_len(n)) {
+              validate(arr[[i]], items, paste0(p, "/", i - 1L))
+            }
+          } else {
+            for (i in seq_len(min(n, length(items)))) {
+              validate(arr[[i]], items[[i]], paste0(p, "/", i - 1L))
+            }
           }
         }
       }
@@ -429,7 +435,6 @@
   }
   res = .schema_validate(response$body, schema$response, schema$response, path = "#")
   if (!res$valid) {
-    err = .pipeline_apply_error
     bad = .validation_failed_500_response(res$errors)
     .pipeline_adopt_response(response, bad)
   }

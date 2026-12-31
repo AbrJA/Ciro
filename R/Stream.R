@@ -83,7 +83,7 @@ Stream = R6::R6Class(
           return(invisible(TRUE))
         }
       } else {
-        stop("stream data must be a character or raw vector")
+        stop("stream data must be a character or raw vector", call. = FALSE)
       }
       if (!private$sent_) {
         header_error = tryCatch({
@@ -159,7 +159,7 @@ Stream = R6::R6Class(
     #'   connection was lost.
     closed = function(value) {
       if (!missing(value)) {
-        stop("'closed' is read-only")
+        stop("'closed' is read-only", call. = FALSE)
       }
       private$closed_
     },
@@ -167,7 +167,7 @@ Stream = R6::R6Class(
     #'   (HTTP headers have been sent and cannot be changed anymore).
     sent = function(value) {
       if (!missing(value)) {
-        stop("'sent' is read-only")
+        stop("'sent' is read-only", call. = FALSE)
       }
       private$sent_
     }

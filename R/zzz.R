@@ -1,21 +1,7 @@
 #' @import methods
-#' @importFrom R6 R6Class
-#' @importFrom uuid UUIDgenerate
-#' @importFrom mime guess_type
-#' @importFrom utils packageName packageVersion
-#' @importFrom stats runif setNames
-#' @importFrom checkmate assert assert_string test_string check_string assert_flag
-#'   assert_function check_raw assert_raw assert_int assert_class assert_list
-#'   assert_file_exists check_file_exists check_directory_exists
 #' @importFrom Rcpp sourceCpp
-#' @importFrom digest digest
-#' @importFrom nanonext http_server handler tls_config
-#' @importFrom mirai mirai daemons status
-#' @importFrom later run_now
-#' @importFrom promises then as.promise
-#' @importFrom base64enc base64decode base64encode
-#' @importFrom mizu mizu_pool mizu_submit mizu_pool_stop
-#' @importFrom mori share
+#' @importFrom utils packageName packageVersion
+#' @importFrom stats setNames
 #' @useDynLib Ciro, .registration=TRUE
 .onUnload = function(libpath) { # nocov start
   library.dynam.unload("Ciro", libpath)

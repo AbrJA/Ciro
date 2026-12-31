@@ -79,31 +79,11 @@ is_string = function(x) {
   is.character(x) && length(x) == 1L
 }
 
-is_path = function(path) {
-  is_string(path) && startsWith(path, "/")
-}
-
 to_string = function(x) {
   if (is.raw(x)) {
     x = rawToChar(x)
   }
   paste(as.character(x), collapse = "\n")
-}
-
-list_named = function(length = 0, names = NULL) {
-  if (!(is.numeric(length) && (length(length) == 1) && is.finite(length)))
-    stop("invalid 'length' argument - should be finite numeric")
-
-  if (length < 0 || length != as.integer(length))
-    stop("invalid 'length' argument - should be non-negative integer")
-
-  if (is.null(names)) {
-    names = if (length == 0) character(0) else paste0("V", seq_len(length))
-  }
-  if (!is.character(names) || (length(names) != length))
-    stop("invalid 'names' argument - should be character of size 'length'")
-
-  setNames(vector("list", length), names)
 }
 
 # url_encode = function(x) {

@@ -20,40 +20,31 @@
   invisible(app)
 }
 
-.pipeline_copy_response = function(response) {
-  res = Response$new()
-  res$body = response$body
-  res$content_type = response$content_type
-  res$headers = response$headers
-  res$status_code = response$status_code
-  res$cookies = response$cookies
-  res$encode = response$encode
-  res$stream = response$stream
+# Single canonical field list for Response copying/adoption.
+.pipeline_copy_response_fields = function(target, source) {
+  target$body = source$body
+  target$content_type = source$content_type
+  target$headers = source$headers
+  target$status_code = source$status_code
+  target$cookies = source$cookies
+  target$encode = source$encode
+  target$stream = source$stream
   ctx = new.env(parent = emptyenv())
-  if (is.environment(response$context)) {
-    for (nm in ls(response$context, all.names = TRUE)) {
-      ctx[[nm]] = response$context[[nm]]
+  if (is.environment(source$context)) {
+    for (nm in ls(source$context, all.names = TRUE)) {
+      ctx[[nm]] = source$context[[nm]]
     }
   }
-  res$context = ctx
-  res
+  target$context = ctx
+  target
+}
+
+.pipeline_copy_response = function(response) {
+  .pipeline_copy_response_fields(Response$new(), response)
 }
 
 .pipeline_adopt_response = function(response, returned) {
-  response$body = returned$body
-  response$content_type = returned$content_type
-  response$headers = returned$headers
-  response$status_code = returned$status_code
-  response$cookies = returned$cookies
-  response$encode = returned$encode
-  response$stream = returned$stream
-  ctx = new.env(parent = emptyenv())
-  if (is.environment(returned$context)) {
-    for (nm in ls(returned$context, all.names = TRUE)) {
-      ctx[[nm]] = returned$context[[nm]]
-    }
-  }
-  response$context = ctx
+  .pipeline_copy_response_fields(response, returned)
   invisible(NULL)
 }
 

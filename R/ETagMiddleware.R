@@ -294,16 +294,16 @@ ETagMiddleware = R6::R6Class(
         match = rep(match, length(routes))
       }
       if (length(routes) != length(match)) {
-        stop("length 'match' must be 1 or equal length 'routes'")
+        stop("length 'match' must be 1 or equal length 'routes'", call. = FALSE)
       }
 
       self$id = id
       self$stage = "post_encode"
 
       if (!is.function(hash_function))
-        stop("hash_function must be a function returning a hash of an object")
+        stop("hash_function must be a function returning a hash of an object", call. = FALSE)
       if (!is.function(last_modified_function))
-        stop("last_modified_function must be a function returning a POSIXlt")
+        stop("last_modified_function must be a function returning a POSIXlt", call. = FALSE)
 
       self$hash_function = hash_function
       self$last_modified_function = last_modified_function

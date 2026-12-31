@@ -2,9 +2,7 @@
 
 # import functions
 is_string = Ciro:::is_string
-is_path = Ciro:::is_path
 guess_mime = Ciro:::guess_mime
-list_named = Ciro:::list_named
 to_string = Ciro:::to_string
 from_json = Ciro:::from_json
 
@@ -16,17 +14,6 @@ expect_false(is_string(integer(0)))
 expect_false(is_string(c("", "")))
 expect_true(is_string(character(1)))
 expect_true(is_string(""))
-
-# Test is_path
-expect_false(is_path(NULL))
-expect_false(is_path(NA))
-expect_false(is_path(character(0)))
-expect_false(is_path(integer(0)))
-expect_false(is_path(c("", "")))
-expect_false(is_path(character(1)))
-expect_false(is_path(""))
-expect_true(is_path("/"))
-expect_true(is_path("/abc/abc"))
 
 # Test to_string
 expect_equal(to_string(list(a = "test")), "test")
@@ -58,12 +45,4 @@ app$add_get("/say", function(req, res) {
   res$body = req$parameters_query$hello
 })
 expect_equal(app$process_request(Request$new(path = "/say", parameters_query = list(hello = "hi")))$body, "hi")
-
-# Test list_named constructor
-expect_equal(names(list_named()), character(0))
-expect_equal(names(list_named(1)), "V1")
-expect_equal(names(list_named(2)), c("V1", "V2"))
-expect_error(list_named(-1))
-expect_error(list_named('a'))
-expect_error(list_named(length = 1, names = c('1', '2')))
 

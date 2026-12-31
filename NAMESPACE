@@ -28,58 +28,10 @@ export(serve_background)
 export(to_json)
 exportClasses(HTTPDate)
 import(methods)
-importFrom(R6,R6Class)
 importFrom(Rcpp,sourceCpp)
-importFrom(base64enc,
-  base64decode,
-  base64encode
-)
-importFrom(checkmate,
-  assert,
-  assert_class,
-  assert_file_exists,
-  assert_flag,
-  assert_function,
-  assert_int,
-  assert_list,
-  assert_raw,
-  assert_string,
-  check_directory_exists,
-  check_file_exists,
-  check_raw,
-  check_string,
-  test_string
-)
-importFrom(digest,digest)
-importFrom(later,run_now)
-importFrom(mime,guess_type)
-importFrom(mirai,
-  daemons,
-  mirai,
-  status
-)
-importFrom(mizu,
-  mizu_pool,
-  mizu_pool_stop,
-  mizu_submit
-)
-importFrom(mori,share)
-importFrom(nanonext,
-  handler,
-  http_server,
-  tls_config
-)
-importFrom(promises,
-  as.promise,
-  then
-)
-importFrom(stats,
-  runif,
-  setNames
-)
+importFrom(stats,setNames)
 importFrom(utils,
   packageName,
   packageVersion
 )
-importFrom(uuid,UUIDgenerate)
 useDynLib(Ciro, .registration=TRUE)
