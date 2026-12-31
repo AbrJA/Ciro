@@ -65,6 +65,19 @@ to_json_raw = function(x, unbox = TRUE) {
   return(res)
 }
 
+#' @title Simple JSON decoder
+#'
+#' @description
+#' Decode a JSON string or raw vector using \code{yyjsonr}, the same options
+#' used by Ciro's default request body decoder.
+#'
+#' @param x JSON string or raw vector.
+#' @return Decoded R object.
+#' @export
+#'
+#' @examples
+#' from_json('{"name": "value"}')
+#'
 from_json = function(x) {
   opts = .json_read_opts()
   if (is.raw(x)) {

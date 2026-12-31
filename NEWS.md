@@ -35,6 +35,10 @@
   the application `n_workers` when `n_workers = NULL`; `CiroServe$stop()` is
   idempotent, sends `SIGQUIT` to nginx on Unix, derives its timeout from
   `shutdown_timeout`, and `wait = FALSE` no longer closes IPC sockets.
+* Middleware pipeline and JSON API polish: response-phase, middleware
+  application, error application and response copy/adoption helpers moved to
+  `middleware_pipeline`; `from_json()` is now exported alongside `to_json()`
+  and `add_static()` documents forwarded `add_route()` options.
 * Internal refactor and API polish: route registration moved to a dedicated
   `route_registry` collaborator with atomic mutation on validation/duplicate
   errors and lazy compiled-router rebuilds (no O(n^2) rebuilding per route);

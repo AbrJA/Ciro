@@ -488,7 +488,8 @@ Application = R6::R6Class(
     #'   automatically (from file extension).\cr
     #'   If it will be impossible to guess about file type then `content_type` will
     #'   be set to `application/octet-stream`.
-    #' @param ... Not used.
+    #' @param ... Passed to `Application$add_route()` (for example `guards`
+    #'   or `timeout`).
     add_static = function(path, file_path, content_type = NULL, ...) {
       handler = private$static_handler(url_path = path, file_path = file_path, content_type = content_type)
       self$add_route(path, "GET", handler, attr(handler, "match"), ...)
@@ -554,12 +555,7 @@ Application = R6::R6Class(
     #' Appends middleware to handlers pipeline.
     #' @param mw [Middleware] object.
     append_middleware = function(mw) {
-      checkmate::assert_r6(mw, classes = "Middleware")
-      private$middleware = append(private$middleware, mw)
-      private$mw_ids = c(private$mw_ids, mw$id)
-      private$mw_request_funs = c(private$mw_request_funs, list(mw$process_request))
-      private$mw_response_funs = c(private$mw_response_funs, list(mw$process_response))
-      private$default_mw = FALSE
+      .pipeline_append_middleware(self, private, mw)
       return(invisible(self))
     },
     #' @description
@@ -2105,119 +2101,30 @@ Application = R6::R6Class(
     },    #------------------------------------------------------------------------
     value_to_response = function(value, request, pooled_response = FALSE) {
       .coord_value_to_response(self, private, value, request, pooled_response)
-    },    #------------------------------------------------------------------------
+    },
+    #------------------------------------------------------------------------
     task_error_to_response = function(error, request) {
       .coord_task_error_to_response(self, private, error, request)
-    },    #------------------------------------------------------------------------
+    },
+    #------------------------------------------------------------------------
     run_response_phase = function(request, response, mw_called, log_debug = NULL,
                                   log_trace = NULL, expanded = NULL) {
-      if (is.null(log_debug) || is.null(log_trace)) {
-        logger = self$logger
-        level = logger$level_value
-        if (is.null(level)) {
-          log_debug = logger$enabled("debug")
-          log_trace = logger$enabled("trace")
-        } else {
-          all_levels = is.na(level)
-          log_debug = all_levels || level >= 500
-          log_trace = all_levels || level >= 600
-        }
-      }
-      if (is.null(expanded)) {
-        expanded = isTRUE(getOption("Ciro.runtime.traceback", FALSE))
-      }
-      resp_funs = private$mw_response_funs
-      n_called = length(mw_called)
-      if (n_called > 0L) {
-        mw_ids = private$mw_ids
-        default_fast = private$default_mw && length(resp_funs) == 1L &&
-          isTRUE(cpp_response_fast(response))
-        # call in reverse order
-        for (k in seq_len(n_called)) {
-          id = mw_called[[n_called - k + 1L]]
-          if (log_trace) {
-            self$logger$trace(
-              "",
-              context = list(
-                request_id = request$id,
-                middleware = mw_ids[[id]],
-                message = "call process_response middleware"
-              )
-            )
-          }
-          if (default_fast) {
-            next
-          }
-          FUN = resp_funs[[id]]
-          if (expanded) {
-            private$run_guarded(FUN(request, response), request, response)
-          } else {
-            tryCatch(
-              FUN(request, response),
-              error = function(e) private$apply_error(e, request, response)
-            )
-          }
-        }
-      }
-
-      # log response
-      if (log_debug) {
-        self$logger$debug(
-          "",
-          context = list(
-            request_id = request$id,
-            response = list(
-              status_code = response$status_code,
-              headers = response$headers
-            )
-          )
-        )
-      }
-      return(invisible(TRUE))
+      .pipeline_run_response_phase(
+        self, private, request, response, mw_called,
+        log_debug, log_trace, expanded
+      )
     },
     #------------------------------------------------------------------------
     copy_response = function(response) {
-      res = Response$new()
-      res$body = response$body
-      res$content_type = response$content_type
-      res$headers = response$headers
-      res$status_code = response$status_code
-      res$cookies = response$cookies
-      res$encode = response$encode
-      res$stream = response$stream
-      ctx = new.env(parent = emptyenv())
-      if (is.environment(response$context)) {
-        for (nm in ls(response$context, all.names = TRUE)) {
-          ctx[[nm]] = response$context[[nm]]
-        }
-      }
-      res$context = ctx
-      return(res)
+      .pipeline_copy_response(response)
     },
     #------------------------------------------------------------------------
     adopt_response = function(response, returned) {
-      response$body = returned$body
-      response$content_type = returned$content_type
-      response$headers = returned$headers
-      response$status_code = returned$status_code
-      response$cookies = returned$cookies
-      response$encode = returned$encode
-      response$stream = returned$stream
-      ctx = new.env(parent = emptyenv())
-      if (is.environment(returned$context)) {
-        for (nm in ls(returned$context, all.names = TRUE)) {
-          ctx[[nm]] = returned$context[[nm]]
-        }
-      }
-      response$context = ctx
-      invisible(NULL)
+      .pipeline_adopt_response(response, returned)
     },
     #------------------------------------------------------------------------
     maybe_detach_response = function(response) {
-      if (isTRUE(private$detach_responses) && inherits(response, "Response")) {
-        return(private$copy_response(response))
-      }
-      response
+      .pipeline_maybe_detach_response(private, response)
     },
     #------------------------------------------------------------------------
     process_request_internal = function(request) {
@@ -2230,23 +2137,7 @@ Application = R6::R6Class(
     },
     #------------------------------------------------------------------------
     run_default_response_middleware = function(request, response) {
-      if (isTRUE(cpp_response_fast(response))) {
-        return(invisible(NULL))
-      }
-      fun = private$mw_response_funs[[1L]]
-      if (!is.function(fun)) {
-        return(invisible(NULL))
-      }
-      tryCatch(
-        fun(request, response),
-        error = function(e) {
-          private$apply_error(e, request, response)
-          if (!isTRUE(cpp_response_fast(response))) {
-            tryCatch(fun(request, response), error = function(e2) NULL)
-          }
-        }
-      )
-      invisible(NULL)
+      .pipeline_run_default_response_middleware(self, private, request, response)
     },
     #------------------------------------------------------------------------
     finalize_async_response = function(request, response, mw_called, state = NULL,
@@ -2261,49 +2152,7 @@ Application = R6::R6Class(
     },
     #------------------------------------------------------------------------
     apply_error = function(x, request, response) {
-      if (inherits(x, "HTTPErrorRaise")) {
-        x = x$response
-      } else if (inherits(x, "error") || inherits(x, "condition")) {
-        msg = tryCatch(conditionMessage(x), error = function(e) "")
-        if (is.character(msg) && length(msg) == 1L &&
-            msg %in% c("too many form parameters", "too many multipart parts",
-                       "multipart header too large")) {
-          x = self$HTTPError$payload_too_large(body = msg)
-        } else {
-          self$logger$error(
-            "",
-            context = list(
-              request_id = if (is.null(request)) NULL else request$id,
-              message = get_traceback(x)
-            )
-          )
-          x = self$HTTPError$internal_server_error()
-        }
-      }
-      if (!inherits(x, "Response")) {
-        x = self$HTTPError$internal_server_error()
-      }
-      # Replace the complete response state so stale cookies, streams or
-      # context from a partially executed handler cannot leak into the error.
-      response$body = x$body
-      response$content_type = x$content_type
-      response$headers = x$headers
-      response$status_code = x$status_code
-      response$cookies = if (is.null(x$cookies)) list() else x$cookies
-      ctx = new.env(parent = emptyenv())
-      if (is.environment(x$context)) {
-        for (nm in ls(x$context, all.names = TRUE)) {
-          ctx[[nm]] = x$context[[nm]]
-        }
-      }
-      response$context = ctx
-      response$encode = x$encode
-      response$stream = NULL
-      if (inherits(x, "HTTPError")) {
-        response$body = self$HTTPError$encode(x$body)
-        response$encode = identity
-      }
-      return(invisible(NULL))
+      .pipeline_apply_error(self, private, x, request, response)
     },
     #------------------------------------------------------------------------
     run_guarded = function(expr, request = private$pooled_request, response = private$response) {

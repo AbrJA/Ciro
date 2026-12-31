@@ -628,7 +628,8 @@ If \code{content_type = NULL} then MIME code \code{content_type}  will be inferr
 automatically (from file extension).\cr
 If it will be impossible to guess about file type then \code{content_type} will
 be set to \code{application/octet-stream}.}
-      \item{\code{...}}{Not used.}
+      \item{\code{...}}{Passed to \code{Application$add_route()} (for example \code{guards}
+or \code{timeout}).}
     }
     \if{html}{\out{</div>}}
   }
