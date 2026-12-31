@@ -265,12 +265,13 @@ BackendNanonext = R6::R6Class(
         }
         if (inherits(result, "CiroBatchItem")) {
           batch_state = result$state
+          batch_request = .coord_request(result)
           batch_state$on_complete = function(response) {
             if (is.null(response)) {
-              response = internal_error_response(result$request)
+              response = internal_error_response(batch_request)
             }
             on.exit(release_response_fn(response), add = TRUE)
-            private$dispatch_response(conn, response, app, result$request)
+            private$dispatch_response(conn, response, app, batch_request)
             invisible(NULL)
           }
           app_priv$deliver_batch_item(result)
@@ -278,6 +279,7 @@ BackendNanonext = R6::R6Class(
         }
         if (inherits(result, "CiroTask")) {
           task_state = result$state
+          task_request_obj = .coord_request(result)
           finish_task = function(value) {
             if (isTRUE(task_state$done)) {
               return(invisible())
@@ -289,10 +291,10 @@ BackendNanonext = R6::R6Class(
             }
             response = try(app$finalize_task(result, value), silent = TRUE)
             if (inherits(response, "try-error")) {
-              response = internal_error_response(result$request)
+              response = internal_error_response(task_request_obj)
             }
             on.exit(release_response_fn(response), add = TRUE)
-            private$dispatch_response(conn, response, app, result$request)
+            private$dispatch_response(conn, response, app, task_request_obj)
             invisible()
           }
           timeout_task = function() {
@@ -306,10 +308,10 @@ BackendNanonext = R6::R6Class(
             }
             response = try(app_priv$timeout_task(result), silent = TRUE)
             if (inherits(response, "try-error")) {
-              response = internal_error_response(result$request)
+              response = internal_error_response(task_request_obj)
             }
             on.exit(release_response_fn(response), add = TRUE)
-            private$dispatch_response(conn, response, app, result$request)
+            private$dispatch_response(conn, response, app, task_request_obj)
             invisible()
           }
           reg_error = NULL
@@ -347,6 +349,7 @@ BackendNanonext = R6::R6Class(
         }
         if (inherits(result, "CiroDeferred")) {
           def_state = result$state
+          deferred_request_obj = result$request
           finish_deferred = function(value) {
             if (isTRUE(def_state$completed)) {
               return(invisible())
@@ -357,10 +360,10 @@ BackendNanonext = R6::R6Class(
             }
             response = try(app$finalize_deferred(result, value), silent = TRUE)
             if (inherits(response, "try-error")) {
-              response = internal_error_response(result$request)
+              response = internal_error_response(deferred_request_obj)
             }
             on.exit(release_response_fn(response), add = TRUE)
-            private$dispatch_response(conn, response, app, result$request)
+            private$dispatch_response(conn, response, app, deferred_request_obj)
             invisible()
           }
           timeout_deferred = function() {
@@ -370,10 +373,10 @@ BackendNanonext = R6::R6Class(
             def_state$timer = NULL
             response = try(app_priv$timeout_deferred(result), silent = TRUE)
             if (inherits(response, "try-error")) {
-              response = internal_error_response(result$request)
+              response = internal_error_response(deferred_request_obj)
             }
             on.exit(release_response_fn(response), add = TRUE)
-            private$dispatch_response(conn, response, app, result$request)
+            private$dispatch_response(conn, response, app, deferred_request_obj)
             invisible()
           }
           reg_error = NULL
@@ -483,7 +486,10 @@ BackendNanonext = R6::R6Class(
           request_pool <<- Request$new()
         }
         request = request_pool
-        assign_remote_fn(request, req)
+        if (!is.null(req$remote_addr) || !is.null(req$remote_port) ||
+            !is.null(request$remote_addr) || !is.null(request$remote_port)) {
+          assign_remote_fn(request, req)
+        }
         response = app_priv$response
         res = tryCatch(
           cpp_http_sync(req, request, response, app, app_priv, headers_to_split,
@@ -703,12 +709,15 @@ BackendNanonext = R6::R6Class(
         if (is.null(private$max_multipart_parts)) -1L else as.integer(private$max_multipart_parts),
         if (is.null(private$max_multipart_header_bytes)) -1L else as.integer(private$max_multipart_header_bytes)
       )
-      request$remote_addr = if (!is.null(req$remote_addr)) {
-        as.character(req$remote_addr)[1L]
-      } else NULL
-      request$remote_port = if (!is.null(req$remote_port)) {
-        suppressWarnings(as.integer(req$remote_port)[1L])
-      } else NULL
+      if (!is.null(req$remote_addr) || !is.null(req$remote_port) ||
+          !is.null(request$remote_addr) || !is.null(request$remote_port)) {
+        request$remote_addr = if (!is.null(req$remote_addr)) {
+          as.character(req$remote_addr)[1L]
+        } else NULL
+        request$remote_port = if (!is.null(req$remote_port)) {
+          suppressWarnings(as.integer(req$remote_port)[1L])
+        } else NULL
+      }
       return(request)
     },
     #' @description

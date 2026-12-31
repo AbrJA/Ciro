@@ -80,6 +80,24 @@ expect_equal(spec$components$schemas$User$properties$nickname$type,
              c("string", "null"))
 expect_equal(spec$components$securitySchemes$bearerAuth$scheme, "bearer")
 
+# spec cache invalidates when routes or schemas are added
+spec_cached = app$openapi_spec()
+expect_identical(spec_cached, spec)
+app$add_get("/after-cache", function(request, response) response$json(list()))
+spec_after = app$openapi_spec()
+expect_true("/after-cache" %in% names(spec_after$paths))
+app$openapi_schema("Extra", list(type = "string"))
+expect_true("Extra" %in% names(app$openapi_spec()$components$schemas))
+if (requireNamespace("jsonvalidate", quietly = TRUE)) {
+  json_schema = paste0(
+    '{"type":"object","required":["openapi","info","paths"],',
+    '"properties":{"openapi":{"const":"3.1.0"}}}'
+  )
+  expect_true(jsonvalidate::json_validate(
+    Ciro:::.openapi_encode(spec, "json")$body, json_schema, engine = "ajv"
+  ))
+}
+
 # 3.0.3 compatibility: null type arrays, const and exclusive bounds
 app30 = Application$new(content_type = "application/json")
 app30$logger$set_log_level("off")

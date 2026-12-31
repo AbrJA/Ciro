@@ -116,7 +116,7 @@ if (requireNamespace("mizu", quietly = TRUE)) {
                               executor = "mizu", n_workers = 1L)
   app_batch$logger$set_log_level("off")
   app_batch$add_post("/batch", function(reqs, ctx) {
-    lapply(reqs, function(b) list(name = b$name, age = b$age))
+    lapply(reqs, function(b) list(name = b$name, age = b$age, n = length(reqs)))
   }, async = TRUE, schema = body_schema,
   batch = list(max_size = 2L, max_wait_ms = 50L))
   item_bad = app_batch$request("POST", "/batch", body = list(name = "A", age = 1L))
@@ -130,7 +130,21 @@ if (requireNamespace("mizu", quietly = TRUE)) {
   expect_true(isTRUE(item_ok$state$completed))
   expect_equal(item_bad$state$final_response$status_code, 422L)
   expect_equal(item_ok$state$final_response$status_code, 200L)
-  expect_equal(yyjsonr::read_json_raw(item_ok$state$final_response$body)$age, 2L)
+  ok_body = yyjsonr::read_json_raw(item_ok$state$final_response$body)
+  expect_equal(ok_body$age, 2L)
+  # the handler only received the valid item, not the invalid one
+  expect_equal(ok_body$n, 1L)
+
+  # all-invalid batch does not call the handler at all
+  item_bad2 = app_batch$request("POST", "/batch", body = list(name = "A", age = 1L))
+  deadline = Sys.time() + 10
+  while (Sys.time() < deadline && !isTRUE(item_bad2$state$completed)) {
+    later::run_now(0.05)
+  }
+  expect_true(isTRUE(item_bad2$state$completed))
+  expect_equal(item_bad2$state$final_response$status_code, 422L)
+  expect_equal(yyjsonr::read_json_raw(item_bad2$state$final_response$body)$error,
+               "validation_failed")
   app_async$stop_workers()
   app_lazy$stop_workers()
   app_batch$stop_workers()

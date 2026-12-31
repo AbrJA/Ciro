@@ -257,7 +257,7 @@
 
 .openapi_handler = function(app, private, version, format) {
   function(request, response) {
-    spec = .openapi_build_spec(app, private, version)
+    spec = app$openapi_spec(version)
     encoded = .openapi_encode(spec, format)
     response$set_content_type(encoded$content_type)
     response$set_body(encoded$body)

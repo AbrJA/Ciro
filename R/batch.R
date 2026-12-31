@@ -77,17 +77,11 @@
   if (!is.null(cfg$content_type)) {
     res_data$content_type = cfg$content_type
   }
-  task_request = private$acquire_task_request(req_data)
-  state = new.env(parent = emptyenv())
-  state$completed = FALSE
-  state$final_response = NULL
-  state$timer = NULL
-  state$released = FALSE
-  state$delivered = FALSE
-  state$on_complete = NULL
-  item = structure(
+  task_request = private$acquire_task_request(req_data, pooled = TRUE)
+  state = .coord_new_state()
+  state$pool_request = TRUE
+  item = .coord_new_record(
     list(
-      request = task_request,
       state = state,
       res_data = res_data,
       mw_called = mw_called,
@@ -97,7 +91,9 @@
       deadline = if (is.null(timeout)) Inf else now + timeout,
       handler_id = handler_id
     ),
-    class = "CiroBatchItem"
+    request = task_request,
+    req_data = req_data,
+    class_name = "CiroBatchItem"
   )
   private$metrics_enter()
   .batch_enqueue(app, private, handler_id, item)
@@ -417,7 +413,7 @@
     return(invisible(NULL))
   }
   response = tryCatch(
-    private$acquire_pooled_response(data),
+    private$acquire_task_response(data),
     error = function(e) e
   )
   if (inherits(response, "error")) {

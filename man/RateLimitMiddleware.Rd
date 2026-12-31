@@ -13,6 +13,14 @@ The in-memory store is intentionally per process: for multi-process
 deployments behind nginx use \code{serve(rate_limit = ...)} (which generates
 nginx \code{limit_req} rules) or wait for shared stores to be plugged via the
 \code{store} extension point.
+
+\strong{Client IP note}: the nanonext HTTP request object does not expose the
+socket peer address, so \code{by = "ip"} uses \code{request$remote_addr} when a
+backend/proxy provides it, and otherwise falls back to \code{"unknown"} (which
+makes the limit effectively global for that process). When running behind a
+trusted reverse proxy set \code{trust_proxy = TRUE} so the first
+\code{X-Forwarded-For} address is used, or enforce the aggregated limit at the
+nginx edge with \code{serve(rate_limit = ...)}.
 }
 \examples{
 mw = RateLimitMiddleware$new(limit = 10, window = 60)

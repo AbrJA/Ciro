@@ -211,6 +211,7 @@ Application = R6::R6Class(
       default_mw = missing(middleware)
       private$routes = new.env(parent = emptyenv())
       private$openapi_state = .openapi_new_state()
+      private$openapi_spec_cache = NULL
       private$route_ptrs = new.env(parent = emptyenv())
       private$route_table = .new_route_table()
       private$batch_states = new.env(parent = emptyenv())
@@ -547,6 +548,7 @@ Application = R6::R6Class(
         st$exclude_paths = exclude_paths
       }
       private$openapi_state = st
+      private$openapi_spec_cache = NULL
       return(invisible(self))
     },
     #' @description
@@ -561,6 +563,7 @@ Application = R6::R6Class(
       st = private$openapi_state
       st$schemas[[name]] = schema
       private$openapi_state = st
+      private$openapi_spec_cache = NULL
       return(invisible(self))
     },
     #' @description
@@ -570,7 +573,13 @@ Application = R6::R6Class(
     #' @return Named list representing the OpenAPI document.
     openapi_spec = function(version = c("3.1.0", "3.0.3")) {
       version = match.arg(version)
-      .openapi_build_spec(self, private, version)
+      cache = private$openapi_spec_cache
+      if (!is.null(cache) && identical(cache$version, version)) {
+        return(cache$spec)
+      }
+      spec = .openapi_build_spec(self, private, version)
+      private$openapi_spec_cache = list(version = version, spec = spec)
+      spec
     },
     #' @description
     #' Adds endpoint to serve an [OpenAPI](https://openapis.org/) description.
@@ -1572,6 +1581,7 @@ Application = R6::R6Class(
   private = list(
     routes = NULL,
     openapi_state = NULL,
+    openapi_spec_cache = NULL,
     routes_dirty = TRUE,
     route_ptrs = NULL,
     route_table = NULL,
@@ -2018,10 +2028,12 @@ Application = R6::R6Class(
     #------------------------------------------------------------------------
     timeout_task = function(task) {
       .coord_timeout_task(self, private, task)
-    },    #------------------------------------------------------------------------
+    },
+    #------------------------------------------------------------------------
     timeout_deferred = function(deferred) {
       .coord_timeout_deferred(self, private, deferred)
-    },    #------------------------------------------------------------------------
+    },
+    #------------------------------------------------------------------------
     dispatch_async = function(request, response, handler_id, mw_called) {
       if (!is.null(private$route_table$batch[[handler_id]])) {
         return(.batch_dispatch(self, private, handler_id, request, response, mw_called))
@@ -2109,25 +2121,23 @@ Application = R6::R6Class(
         }
         stop(task)
       }
-      task_request = private$acquire_task_request(req_data)
+      task_request = private$acquire_task_request(req_data, pooled = TRUE)
       private$metrics_enter()
-      state = new.env(parent = emptyenv())
-      state$completed = FALSE
-      state$done = FALSE
-      state$final_response = NULL
-      state$timer = NULL
-      structure(
+      state = .coord_new_state()
+      state$pool_request = TRUE
+      .coord_new_record(
         list(
           task = task,
           executor = executor,
-          request = task_request,
           state = state,
           mw_called = mw_called,
           timeout = timeout,
           deadline = deadline,
           worker_generation = worker_generation
         ),
-        class = "CiroTask"
+        request = task_request,
+        req_data = req_data,
+        class_name = "CiroTask"
       )
     },
     #------------------------------------------------------------------------
@@ -2145,12 +2155,14 @@ Application = R6::R6Class(
       adapter$resolve(private$exec_state, task_obj$task)
     },
     #------------------------------------------------------------------------
-    acquire_task_request = function(req_data) {
-      .coord_acquire_task_request(req_data)
-    },    #------------------------------------------------------------------------
+    acquire_task_request = function(req_data, pooled = FALSE) {
+      .coord_acquire_task_request(req_data, private, pooled)
+    },
+    #------------------------------------------------------------------------
     release_task_request = function(request, state = NULL) {
-      .coord_release_task_request(request, state)
-    },    #------------------------------------------------------------------------
+      .coord_release_task_request(private, request, state)
+    },
+    #------------------------------------------------------------------------
     dispatch_deferred = function(request, response, handler_id, mw_called) {
       if (!is.null(private$max_in_flight) &&
           private$metrics_env$in_flight >= private$max_in_flight) {
@@ -2230,10 +2242,16 @@ Application = R6::R6Class(
     #------------------------------------------------------------------------
     complete_task = function(task, value, pooled_response = FALSE) {
       .coord_complete_task(self, private, task, value, pooled_response)
-    },    #------------------------------------------------------------------------
+    },
+    #------------------------------------------------------------------------
     acquire_pooled_response = function(data) {
       .coord_acquire_pooled_response(data)
-    },    #------------------------------------------------------------------------
+    },
+    #------------------------------------------------------------------------
+    acquire_task_response = function(data) {
+      .coord_acquire_task_response(data, private)
+    },
+    #------------------------------------------------------------------------
     handle_bus_message = function(message) {
       if (inherits(message, "CiroSharedUpdate")) {
         self$shared[[message$name]] = message$value
@@ -2253,8 +2271,9 @@ Application = R6::R6Class(
     },
     #------------------------------------------------------------------------
     release_response = function(response) {
-      .coord_release_response(response)
-    },    #------------------------------------------------------------------------
+      .coord_release_response(private, response)
+    },
+    #------------------------------------------------------------------------
     value_to_response = function(value, request, pooled_response = FALSE) {
       .coord_value_to_response(self, private, value, request, pooled_response)
     },

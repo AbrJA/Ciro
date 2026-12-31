@@ -222,43 +222,56 @@
           if (!vres$valid) item_errors[[i]] = vres$errors
         }
       }
-      out = handler(reqs, ctx)
-      valid = (is.list(out) || (is.atomic(out) && is.null(dim(out)))) &&
-        length(out) == k
-      if (!valid) {
-        structure(
-          list(message = sprintf(
-            "batch handler must return a list or vector of length %d (got %d)",
-            k, length(out)
-          )),
-          class = "CiroBatchSizeError"
+      invalid = which(!vapply(item_errors, is.null, logical(1)))
+      valid_idx = setdiff(seq_len(k), invalid)
+      validation_items = lapply(invalid, function(i) {
+        list(
+          kind = "response",
+          data = Ciro:::cpp_response_to_data(
+            Ciro:::.validation_error_response(item_errors[[i]])
+          )
         )
+      })
+      if (length(valid_idx) == 0L) {
+        out_items = vector("list", k)
+        out_items[invalid] = validation_items
+        out_items
       } else {
-        if (!is.list(out)) {
-          out = as.list(out)
-        }
-        lapply(seq_len(k), function(i) {
-          if (!is.null(item_errors[[i]])) {
-            return(list(
-              kind = "response",
-              data = Ciro:::cpp_response_to_data(
-                Ciro:::.validation_error_response(item_errors[[i]])
-              )
-            ))
+        valid_reqs = if (length(invalid) == 0L) reqs else reqs[valid_idx]
+        out = handler(valid_reqs, ctx)
+        n_valid = length(valid_idx)
+        valid = (is.list(out) || (is.atomic(out) && is.null(dim(out)))) &&
+          length(out) == n_valid
+        if (!valid) {
+          structure(
+            list(message = sprintf(
+              "batch handler must return a list or vector of length %d (got %d)",
+              n_valid, length(out)
+            )),
+            class = "CiroBatchSizeError"
+          )
+        } else {
+          if (!is.list(out)) {
+            out = as.list(out)
           }
-          el = out[[i]]
-          if (inherits(el, "Response")) {
-            if (!is.null(el$stream)) {
-              list(kind = "error", message = "streaming responses are not supported in batch handlers")
+          handler_items = lapply(out, function(el) {
+            if (inherits(el, "Response")) {
+              if (!is.null(el$stream)) {
+                list(kind = "error", message = "streaming responses are not supported in batch handlers")
+              } else {
+                list(kind = "response", data = Ciro:::cpp_response_to_data(el))
+              }
+            } else if (inherits(el, "error")) {
+              list(kind = "error", message = conditionMessage(el), call = conditionCall(el))
             } else {
-              list(kind = "response", data = Ciro:::cpp_response_to_data(el))
+              list(kind = "value", value = el)
             }
-          } else if (inherits(el, "error")) {
-            list(kind = "error", message = conditionMessage(el), call = conditionCall(el))
-          } else {
-            list(kind = "value", value = el)
-          }
-        })
+          })
+          out_items = vector("list", k)
+          out_items[valid_idx] = handler_items
+          out_items[invalid] = validation_items
+          out_items
+        }
       }
     },
     HTTPErrorRaise = function(e) {

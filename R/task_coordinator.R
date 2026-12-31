@@ -2,6 +2,71 @@
 # All response finalization goes through .coord_finalize_async() so request
 # release, metrics accounting and late-result guarding stay in one place.
 
+# Creates a task/batch state environment whose final_response binding swaps to
+# a detached reconstruction after the pooled Response has been released.
+.coord_new_state = function() {
+  state = new.env(parent = emptyenv())
+  state$completed = FALSE
+  state$done = FALSE
+  state$.final_response = NULL
+  state$.final_snapshot = NULL
+  state$.final_released = FALSE
+  state$timer = NULL
+  state$released = FALSE
+  state$delivered = FALSE
+  state$pool_request = FALSE
+  state$on_complete = NULL
+  st = state
+  makeActiveBinding("final_response", function(value) {
+    if (!missing(value)) {
+      st$.final_response = value
+      st$.final_snapshot = NULL
+      st$.final_released = FALSE
+      return(invisible(NULL))
+    }
+    if (isTRUE(st$.final_released)) {
+      return(.response_from_data(st$.final_snapshot))
+    }
+    st$.final_response
+  }, state)
+  state
+}
+
+.coord_new_record = function(fields, request, req_data, class_name) {
+  rec = new.env(parent = emptyenv())
+  for (nm in names(fields)) {
+    assign(nm, fields[[nm]], envir = rec)
+  }
+  rec$.request = request
+  rec$.request_data = req_data
+  rec$.request_released = FALSE
+  r = rec
+  makeActiveBinding("request", function(value) {
+    if (!missing(value)) {
+      r$.request = value
+      r$.request_released = FALSE
+      return(invisible(NULL))
+    }
+    state = tryCatch(r$state, error = function(e) NULL)
+    if (isTRUE(r$.request_released) ||
+        (!is.null(state) && isTRUE(state$released))) {
+      req = Request$new()
+      cpp_fill_request_from_data(req, r$.request_data)
+      return(req)
+    }
+    r$.request
+  }, rec)
+  class(rec) = class_name
+  rec
+}
+
+.coord_request = function(record) {
+  if (is.environment(record) && exists(".request", envir = record, inherits = FALSE)) {
+    return(get(".request", envir = record, inherits = FALSE))
+  }
+  record$request
+}
+
 .coord_finalize_async = function(app, private, request, response, mw_called,
                                  state = NULL, exit_metrics = TRUE) {
   if (!is.null(state) && is.function(state$timer)) {
@@ -39,6 +104,9 @@
     }
   )
   if (!is.null(state)) {
+    if (isTRUE(attr(final, ".ciro_pooled", exact = TRUE))) {
+      attr(final, ".ciro_pool_state") = state
+    }
     state$final_response = final
   }
   final
@@ -50,7 +118,7 @@
     if (!is.null(state$final_response)) {
       return(state$final_response)
     }
-    return(private$apply_request_id(task$request, app$HTTPError$gateway_timeout()))
+    return(private$apply_request_id(.coord_request(task), app$HTTPError$gateway_timeout()))
   }
   if (inherits(value, "errorValue") && length(value) == 1L &&
       !is.na(as.integer(value)) && as.integer(value) == 5L) {
@@ -59,7 +127,7 @@
   if (!is.null(state)) {
     state$completed = TRUE
   }
-  request = task$request
+  request = .coord_request(task)
   response = tryCatch({
     worker_down = .executor_is_worker_unavailable(task$executor, value)
     if (worker_down) {
@@ -82,12 +150,12 @@
     if (!is.null(state$final_response)) {
       return(state$final_response)
     }
-    return(private$apply_request_id(task$request, app$HTTPError$gateway_timeout()))
+    return(private$apply_request_id(.coord_request(task), app$HTTPError$gateway_timeout()))
   }
   if (!is.null(state)) {
     state$completed = TRUE
   }
-  request = task$request
+  request = .coord_request(task)
   response = tryCatch({
     if (!private$executor_has_workers(task$executor)) {
       private$rehydrate_executor(task$executor, task$worker_generation)
@@ -120,15 +188,33 @@
   private$finalize_async_response(request, response, deferred$mw_called, state)
 }
 
-.coord_acquire_task_request = function(req_data) {
-  request = Request$new()
+.coord_acquire_task_request = function(req_data, private, pooled = FALSE) {
+  request = NULL
+  if (isTRUE(pooled)) {
+    pool = private$async_request_pool
+    n = length(pool)
+    if (n > 0L) {
+      request = pool[[n]]
+      pool[[n]] = NULL
+      private$async_request_pool = pool
+    }
+  }
+  if (is.null(request)) request = Request$new()
   cpp_fill_request_from_data(request, req_data)
   request
 }
 
-.coord_release_task_request = function(request, state = NULL) {
+.coord_release_task_request = function(private, request, state = NULL) {
   if (!is.null(state)) {
+    if (isTRUE(state$released)) return(invisible(NULL))
     state$released = TRUE
+    if (isTRUE(state$pool_request)) {
+      pool = private$async_request_pool
+      if (length(pool) < 256L) {
+        pool[[length(pool) + 1L]] = request
+        private$async_request_pool = pool
+      }
+    }
   }
   invisible(NULL)
 }
@@ -137,7 +223,39 @@
   .response_from_data(data)
 }
 
-.coord_release_response = function(response) {
+.coord_acquire_task_response = function(data, private) {
+  response = NULL
+  pool = private$async_response_pool
+  n = length(pool)
+  if (n > 0L) {
+    response = pool[[n]]
+    pool[[n]] = NULL
+    private$async_response_pool = pool
+  }
+  if (is.null(response)) response = Response$new()
+  cpp_fill_response_from_data(response, data)
+  attr(response, ".ciro_pooled") = TRUE
+  response
+}
+
+.coord_release_response = function(private, response) {
+  if (!isTRUE(attr(response, ".ciro_pooled", exact = TRUE))) {
+    return(invisible(NULL))
+  }
+  state = attr(response, ".ciro_pool_state", exact = TRUE)
+  if (!is.null(state) && is.environment(state)) {
+    tryCatch({
+      state$.final_snapshot = cpp_response_to_data(response)
+      state$.final_released = TRUE
+    }, error = function(e) NULL)
+  }
+  attr(response, ".ciro_pooled") = NULL
+  attr(response, ".ciro_pool_state") = NULL
+  pool = private$async_response_pool
+  if (length(pool) < 256L) {
+    pool[[length(pool) + 1L]] = response
+    private$async_response_pool = pool
+  }
   invisible(NULL)
 }
 
@@ -169,7 +287,7 @@
     return(app$HTTPError$internal_server_error())
   }
   if (isTRUE(pooled_response)) {
-    return(private$acquire_pooled_response(value))
+    return(private$acquire_task_response(value))
   }
   .response_from_data(value)
 }

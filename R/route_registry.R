@@ -136,6 +136,7 @@
       path = path, method = method, match = match, kind = route_kind
     )
   }
+  private$openapi_spec_cache = NULL
   private$routes_dirty = TRUE
   invisible(app)
 }

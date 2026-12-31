@@ -76,10 +76,23 @@ Response = R6::R6Class(
                           encode = NULL,
                           ...) {
 
-      checkmate::assert_int(status_code, lower = 100L, upper = 599L)
-      checkmate::assert_string(content_type, pattern = ".*/.*")
-      checkmate::assert_list(headers, names = "named")
-      checkmate::assert_function(encode, null.ok = TRUE)
+      if (!is.numeric(status_code) || length(status_code) != 1L ||
+          is.na(status_code) || status_code != as.integer(status_code) ||
+          status_code < 100L || status_code > 599L) {
+        stop("status_code must be an integer in 100..599", call. = FALSE)
+      }
+      if (!is_string(content_type) || is.na(content_type) ||
+          !grepl("/", content_type, fixed = TRUE)) {
+        stop("content_type must be a valid media type", call. = FALSE)
+      }
+      if (!is.list(headers) ||
+          (length(headers) > 0L &&
+           (is.null(names(headers)) || any(!nzchar(names(headers)))))) {
+        stop("headers must be a named list", call. = FALSE)
+      }
+      if (!is.null(encode) && !is.function(encode)) {
+        stop("encode must be a function or NULL", call. = FALSE)
+      }
       assert_http_header_value(content_type, "content type")
       if (length(headers) > 0L) {
         for (nm in names(headers)) {
@@ -95,7 +108,7 @@ Response = R6::R6Class(
         }
       }
 
-      self$set_content_type(content_type)
+      self$content_type = content_type
       self$body = body
       self$headers = headers
       self$status_code = as.integer(status_code)
@@ -120,7 +133,10 @@ Response = R6::R6Class(
     #' Set content type for response body.
     #' @param content_type Response body content (media) type.
     set_content_type = function(content_type = 'text/plain') {
-      checkmate::assert_string(content_type, pattern = ".*/.*")
+      if (!is_string(content_type) || is.na(content_type) ||
+          !grepl("/", content_type, fixed = TRUE)) {
+        stop("content_type must be a valid media type", call. = FALSE)
+      }
       assert_http_header_value(content_type, "content type")
       self$content_type = content_type
       return(invisible(self))
@@ -129,7 +145,10 @@ Response = R6::R6Class(
     #' Set HTTP status code for response. See [docs on MDN](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status).
     #' @param code Status code as integer number.
     set_status_code = function(code) {
-      checkmate::assert_int(code, lower = 100L, upper = 599L)
+      if (!is.numeric(code) || length(code) != 1L || is.na(code) ||
+          code != as.integer(code) || code < 100L || code > 599L) {
+        stop("status code must be an integer in 100..599", call. = FALSE)
+      }
       self$status_code = as.integer(code)
       return(invisible(self))
     },
@@ -166,7 +185,7 @@ Response = R6::R6Class(
     #' @param name Header field name.
     #' @return Logical value.
     has_header = function(name) {
-      checkmate::assert_string(name)
+      if (!is_string(name) || is.na(name)) stop("name must be a character scalar", call. = FALSE)
       if (length(self$headers) == 0L) return(FALSE)
       any(tolower(names(self$headers)) == tolower(name))
     },
@@ -177,8 +196,8 @@ Response = R6::R6Class(
     #' @param default Default value if header does not exists.
     #' @return Header field values (character string).
     get_header = function(name, default = NULL) {
-      checkmate::assert_string(name)
-      checkmate::assert_string(default, null.ok = TRUE)
+      if (!is_string(name) || is.na(name)) stop("name must be a character scalar", call. = FALSE)
+      if (!is.null(default) && !is_string(default)) stop("default must be a character scalar", call. = FALSE)
       if (length(self$headers) == 0L) return(default)
       idx = match(tolower(name), tolower(names(self$headers)))
       if (is.na(idx)) return(default)
@@ -191,8 +210,8 @@ Response = R6::R6Class(
     #' @param name Header field name.
     #' @param value  Header field value.
     set_header = function(name, value) {
-      checkmate::assert_string(name)
-      checkmate::assert_string(value)
+      if (!is_string(name) || is.na(name)) stop("name must be a character scalar", call. = FALSE)
+      if (!is_string(value) || is.na(value)) stop("value must be a character scalar", call. = FALSE)
       assert_http_header_name(name)
       assert_http_header_value(value)
       lname = tolower(name)
@@ -226,7 +245,7 @@ Response = R6::R6Class(
     #' @param name Header field name.
     #' @return Logical value.
     delete_header = function(name) {
-      checkmate::assert_string(name)
+      if (!is_string(name) || is.na(name)) stop("name must be a character scalar", call. = FALSE)
       if (length(self$headers) > 0L) {
         idx = which(tolower(names(self$headers)) == tolower(name))
         if (length(idx) > 0L) {
@@ -242,8 +261,8 @@ Response = R6::R6Class(
     #' @param name Header field name.
     #' @param value  Header field value.
     append_header = function(name, value) {
-      checkmate::assert_string(name)
-      checkmate::assert_string(value)
+      if (!is_string(name) || is.na(name)) stop("name must be a character scalar", call. = FALSE)
+      if (!is_string(value) || is.na(value)) stop("value must be a character scalar", call. = FALSE)
       assert_http_header_name(name)
       assert_http_header_value(value)
       lname = tolower(name)
@@ -389,8 +408,15 @@ Response = R6::R6Class(
     #' @param body Response body.
     #' @param content_type content_type Response body content (media) type.
     set_response = function(status_code, body = NULL, content_type = self$content_type) {
-      checkmate::assert_int(status_code, lower = 100L, upper = 599L)
-      checkmate::assert_string(content_type, pattern = ".*/.*")
+      if (!is.numeric(status_code) || length(status_code) != 1L ||
+          is.na(status_code) || status_code != as.integer(status_code) ||
+          status_code < 100L || status_code > 599L) {
+        stop("status code must be an integer in 100..599", call. = FALSE)
+      }
+      if (!is_string(content_type) || is.na(content_type) ||
+          !grepl("/", content_type, fixed = TRUE)) {
+        stop("content_type must be a valid media type", call. = FALSE)
+      }
       assert_http_header_value(content_type, "content type")
 
       status_code_int = as.integer(status_code)

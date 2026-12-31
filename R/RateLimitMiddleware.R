@@ -11,6 +11,14 @@
 #' nginx `limit_req` rules) or wait for shared stores to be plugged via the
 #' `store` extension point.
 #'
+#' **Client IP note**: the nanonext HTTP request object does not expose the
+#' socket peer address, so `by = "ip"` uses `request$remote_addr` when a
+#' backend/proxy provides it, and otherwise falls back to `"unknown"` (which
+#' makes the limit effectively global for that process). When running behind a
+#' trusted reverse proxy set `trust_proxy = TRUE` so the first
+#' `X-Forwarded-For` address is used, or enforce the aggregated limit at the
+#' nginx edge with `serve(rate_limit = ...)`.
+#'
 #' @export
 #' @seealso [Middleware] [Application] [serve]
 #'

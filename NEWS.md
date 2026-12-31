@@ -38,6 +38,14 @@
 * Request/Remote metadata: `Request$remote_addr` and `Request$remote_port`
   fields populated when the backend request provides them. Header q-value
   parser helpers are shared by compression/Accept-Encoding.
+* Performance and safety follow-ups: public `process_request()`/`request()`
+  return detached copies while internal async/batch request and response
+  objects are pooled safely behind active proxy bindings; OpenAPI specs are
+  cached and invalidated on route/schema registration; remote-address
+  assignment in the sync backend is skipped unless the request provides it;
+  batch handlers no longer receive items that failed schema validation; the
+  rate-limiting `by = "ip"` limitation without a trusted proxy/nginx is
+  documented.
 * Dependencies: `yaml` and `jsonvalidate` added to Suggests; no new runtime
   Imports.
 

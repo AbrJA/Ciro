@@ -104,14 +104,21 @@ Request = R6::R6Class(
                           remote_addr = NULL,
                           remote_port = NULL,
                           ...) {
-      if (isTRUE(getOption('Ciro.runtime.asserts', TRUE))) {
-        checkmate::assert_string(path, pattern = "^/")
-        checkmate::assert_string(content_type, pattern = ".*/.*", null.ok = TRUE)
-        checkmate::assert_list(headers)
-        checkmate::assert_list(parameters_query)
-        checkmate::assert_list(parameters_body)
-        checkmate::assert_list(cookies)
-        checkmate::assert_function(decode, null.ok = TRUE)
+      if (!is_string(path) || is.na(path) || !startsWith(path, "/")) {
+        stop("path must start with '/'", call. = FALSE)
+      }
+      if (!is.null(content_type) &&
+          (!is_string(content_type) || is.na(content_type) ||
+           !grepl("/", content_type, fixed = TRUE))) {
+        stop("content_type must be a valid media type or NULL", call. = FALSE)
+      }
+      if (!is.list(headers) || !is.list(parameters_query) ||
+          !is.list(parameters_body) || !is.list(cookies)) {
+        stop("headers, parameters_query, parameters_body and cookies must be lists",
+             call. = FALSE)
+      }
+      if (!is.null(decode) && !is.function(decode)) {
+        stop("decode must be a function or NULL", call. = FALSE)
       }
       self$path = path
       self$method = match.arg(method)
@@ -168,10 +175,7 @@ Request = R6::R6Class(
     #' @param default Default value if header does not exists.
     #' @return Header field values (character string).
     get_header = function(name, default = NULL) {
-      if (isTRUE(getOption('Ciro.runtime.asserts', TRUE))) {
-        checkmate::assert_string(name)
-        checkmate::assert_string(default, null.ok = TRUE)
-      }
+      if (!is_string(name) || is.na(name)) stop("name must be a character scalar", call. = FALSE)
       name = tolower(name)
       res = self$headers[[name]]
       if (is.null(res))
