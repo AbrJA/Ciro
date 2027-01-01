@@ -53,6 +53,23 @@
   output); no new runtime Imports. Generated JSON specs are syntax-checked in
   tests with `jsonlite`/`yyjsonr` and structural checks, avoiding the heavy
   `jsonvalidate`/V8 dependency.
+* R 4.3 support: package-local `%||%` (base R only provides it since 4.4) and
+  test-suite adjustments so the package and tests run on the declared floor
+  (verified with the full suite and `R CMD check` on R 4.3.3).
+* Stricter API validation: unexpected `...` arguments are rejected by
+  `Application$new()`, `add_route()` and verb shorthands, `Router$add_route()`,
+  `Request$new()`, `Response$new()` and `BackendNanonext$new()/start()`;
+  `Response$json()`/`$text()` validate `status` instead of truncating it.
+* HTTP fixes: multiple cookies are emitted as separate `Set-Cookie` header
+  lines (no comma joining); `serve()`/`serve_background()` use short `ipc://`
+  paths so IPC works on macOS (Unix socket path length limit);
+  `cpp_url_decode()`/`cpp_url_encode()` preserve `NA` inputs; `RateLimit-Reset`
+  is tested/documented as delta-seconds per the IETF RateLimit draft.
+* Internal cleanup: mizu completion hooks use the public `promises` API
+  (`promises::then()`/`as.promise()`), nanonext hook detection is cached,
+  dead helpers removed, NAMESPACE imports reduced to what is used, router
+  template build preallocated and `Accept-Encoding` q-list parsing uses
+  plain vectors.
 
 # Ciro 0.2.0
 * Production-hardening release (breaking changes allowed). C++ and HTTP core:

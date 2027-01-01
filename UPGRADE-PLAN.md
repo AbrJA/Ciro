@@ -249,6 +249,13 @@ restored in `R/zzz.R` with an explanatory comment; `NAMESPACE` regenerated.
 - [x] String-body / `/metrics` / `/openapi.json` regression tests green (`test-r43-compat.R`).
 - [x] All public `...` entry points reject unknown args with a clear message (`test-api-dots.R`).
 - [x] Async paths route through the feature-gated executor wrappers; fallback tests pass.
-- [x] `R CMD check --as-cran --no-manual`: Status OK locally (R 4.6.1); re-verify on the CI matrix before submission.
-- [x] Full `NOT_CRAN=true` tinytest suite green locally (2,546 assertions); CI runs it on release, devel, oldrel-1 and R 4.3.
-- [x] CI matrix includes R 4.3 (declared support floor) — added in `.github/workflows/R-CMD-check.yaml`.
+- [x] `R CMD check --as-cran --no-manual`: Status OK locally (R 4.6.1); R 4.3.3: clean except
+  installed-size NOTE.
+- [x] Full `NOT_CRAN=true` tinytest suite green locally on R 4.6.1 and R 4.3.3 (2,546
+  assertions); CI green on release, devel, oldrel-1 and R 4.3, macOS, Windows.
+- [x] CI matrix includes R 4.3 (declared support floor) — `.github/workflows/R-CMD-check.yaml`.
+- [x] Valgrind workflow green (`.github/workflows/valgrind.yaml`), coverage and pkgdown green.
+- [x] R 4.3 validation surfaced `inst/tinytest/test-router.R:91` using base `%||%` — fixed
+  (`788df62`); first CI run surfaced macOS `ipc://` path-length failure in `serve()` —
+  fixed with `.ipc_tempfile()` (`7b4c88b`).
+- [x] `NEWS.md`, `cran-comments.md` and README updated for the release.
