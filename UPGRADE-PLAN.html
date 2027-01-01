@@ -252,9 +252,12 @@
 <li><label><input type="checkbox" checked>String-body / <code>/metrics</code> / <code>/openapi.json</code> regression tests green (<code>test-r43-compat.R</code>).</label></li>
 <li><label><input type="checkbox" checked>All public <code>...</code> entry points reject unknown args with a clear message (<code>test-api-dots.R</code>).</label></li>
 <li><label><input type="checkbox" checked>Async paths route through the feature-gated executor wrappers; fallback tests pass.</label></li>
-<li><label><input type="checkbox" checked><code>R CMD check --as-cran --no-manual</code>: Status OK locally (R 4.6.1); re-verify on the CI matrix before submission.</label></li>
-<li><label><input type="checkbox" checked>Full <code>NOT_CRAN=true</code> tinytest suite green locally (2,546 assertions); CI runs it on release, devel, oldrel-1 and R 4.3.</label></li>
-<li><label><input type="checkbox" checked>CI matrix includes R 4.3 (declared support floor) — added in <code>.github/workflows/R-CMD-check.yaml</code>.</label></li>
+<li><label><input type="checkbox" checked><code>R CMD check --as-cran --no-manual</code>: Status OK locally (R 4.6.1); R 4.3.3: clean except installed-size NOTE.</label></li>
+<li><label><input type="checkbox" checked>Full <code>NOT_CRAN=true</code> tinytest suite green locally on R 4.6.1 and R 4.3.3 (2,546 assertions); CI green on release, devel, oldrel-1 and R 4.3, macOS, Windows.</label></li>
+<li><label><input type="checkbox" checked>CI matrix includes R 4.3 (declared support floor) — <code>.github/workflows/R-CMD-check.yaml</code>.</label></li>
+<li><label><input type="checkbox" checked>Valgrind workflow green (<code>.github/workflows/valgrind.yaml</code>), coverage and pkgdown green.</label></li>
+<li><label><input type="checkbox" checked>R 4.3 validation surfaced <code>inst/tinytest/test-router.R:91</code> using base <code>%||%</code> — fixed (<code>788df62</code>); first CI run surfaced macOS <code>ipc://</code> path-length failure in <code><a href="reference/serve.html">serve()</a></code> — fixed with <code>.ipc_tempfile()</code> (<code>7b4c88b</code>).</label></li>
+<li><label><input type="checkbox" checked><code>NEWS.md</code>, <code>cran-comments.md</code> and README updated for the release.</label></li>
 </ul></div>
 </div>
 
