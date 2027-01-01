@@ -1,10 +1,11 @@
 ## Resubmission
 
-This is a resubmission (version 0.3.0) adding validation schemas, OpenAPI 3.1
-generation, rate limiting and gzip compression middleware, together with the
-0.2.0 production hardening and performance/refactor work accumulated in `dev`
-and the pre-submission audit fixes (R 4.3 compatibility, stricter argument
-validation, multi-`Set-Cookie` headers, macOS IPC socket paths).
+This is a resubmission (version 0.3.1) adding validation schemas, OpenAPI 3.1
+generation, gzip compression and nginx rate limiting, together with the 0.2.0
+production hardening and performance/refactor work accumulated in `dev`, the
+pre-submission audit fixes (R 4.3 compatibility, stricter argument validation,
+multi-`Set-Cookie` headers, macOS IPC socket paths) and a simplification pass
+that removes rarely used RestRserve-derived helpers and dependencies.
 
 ## Test environments
 
@@ -23,10 +24,10 @@ validation, multi-`Set-Cookie` headers, macOS IPC socket paths).
 
 0 errors | 0 warnings | 0 notes
 
-(`R CMD check --as-cran --no-manual Ciro_0.3.0.tar.gz` on R 4.6.1 with
+(`R CMD check --as-cran --no-manual Ciro_0.3.1.tar.gz` on R 4.6.1 with
 `_R_CHECK_CRAN_INCOMING_REMOTE_=false` because the CRAN archive metadata
 endpoint timed out in the local network; local incoming feasibility checks
-passed. Full `NOT_CRAN=true` tinytest suite: 2546 assertions OK on R 4.6.1
+passed. Full `NOT_CRAN=true` tinytest suite: 2331 assertions OK on R 4.6.1
 and on R 4.3.3.)
 
 ## Notes

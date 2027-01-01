@@ -259,3 +259,47 @@ restored in `R/zzz.R` with an explanatory comment; `NAMESPACE` regenerated.
   (`788df62`); first CI run surfaced macOS `ipc://` path-length failure in `serve()` —
   fixed with `.ipc_tempfile()` (`7b4c88b`).
 - [x] `NEWS.md`, `cran-comments.md` and README updated for the release.
+
+---
+
+## Post-0.3.0 simplification pass (0.3.1) — DONE
+
+Executed on `dev` after `v0.3.0` was tagged and released (`main` untouched):
+
+- **A — dead code & dependencies**: removed `src/nonstd/` (unused),
+  `R/openapi.R` legacy helpers, `.etag_tokens`, `.accepts_encoding` /
+  `.parse_accept_encoding`, simplified `.openapi_plain`; replaced `uuid` with
+  internal `cpp_new_request_id()`; moved `AUDIT.md`/`UPGRADE-PLAN.md` to
+  `dev-notes/`.
+- **B — API simplification**: `HTTPError` methods compacted to one-line
+  definitions; removed `Response$set_response()`, `Request$accept_json` and
+  `Request$accept_xml`.
+- **D1 — low-ROI removals / RestRserve pattern replacements**:
+  - removed `AuthBackend`/`AuthBackendBasic`/`AuthBackendBearer`/
+    `AuthMiddleware` (replaced by guard recipes in the rewritten
+    `Authentication` vignette) and `RateLimitMiddleware` (nginx
+    `serve(rate_limit = )` remains);
+  - removed the `CiroServe` message bus (`Application$on_message()`,
+    `CiroServe$broadcast()`, `CiroServe$update_shared()`, worker pub/sub
+    socket; per-worker metrics IPC remains);
+  - removed `Application$add_swagger_ui()` and bundled Swagger UI assets
+    (`inst/swagger` keeps only `index.html`; `add_docs()` loads UI assets from
+    CDN and serves HTML from memory);
+  - removed the S4 `HTTPDate` class and `methods` dependency (internal
+    `.http_date_format()`/`.http_parse_date()` remain);
+  - removed `ContentHandlersFactory`; `EncodeDecodeMiddleware` now exposes
+    `set_encode()/get_encode()/set_decode()/get_decode()/reset()` directly
+    (`R/content_handlers.R` keeps plain helper functions);
+  - simplified `Logger` (single level table, same API), deduplicated the
+    response wire header builder (`Backend$response_wire_headers()`), dropped
+    `uuid`, `base64enc` and `methods` from Imports.
+- **Verification**: R 4.6.1 and R 4.3.3 full `NOT_CRAN=true` suites
+  (2,331 assertions OK); `R CMD check --as-cran --no-manual` Status OK;
+  source tarball 362 KB (was 801 KB); installed size 10.4 MB (down from 12.3;
+  remaining size is C++ DWARF debug info).
+- **Backlog (untouched)**: D3 measured performance simplifications
+  (`Ciro.runtime.traceback` expanded pipeline, string worker expressions,
+  handler env pruning, srcref scrubbing, C++ caches/fast-path mirror,
+  `cpp_sync_dispatch`) and C architecture items (plugins `attach()` removal,
+  unified dispatch, splitting `Application.R`/`serve.R`, `BackendNanonext`
+  refactor, single C++ router API).
