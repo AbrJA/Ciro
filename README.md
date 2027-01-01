@@ -17,7 +17,7 @@ functions receiving `Request` / `Response` objects.
 - ⚡ **Fast** — C++ router/parser with a single C++ fast path for sync requests
 - 🧵 **Async** — [`mirai`](https://github.com/r-lib/mirai) daemons or a local [`mizu`](https://github.com/shikokuchuo/mizu) shared-memory pool, plus micro-batching
 - 📡 **Streaming** — native SSE / NDJSON responses (`stream = TRUE`)
-- 🧩 **Batteries** — JSON Schema validation, OpenAPI 3.1 + Swagger/Redoc/RapiDoc, CORS, auth, rate limiting, gzip, ETag, static files, metrics
+- 🧩 **Batteries** — JSON Schema validation, OpenAPI 3.1 + Swagger/Redoc/RapiDoc, CORS, gzip, ETag, static files, metrics
 - 🚀 **Production** — multi-process `serve()` with nginx, graceful drain and health checks
 
 ```mermaid
@@ -156,8 +156,8 @@ handle$metrics(); handle$reload(); handle$stop()
 |---|---|
 | Static files | `app$add_static("/public", "path/to/dir")` |
 | CORS / ETag / gzip | `CORSMiddleware$new()`, `ETagMiddleware$new()`, `CompressionMiddleware$new()` |
-| Auth | `AuthMiddleware$new(AuthBackendBearer$new(fun), routes = "/admin")` |
-| Rate limit | `app$append_middleware(RateLimitMiddleware$new(limit = 100, window = 60))` |
+| Auth | `app$guard("auth", ...)` + `request$get_header("authorization")` (see `vignette("Authentication")`) |
+| Rate limit | `serve(app, rate_limit = list(rate = "100r/s", burst = 200L))` (nginx) |
 | Metrics | `app$add_metrics("/metrics")` (Prometheus; `format = "json"` also available) |
 | Request IDs | `Application$new(request_id = TRUE)` |
 | Route groups | `Router$new(prefix = "/api/v1")`, `app$mount(router)` |
@@ -209,7 +209,6 @@ Runnable examples: [`inst/examples`](https://github.com/AbrJA/Ciro/tree/main/ins
 - No public WebSocket route API yet (nanonext supports it at the lower layer).
 - Synchronous hot paths reuse internal `Request`/`Response` objects; copy values before scheduling `later()` callbacks in deferred handlers or stream producers.
 - `serve()` needs nginx for a single public port; `serve_background()` does not supervise workers continuously (use blocking `serve()` or `handle$reload()`).
-- IP-based rate limiting needs a trusted proxy or nginx (`X-Forwarded-For` + `trust_proxy = TRUE`).
 
 </details>
 

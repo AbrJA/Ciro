@@ -98,46 +98,6 @@ expect_equal(attr(f, "content-type"), "text/plain")
 out_print = capture.output(print(r_files))
 expect_true(any(grepl("Body Files", out_print, fixed = TRUE)))
 
-# --- Basic authentication edge cases and auth middleware matching ---
-basic_ok = function(user, password) identical(user, "user") && identical(password, "pa:ss")
-backend_basic = AuthBackendBasic$new(basic_ok)
-rq_basic = Request$new(headers = list(Authorization = paste(
-  "Basic", base64enc::base64encode(charToRaw("user:pa:ss"))
-)))
-rs_basic = Response$new()
-expect_true(backend_basic$authenticate(rq_basic, rs_basic))
-rq_empty_pass = Request$new(headers = list(Authorization = paste(
-  "Basic", base64enc::base64encode(charToRaw("user:"))
-)))
-backend_empty_pass = AuthBackendBasic$new(function(u, p) identical(u, "user") && identical(p, ""))
-expect_true(backend_empty_pass$authenticate(rq_empty_pass, Response$new()))
-rq_empty_header = Request$new(headers = list(Authorization = ""))
-e_empty = tryCatch(backend_basic$authenticate(rq_empty_header, Response$new()),
-                   error = function(e) e)
-expect_equal(e_empty$response$status_code, 401L)
-expect_equal(e_empty$response$headers[["WWW-Authenticate"]], "Basic realm=\"Restricted\"")
-
-backend_bearer = AuthBackendBearer$new(function(token) identical(token, "ok"))
-rq_bearer_empty = Request$new(headers = list(Authorization = "   "))
-e_bearer_empty = tryCatch(backend_bearer$authenticate(rq_bearer_empty, Response$new()),
-                          error = function(e) e)
-expect_equal(e_bearer_empty$response$headers[["WWW-Authenticate"]], "Bearer")
-
-app_auth_mw = Application$new(middleware = list(
-  EncodeDecodeMiddleware$new(),
-  AuthMiddleware$new(AuthBackendBasic$new(function(u, p) identical(u, "u") && identical(p, "p")),
-                     routes = "/secure/", match = "exact")
-))
-app_auth_mw$logger$set_log_level("off")
-app_auth_mw$add_get("/secure", function(.req, .res) .res$text("ok"))
-app_auth_mw$add_get("/secure/extra", function(.req, .res) .res$text("extra"))
-r_mw1 = app_auth_mw$process_request(Request$new(path = "/secure"))
-expect_equal(r_mw1$status_code, 401L)
-r_mw2 = app_auth_mw$process_request(Request$new(path = "/secure/"))
-expect_equal(r_mw2$status_code, 401L)
-r_mw3 = app_auth_mw$process_request(Request$new(path = "/secure/extra"))
-expect_equal(r_mw3$status_code, 200L)
-
 # --- guard must fail closed on non-TRUE returns ---
 app_guard = Application$new(content_type = "application/json")
 app_guard$logger$set_log_level("off")
@@ -150,11 +110,11 @@ app_guard$add_get("/guarded", function(.req, .res) .res$json(list(ok = TRUE)),
 expect_equal(app_guard$process_request(Request$new(path = "/guarded"))$status_code, 403L)
 
 # --- ContentHandlers form encoding with charset ---
-factory = Ciro:::ContentHandlersFactory$new()
-dec = factory$get_decode("application/x-www-form-urlencoded; charset=UTF-8")
+mw_ch = EncodeDecodeMiddleware$new()
+dec = mw_ch$get_decode("application/x-www-form-urlencoded; charset=UTF-8")
 expect_true(identical(dec, identity))
-expect_error(factory$get_decode("multipart/form-datax"))
-expect_true(is.raw(factory$get_encode("application/json; charset=bad")(list(a = 1))))
+expect_error(mw_ch$get_decode("multipart/form-datax"))
+expect_true(is.raw(mw_ch$get_encode("application/json; charset=bad")(list(a = 1))))
 
 # --- HTTPError helpers ---
 expect_equal(HTTPError$error(404L)$body, list(error = "404 Not Found"))
@@ -174,12 +134,6 @@ try_err = try(stop("boom"), silent = TRUE)
 tb = Ciro:::get_traceback(try_err)
 expect_equal(tb$error, "boom")
 expect_true(is.character(tb$call))
-
-# --- OpenAPI helpers ---
-expect_equal(Ciro:::openapi_contact(email = "a@b.com")$email, "a@b.com")
-expect_equal(Ciro:::openapi_license(url = "https://example.com")$url, "https://example.com")
-srv = Ciro:::openapi_server(variables = list(env = list(default = "prod")))
-expect_equal(srv$variables$env$default, "prod")
 
 # --- Router matching, normalization and cycles ---
 PathRouter_cls = Ciro:::PathRouter
@@ -296,8 +250,6 @@ expect_false(r_etag_err2$has_header("ETag"))
 
 # --- CiroServe handle error paths ---
 h_empty = CiroServe$new(pids = integer(0), ports = integer(0))
-expect_error(h_empty$broadcast("x"), "not available")
-expect_error(h_empty$update_shared("x", 1), "not available")
 expect_error(h_empty$reload(), "not available")
 expect_error(h_empty$stop(timeout = -1))
 m_empty = h_empty$metrics(timeout = 0)
@@ -367,7 +319,6 @@ r_range = Response$new()
 expect_error(Response$new(status_code = 600L))
 expect_error(r_range$set_status_code(600L))
 expect_error(r_range$set_status_code(99L))
-expect_error(r_range$set_response(600L, "x"))
 r_range$set_status_code(599L)
 expect_equal(r_range$status_code, 599L)
 r_204 = Response$new(body = "ignored", content_type = "text/plain", status_code = 204L)
@@ -387,13 +338,6 @@ expect_length(wire_304$body, 0L)
 r_200_empty = Response$new(body = NULL, content_type = "text/plain", status_code = 200L)
 wire_200_empty = backend_test$convert_response(r_200_empty)
 expect_equal(wire_200_empty$headers[["Content-Length"]], "0")
-
-backend_realm = AuthBackendBasic$new(function(u, p) FALSE, realm = "Admin Area")
-e_realm = tryCatch(backend_realm$authenticate(Request$new(), Response$new()),
-                   error = function(e) e)
-expect_equal(e_realm$response$headers[["WWW-Authenticate"]],
-             "Basic realm=\"Admin Area\"")
-
 
 # --- app$request() in-memory helper ---
 app_req = Application$new(content_type = "application/json")

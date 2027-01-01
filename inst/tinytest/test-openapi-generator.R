@@ -155,7 +155,7 @@ expect_true(inherits(app_ep$add_docs("/docs", ui = "redoc",
 rs_docs = app_ep$request("GET", "/docs")
 expect_equal(rs_docs$status_code, 200L)
 expect_equal(rs_docs$content_type, "text/html")
-expect_true(grepl("/spec.json", paste(readLines(rs_docs$body), collapse = "\n"),
+expect_true(grepl("/spec.json", paste(as.character(rs_docs$body), collapse = "\n"),
                   fixed = TRUE))
 expect_true(inherits(app_ep$add_docs("/docs-rapidoc", ui = "rapidoc",
                                      path_openapi = "/spec.json"), "Application"))

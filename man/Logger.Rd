@@ -16,9 +16,6 @@ logger$info("hello world")
 logger$info("", context = list(message = "hello world", code = 0L))
 
 }
-\seealso{
-The \code{lgr} package's Logger class (drop-in compatible)
-}
 \section{Public fields}{
   \if{html}{\out{<div class="r6-fields">}}
   \describe{
@@ -65,9 +62,9 @@ paths to avoid calling \code{enabled()}.}
       \item{\code{level}}{Log level. Allowed values: info, fatal, error, warn, debug,
 trace, off, all.}
       \item{\code{name}}{Logger name.}
-      \item{\code{printer}}{Logger with sink defined by \code{printer} function.
-It should have signature \verb{function(timestamp, level, logger_name, pid, message)}.
-By default when \code{printer = NULL} logger writes message in JSON format to \code{stdout}.}
+      \item{\code{printer}}{Optional printer function with signature
+\verb{function(timestamp, level, logger_name, pid, message, ...)}.
+When \code{NULL} messages are written as JSON lines to stdout.}
     }
     \if{html}{\out{</div>}}
   }
@@ -150,7 +147,7 @@ trace, off, all.}
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{FUN}}{Printer function. Should be a function with 6 formal arguments:
+      \item{\code{FUN}}{Printer function with 6 formal arguments:
 timestamp, level, logger_name, pid, message and \code{...}.}
     }
     \if{html}{\out{</div>}}
@@ -171,7 +168,7 @@ timestamp, level, logger_name, pid, message and \code{...}.}
     \if{html}{\out{<div class="arguments">}}
     \describe{
       \item{\code{msg}}{Log message.}
-      \item{\code{...}}{Additionals params.}
+      \item{\code{...}}{Additional params.}
     }
     \if{html}{\out{</div>}}
   }
@@ -191,7 +188,7 @@ timestamp, level, logger_name, pid, message and \code{...}.}
     \if{html}{\out{<div class="arguments">}}
     \describe{
       \item{\code{msg}}{Log message.}
-      \item{\code{...}}{Additionals params.}
+      \item{\code{...}}{Additional params.}
     }
     \if{html}{\out{</div>}}
   }
@@ -211,7 +208,7 @@ timestamp, level, logger_name, pid, message and \code{...}.}
     \if{html}{\out{<div class="arguments">}}
     \describe{
       \item{\code{msg}}{Log message.}
-      \item{\code{...}}{Additionals params.}
+      \item{\code{...}}{Additional params.}
     }
     \if{html}{\out{</div>}}
   }
@@ -231,7 +228,7 @@ timestamp, level, logger_name, pid, message and \code{...}.}
     \if{html}{\out{<div class="arguments">}}
     \describe{
       \item{\code{msg}}{Log message.}
-      \item{\code{...}}{Additionals params.}
+      \item{\code{...}}{Additional params.}
     }
     \if{html}{\out{</div>}}
   }
@@ -251,7 +248,7 @@ timestamp, level, logger_name, pid, message and \code{...}.}
     \if{html}{\out{<div class="arguments">}}
     \describe{
       \item{\code{msg}}{Log message.}
-      \item{\code{...}}{Additionals params.}
+      \item{\code{...}}{Additional params.}
     }
     \if{html}{\out{</div>}}
   }
@@ -271,7 +268,7 @@ timestamp, level, logger_name, pid, message and \code{...}.}
     \if{html}{\out{<div class="arguments">}}
     \describe{
       \item{\code{msg}}{Log message.}
-      \item{\code{...}}{Additionals params.}
+      \item{\code{...}}{Additional params.}
     }
     \if{html}{\out{</div>}}
   }

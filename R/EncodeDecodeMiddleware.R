@@ -7,25 +7,22 @@
 #' @export
 #'
 #' @seealso
-#' [Middleware] [Application] [ContentHandlers]
+#' [Middleware] [Application]
+#'
+#' @examples
+#' mw = EncodeDecodeMiddleware$new()
+#' mw$get_encode("application/json")(list(ok = TRUE))
+#' mw$set_encode("text/csv", function(x) paste(x, collapse = "\n"))
 #'
 EncodeDecodeMiddleware = R6::R6Class(
   classname = "EncodeDecodeMiddleware",
   inherit = Middleware,
   public = list(
-    #' @field ContentHandlers Class which controls how Ciro encodes and
-    #'   decodes different content types. See [ContentHandlers] for documentation.
-    #'   User can add new encoding and decoding methods for new content types
-    #'   using `set_encode` and `set_decode` methods.\cr
-    #'   In theory user can replace it with his own class
-    #'   (see `Ciro:::ContentHandlersFactory`). However we believe that in
-    #'   the majority of the cases using [ContentHandlers] will be enough.
-    ContentHandlers = NULL,
     #' @description
     #' Creates EncodeDecodeMiddleware middleware object.
     #' @param id Middleware id.
     initialize = function(id = "EncodeDecodeMiddleware") {
-      self$ContentHandlers = ContentHandlersFactory$new()
+      private$ch = .new_content_handlers()
       self$id = id
 
       self$process_request = function(request, response) {
@@ -46,7 +43,7 @@ EncodeDecodeMiddleware = R6::R6Class(
         }
         decode = request$decode
         if (!is.function(decode)) {
-          decode = self$ContentHandlers$get_decode(content_type = request$content_type)
+          decode = self$get_decode(request$content_type)
         }
         request$body = decode(body)
         invisible(TRUE)
@@ -83,7 +80,7 @@ EncodeDecodeMiddleware = R6::R6Class(
 
         if (!is_string(response$body)) {
           if (!is.function(encode)) {
-            encode = self$ContentHandlers$get_encode(response$content_type)
+            encode = self$get_encode(response$content_type)
           }
           response$body = encode(response$body)
         } else {
@@ -93,13 +90,55 @@ EncodeDecodeMiddleware = R6::R6Class(
             # do nothing - body is considered as file path
           } else {
             if (!is.function(encode)) {
-              encode = self$ContentHandlers$get_encode(response$content_type)
+              encode = self$get_encode(response$content_type)
             }
             response$body = encode(response$body)
           }
         }
         invisible(TRUE)
       }
+    },
+    #' @description
+    #' Register an encoder function for a content type.
+    #' @param content_type MIME type.
+    #' @param FUN Function to encode response bodies.
+    #' @return `self` invisibly.
+    set_encode = function(content_type, FUN) {
+      .ch_set_encode(private$ch, content_type, FUN)
+      invisible(self)
+    },
+    #' @description
+    #' Get the encoder function for a content type.
+    #' @param content_type MIME type.
+    #' @return Encoder function.
+    get_encode = function(content_type) {
+      .ch_get_encode(private$ch, content_type)
+    },
+    #' @description
+    #' Register a decoder function for a content type.
+    #' @param content_type MIME type.
+    #' @param FUN Function to decode request bodies.
+    #' @return `self` invisibly.
+    set_decode = function(content_type, FUN) {
+      .ch_set_decode(private$ch, content_type, FUN)
+      invisible(self)
+    },
+    #' @description
+    #' Get the decoder function for a content type.
+    #' @param content_type MIME type.
+    #' @return Decoder function.
+    get_decode = function(content_type) {
+      .ch_get_decode(private$ch, content_type)
+    },
+    #' @description
+    #' Reset content handlers to the Ciro defaults.
+    #' @return `self` invisibly.
+    reset = function() {
+      .ch_reset(private$ch)
+      invisible(self)
     }
+  ),
+  private = list(
+    ch = NULL
   )
 )

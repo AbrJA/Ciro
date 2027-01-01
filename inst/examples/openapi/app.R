@@ -45,12 +45,10 @@ app$add_openapi(
 )
 
 # see details on https://swagger.io/open-source/swagger-ui/
-app$add_swagger_ui(
+app$add_docs(
   path = "/swagger",
-  path_openapi = "/openapi.yaml",
-  path_swagger_assets = "/swagger/assets/",
-  file_path = tempfile(fileext = ".html"),
-  use_cdn = FALSE
+  ui = "swagger",
+  path_openapi = "/openapi.yaml"
 )
 
 # see details on https://github.com/Redocly/redoc

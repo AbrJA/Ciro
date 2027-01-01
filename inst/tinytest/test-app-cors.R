@@ -1,4 +1,4 @@
-# Test AuthMiddleware class
+# Test CORS middleware
 
 app = ex_app("cors")
 rq = Request$new(path = "/cors", headers = list("Access-Control-Request-Method" = "POST"), method = "OPTIONS")

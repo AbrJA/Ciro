@@ -80,12 +80,11 @@ A \code{CiroServe} handle.
 \description{
 Starts the same worker processes and optional nginx proxy as \code{\link[=serve]{serve()}}, but
 returns immediately with a live \code{CiroServe} handle (\verb{$pids}, \verb{$stop()},
-\verb{$metrics()}, \verb{$broadcast()}, \verb{$update_shared()}). Intended for tests,
-programmatic orchestration, metrics collection and hot reload from the same
-R process.
+\verb{$metrics()}, \verb{$reload()}). Intended for tests, programmatic orchestration,
+metrics collection and hot reload from the same R process.
 
 The parent R process must stay alive while the server runs: it holds the
-worker message bus and shared memory references. Background handles do not
+worker metrics IPC sockets and other references. Background handles do not
 automatically supervise or rolling-restart workers; use blocking \code{\link[=serve]{serve()}}
 in production or an external process supervisor. For explicit worker
 replacement use \code{handle$reload()} (restarts workers one by one).

@@ -192,7 +192,7 @@ also the errors format produced by Ciro. Same holds for
 \if{html}{\out{<a id="method-HTTPError-bad_request"></a>}}
 \if{latex}{\out{\hypertarget{method-HTTPError-bad_request}{}}}
 \subsection{\code{HTTPError$bad_request()}}{
-  Generates corresponding http error.
+  Generate 400 Bad Request response.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HTTPError$bad_request(...)}
@@ -201,12 +201,9 @@ also the errors format produced by Ciro. Same holds for
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{...}}{Additional named arguments which will be passed to \code{Response$new()}.}
+      \item{\code{...}}{Passed to \link{Response}\verb{$new()}.}
     }
     \if{html}{\out{</div>}}
-  }
-  \subsection{Returns}{
-    \link{Response} object.
   }
 }
 
@@ -214,7 +211,7 @@ also the errors format produced by Ciro. Same holds for
 \if{html}{\out{<a id="method-HTTPError-unauthorized"></a>}}
 \if{latex}{\out{\hypertarget{method-HTTPError-unauthorized}{}}}
 \subsection{\code{HTTPError$unauthorized()}}{
-  Generates corresponding http error.
+  Generate 401 Unauthorized response.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HTTPError$unauthorized(...)}
@@ -223,12 +220,9 @@ also the errors format produced by Ciro. Same holds for
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{...}}{Additional named arguments which will be passed to \code{Response$new()}.}
+      \item{\code{...}}{Passed to \link{Response}\verb{$new()}.}
     }
     \if{html}{\out{</div>}}
-  }
-  \subsection{Returns}{
-    \link{Response} object.
   }
 }
 
@@ -236,7 +230,7 @@ also the errors format produced by Ciro. Same holds for
 \if{html}{\out{<a id="method-HTTPError-forbidden"></a>}}
 \if{latex}{\out{\hypertarget{method-HTTPError-forbidden}{}}}
 \subsection{\code{HTTPError$forbidden()}}{
-  Generates corresponding http error.
+  Generate 403 Forbidden response.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HTTPError$forbidden(...)}
@@ -245,12 +239,9 @@ also the errors format produced by Ciro. Same holds for
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{...}}{Additional named arguments which will be passed to \code{Response$new()}.}
+      \item{\code{...}}{Passed to \link{Response}\verb{$new()}.}
     }
     \if{html}{\out{</div>}}
-  }
-  \subsection{Returns}{
-    \link{Response} object.
   }
 }
 
@@ -258,7 +249,7 @@ also the errors format produced by Ciro. Same holds for
 \if{html}{\out{<a id="method-HTTPError-not_found"></a>}}
 \if{latex}{\out{\hypertarget{method-HTTPError-not_found}{}}}
 \subsection{\code{HTTPError$not_found()}}{
-  Generates corresponding http error.
+  Generate 404 Not Found response.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HTTPError$not_found(...)}
@@ -267,12 +258,9 @@ also the errors format produced by Ciro. Same holds for
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{...}}{Additional named arguments which will be passed to \code{Response$new()}.}
+      \item{\code{...}}{Passed to \link{Response}\verb{$new()}.}
     }
     \if{html}{\out{</div>}}
-  }
-  \subsection{Returns}{
-    \link{Response} object.
   }
 }
 
@@ -280,7 +268,7 @@ also the errors format produced by Ciro. Same holds for
 \if{html}{\out{<a id="method-HTTPError-method_not_allowed"></a>}}
 \if{latex}{\out{\hypertarget{method-HTTPError-method_not_allowed}{}}}
 \subsection{\code{HTTPError$method_not_allowed()}}{
-  Generates corresponding http error.
+  Generate 405 Method Not Allowed response.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HTTPError$method_not_allowed(...)}
@@ -289,12 +277,9 @@ also the errors format produced by Ciro. Same holds for
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{...}}{Additional named arguments which will be passed to \code{Response$new()}.}
+      \item{\code{...}}{Passed to \link{Response}\verb{$new()}.}
     }
     \if{html}{\out{</div>}}
-  }
-  \subsection{Returns}{
-    \link{Response} object.
   }
 }
 
@@ -302,7 +287,7 @@ also the errors format produced by Ciro. Same holds for
 \if{html}{\out{<a id="method-HTTPError-not_acceptable"></a>}}
 \if{latex}{\out{\hypertarget{method-HTTPError-not_acceptable}{}}}
 \subsection{\code{HTTPError$not_acceptable()}}{
-  Generates corresponding http error.
+  Generate 406 Not Acceptable response.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HTTPError$not_acceptable(...)}
@@ -311,12 +296,9 @@ also the errors format produced by Ciro. Same holds for
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{...}}{Additional named arguments which will be passed to \code{Response$new()}.}
+      \item{\code{...}}{Passed to \link{Response}\verb{$new()}.}
     }
     \if{html}{\out{</div>}}
-  }
-  \subsection{Returns}{
-    \link{Response} object.
   }
 }
 
@@ -324,7 +306,7 @@ also the errors format produced by Ciro. Same holds for
 \if{html}{\out{<a id="method-HTTPError-conflict"></a>}}
 \if{latex}{\out{\hypertarget{method-HTTPError-conflict}{}}}
 \subsection{\code{HTTPError$conflict()}}{
-  Generates corresponding http error.
+  Generate 409 Conflict response.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HTTPError$conflict(...)}
@@ -333,12 +315,9 @@ also the errors format produced by Ciro. Same holds for
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{...}}{Additional named arguments which will be passed to \code{Response$new()}.}
+      \item{\code{...}}{Passed to \link{Response}\verb{$new()}.}
     }
     \if{html}{\out{</div>}}
-  }
-  \subsection{Returns}{
-    \link{Response} object.
   }
 }
 
@@ -346,7 +325,7 @@ also the errors format produced by Ciro. Same holds for
 \if{html}{\out{<a id="method-HTTPError-gone"></a>}}
 \if{latex}{\out{\hypertarget{method-HTTPError-gone}{}}}
 \subsection{\code{HTTPError$gone()}}{
-  Generates corresponding http error.
+  Generate 410 Gone response.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HTTPError$gone(...)}
@@ -355,12 +334,9 @@ also the errors format produced by Ciro. Same holds for
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{...}}{Additional named arguments which will be passed to \code{Response$new()}.}
+      \item{\code{...}}{Passed to \link{Response}\verb{$new()}.}
     }
     \if{html}{\out{</div>}}
-  }
-  \subsection{Returns}{
-    \link{Response} object.
   }
 }
 
@@ -368,7 +344,7 @@ also the errors format produced by Ciro. Same holds for
 \if{html}{\out{<a id="method-HTTPError-length_required"></a>}}
 \if{latex}{\out{\hypertarget{method-HTTPError-length_required}{}}}
 \subsection{\code{HTTPError$length_required()}}{
-  Generates corresponding http error.
+  Generate 411 Length Required response.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HTTPError$length_required(...)}
@@ -377,12 +353,9 @@ also the errors format produced by Ciro. Same holds for
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{...}}{Additional named arguments which will be passed to \code{Response$new()}.}
+      \item{\code{...}}{Passed to \link{Response}\verb{$new()}.}
     }
     \if{html}{\out{</div>}}
-  }
-  \subsection{Returns}{
-    \link{Response} object.
   }
 }
 
@@ -390,7 +363,7 @@ also the errors format produced by Ciro. Same holds for
 \if{html}{\out{<a id="method-HTTPError-precondition_failed"></a>}}
 \if{latex}{\out{\hypertarget{method-HTTPError-precondition_failed}{}}}
 \subsection{\code{HTTPError$precondition_failed()}}{
-  Generates corresponding http error.
+  Generate 412 Precondition Failed response.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HTTPError$precondition_failed(...)}
@@ -399,12 +372,9 @@ also the errors format produced by Ciro. Same holds for
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{...}}{Additional named arguments which will be passed to \code{Response$new()}.}
+      \item{\code{...}}{Passed to \link{Response}\verb{$new()}.}
     }
     \if{html}{\out{</div>}}
-  }
-  \subsection{Returns}{
-    \link{Response} object.
   }
 }
 
@@ -412,7 +382,7 @@ also the errors format produced by Ciro. Same holds for
 \if{html}{\out{<a id="method-HTTPError-payload_too_large"></a>}}
 \if{latex}{\out{\hypertarget{method-HTTPError-payload_too_large}{}}}
 \subsection{\code{HTTPError$payload_too_large()}}{
-  Generates corresponding http error.
+  Generate 413 Payload Too Large response.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HTTPError$payload_too_large(...)}
@@ -421,12 +391,9 @@ also the errors format produced by Ciro. Same holds for
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{...}}{Additional named arguments which will be passed to \code{Response$new()}.}
+      \item{\code{...}}{Passed to \link{Response}\verb{$new()}.}
     }
     \if{html}{\out{</div>}}
-  }
-  \subsection{Returns}{
-    \link{Response} object.
   }
 }
 
@@ -434,7 +401,7 @@ also the errors format produced by Ciro. Same holds for
 \if{html}{\out{<a id="method-HTTPError-uri_too_long"></a>}}
 \if{latex}{\out{\hypertarget{method-HTTPError-uri_too_long}{}}}
 \subsection{\code{HTTPError$uri_too_long()}}{
-  Generates corresponding http error.
+  Generate 414 URI Too Long response.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HTTPError$uri_too_long(...)}
@@ -443,12 +410,9 @@ also the errors format produced by Ciro. Same holds for
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{...}}{Additional named arguments which will be passed to \code{Response$new()}.}
+      \item{\code{...}}{Passed to \link{Response}\verb{$new()}.}
     }
     \if{html}{\out{</div>}}
-  }
-  \subsection{Returns}{
-    \link{Response} object.
   }
 }
 
@@ -456,7 +420,7 @@ also the errors format produced by Ciro. Same holds for
 \if{html}{\out{<a id="method-HTTPError-unsupported_media_type"></a>}}
 \if{latex}{\out{\hypertarget{method-HTTPError-unsupported_media_type}{}}}
 \subsection{\code{HTTPError$unsupported_media_type()}}{
-  Generates corresponding http error.
+  Generate 415 Unsupported Media Type response.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HTTPError$unsupported_media_type(...)}
@@ -465,12 +429,9 @@ also the errors format produced by Ciro. Same holds for
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{...}}{Additional named arguments which will be passed to \code{Response$new()}.}
+      \item{\code{...}}{Passed to \link{Response}\verb{$new()}.}
     }
     \if{html}{\out{</div>}}
-  }
-  \subsection{Returns}{
-    \link{Response} object.
   }
 }
 
@@ -478,7 +439,7 @@ also the errors format produced by Ciro. Same holds for
 \if{html}{\out{<a id="method-HTTPError-range_not_satisfiable"></a>}}
 \if{latex}{\out{\hypertarget{method-HTTPError-range_not_satisfiable}{}}}
 \subsection{\code{HTTPError$range_not_satisfiable()}}{
-  Generates corresponding http error.
+  Generate 416 Range Not Satisfiable response.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HTTPError$range_not_satisfiable(...)}
@@ -487,12 +448,9 @@ also the errors format produced by Ciro. Same holds for
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{...}}{Additional named arguments which will be passed to \code{Response$new()}.}
+      \item{\code{...}}{Passed to \link{Response}\verb{$new()}.}
     }
     \if{html}{\out{</div>}}
-  }
-  \subsection{Returns}{
-    \link{Response} object.
   }
 }
 
@@ -500,7 +458,7 @@ also the errors format produced by Ciro. Same holds for
 \if{html}{\out{<a id="method-HTTPError-unprocessable_entity"></a>}}
 \if{latex}{\out{\hypertarget{method-HTTPError-unprocessable_entity}{}}}
 \subsection{\code{HTTPError$unprocessable_entity()}}{
-  Generates corresponding http error.
+  Generate 422 Unprocessable Entity response.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HTTPError$unprocessable_entity(...)}
@@ -509,12 +467,9 @@ also the errors format produced by Ciro. Same holds for
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{...}}{Additional named arguments which will be passed to \code{Response$new()}.}
+      \item{\code{...}}{Passed to \link{Response}\verb{$new()}.}
     }
     \if{html}{\out{</div>}}
-  }
-  \subsection{Returns}{
-    \link{Response} object.
   }
 }
 
@@ -522,7 +477,7 @@ also the errors format produced by Ciro. Same holds for
 \if{html}{\out{<a id="method-HTTPError-locked"></a>}}
 \if{latex}{\out{\hypertarget{method-HTTPError-locked}{}}}
 \subsection{\code{HTTPError$locked()}}{
-  Generates corresponding http error.
+  Generate 423 Locked response.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HTTPError$locked(...)}
@@ -531,12 +486,9 @@ also the errors format produced by Ciro. Same holds for
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{...}}{Additional named arguments which will be passed to \code{Response$new()}.}
+      \item{\code{...}}{Passed to \link{Response}\verb{$new()}.}
     }
     \if{html}{\out{</div>}}
-  }
-  \subsection{Returns}{
-    \link{Response} object.
   }
 }
 
@@ -544,7 +496,7 @@ also the errors format produced by Ciro. Same holds for
 \if{html}{\out{<a id="method-HTTPError-failed_dependency"></a>}}
 \if{latex}{\out{\hypertarget{method-HTTPError-failed_dependency}{}}}
 \subsection{\code{HTTPError$failed_dependency()}}{
-  Generates corresponding http error.
+  Generate 424 Failed Dependency response.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HTTPError$failed_dependency(...)}
@@ -553,12 +505,9 @@ also the errors format produced by Ciro. Same holds for
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{...}}{Additional named arguments which will be passed to \code{Response$new()}.}
+      \item{\code{...}}{Passed to \link{Response}\verb{$new()}.}
     }
     \if{html}{\out{</div>}}
-  }
-  \subsection{Returns}{
-    \link{Response} object.
   }
 }
 
@@ -566,7 +515,7 @@ also the errors format produced by Ciro. Same holds for
 \if{html}{\out{<a id="method-HTTPError-precondition_required"></a>}}
 \if{latex}{\out{\hypertarget{method-HTTPError-precondition_required}{}}}
 \subsection{\code{HTTPError$precondition_required()}}{
-  Generates corresponding http error.
+  Generate 428 Precondition Required response.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HTTPError$precondition_required(...)}
@@ -575,12 +524,9 @@ also the errors format produced by Ciro. Same holds for
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{...}}{Additional named arguments which will be passed to \code{Response$new()}.}
+      \item{\code{...}}{Passed to \link{Response}\verb{$new()}.}
     }
     \if{html}{\out{</div>}}
-  }
-  \subsection{Returns}{
-    \link{Response} object.
   }
 }
 
@@ -588,7 +534,7 @@ also the errors format produced by Ciro. Same holds for
 \if{html}{\out{<a id="method-HTTPError-too_many_requests"></a>}}
 \if{latex}{\out{\hypertarget{method-HTTPError-too_many_requests}{}}}
 \subsection{\code{HTTPError$too_many_requests()}}{
-  Generates corresponding http error.
+  Generate 429 Too Many Requests response.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HTTPError$too_many_requests(...)}
@@ -597,12 +543,9 @@ also the errors format produced by Ciro. Same holds for
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{...}}{Additional named arguments which will be passed to \code{Response$new()}.}
+      \item{\code{...}}{Passed to \link{Response}\verb{$new()}.}
     }
     \if{html}{\out{</div>}}
-  }
-  \subsection{Returns}{
-    \link{Response} object.
   }
 }
 
@@ -610,7 +553,7 @@ also the errors format produced by Ciro. Same holds for
 \if{html}{\out{<a id="method-HTTPError-request_header_fields_too_large"></a>}}
 \if{latex}{\out{\hypertarget{method-HTTPError-request_header_fields_too_large}{}}}
 \subsection{\code{HTTPError$request_header_fields_too_large()}}{
-  Generates corresponding http error.
+  Generate 431 Request Header Fields Too Large response.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HTTPError$request_header_fields_too_large(...)}
@@ -619,12 +562,9 @@ also the errors format produced by Ciro. Same holds for
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{...}}{Additional named arguments which will be passed to \code{Response$new()}.}
+      \item{\code{...}}{Passed to \link{Response}\verb{$new()}.}
     }
     \if{html}{\out{</div>}}
-  }
-  \subsection{Returns}{
-    \link{Response} object.
   }
 }
 
@@ -632,7 +572,7 @@ also the errors format produced by Ciro. Same holds for
 \if{html}{\out{<a id="method-HTTPError-unavailable_for_legal_reasons"></a>}}
 \if{latex}{\out{\hypertarget{method-HTTPError-unavailable_for_legal_reasons}{}}}
 \subsection{\code{HTTPError$unavailable_for_legal_reasons()}}{
-  Generates corresponding http error.
+  Generate 451 Unavailable For Legal Reasons response.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HTTPError$unavailable_for_legal_reasons(...)}
@@ -641,12 +581,9 @@ also the errors format produced by Ciro. Same holds for
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{...}}{Additional named arguments which will be passed to \code{Response$new()}.}
+      \item{\code{...}}{Passed to \link{Response}\verb{$new()}.}
     }
     \if{html}{\out{</div>}}
-  }
-  \subsection{Returns}{
-    \link{Response} object.
   }
 }
 
@@ -654,7 +591,7 @@ also the errors format produced by Ciro. Same holds for
 \if{html}{\out{<a id="method-HTTPError-internal_server_error"></a>}}
 \if{latex}{\out{\hypertarget{method-HTTPError-internal_server_error}{}}}
 \subsection{\code{HTTPError$internal_server_error()}}{
-  Generates corresponding http error.
+  Generate 500 Internal Server Error response.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HTTPError$internal_server_error(...)}
@@ -663,12 +600,9 @@ also the errors format produced by Ciro. Same holds for
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{...}}{Additional named arguments which will be passed to \code{Response$new()}.}
+      \item{\code{...}}{Passed to \link{Response}\verb{$new()}.}
     }
     \if{html}{\out{</div>}}
-  }
-  \subsection{Returns}{
-    \link{Response} object.
   }
 }
 
@@ -676,7 +610,7 @@ also the errors format produced by Ciro. Same holds for
 \if{html}{\out{<a id="method-HTTPError-not_implemented"></a>}}
 \if{latex}{\out{\hypertarget{method-HTTPError-not_implemented}{}}}
 \subsection{\code{HTTPError$not_implemented()}}{
-  Generates corresponding http error.
+  Generate 501 Not Implemented response.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HTTPError$not_implemented(...)}
@@ -685,12 +619,9 @@ also the errors format produced by Ciro. Same holds for
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{...}}{Additional named arguments which will be passed to \code{Response$new()}.}
+      \item{\code{...}}{Passed to \link{Response}\verb{$new()}.}
     }
     \if{html}{\out{</div>}}
-  }
-  \subsection{Returns}{
-    \link{Response} object.
   }
 }
 
@@ -698,7 +629,7 @@ also the errors format produced by Ciro. Same holds for
 \if{html}{\out{<a id="method-HTTPError-bad_gateway"></a>}}
 \if{latex}{\out{\hypertarget{method-HTTPError-bad_gateway}{}}}
 \subsection{\code{HTTPError$bad_gateway()}}{
-  Generates corresponding http error.
+  Generate 502 Bad Gateway response.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HTTPError$bad_gateway(...)}
@@ -707,12 +638,9 @@ also the errors format produced by Ciro. Same holds for
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{...}}{Additional named arguments which will be passed to \code{Response$new()}.}
+      \item{\code{...}}{Passed to \link{Response}\verb{$new()}.}
     }
     \if{html}{\out{</div>}}
-  }
-  \subsection{Returns}{
-    \link{Response} object.
   }
 }
 
@@ -720,7 +648,7 @@ also the errors format produced by Ciro. Same holds for
 \if{html}{\out{<a id="method-HTTPError-service_unavailable"></a>}}
 \if{latex}{\out{\hypertarget{method-HTTPError-service_unavailable}{}}}
 \subsection{\code{HTTPError$service_unavailable()}}{
-  Generates corresponding http error.
+  Generate 503 Service Unavailable response.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HTTPError$service_unavailable(...)}
@@ -729,12 +657,9 @@ also the errors format produced by Ciro. Same holds for
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{...}}{Additional named arguments which will be passed to \code{Response$new()}.}
+      \item{\code{...}}{Passed to \link{Response}\verb{$new()}.}
     }
     \if{html}{\out{</div>}}
-  }
-  \subsection{Returns}{
-    \link{Response} object.
   }
 }
 
@@ -742,7 +667,7 @@ also the errors format produced by Ciro. Same holds for
 \if{html}{\out{<a id="method-HTTPError-gateway_timeout"></a>}}
 \if{latex}{\out{\hypertarget{method-HTTPError-gateway_timeout}{}}}
 \subsection{\code{HTTPError$gateway_timeout()}}{
-  Generates corresponding http error.
+  Generate 504 Gateway Timeout response.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HTTPError$gateway_timeout(...)}
@@ -751,12 +676,9 @@ also the errors format produced by Ciro. Same holds for
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{...}}{Additional named arguments which will be passed to \code{Response$new()}.}
+      \item{\code{...}}{Passed to \link{Response}\verb{$new()}.}
     }
     \if{html}{\out{</div>}}
-  }
-  \subsection{Returns}{
-    \link{Response} object.
   }
 }
 
@@ -764,7 +686,7 @@ also the errors format produced by Ciro. Same holds for
 \if{html}{\out{<a id="method-HTTPError-version_not_supported"></a>}}
 \if{latex}{\out{\hypertarget{method-HTTPError-version_not_supported}{}}}
 \subsection{\code{HTTPError$version_not_supported()}}{
-  Generates corresponding http error.
+  Generate 505 HTTP Version Not Supported response.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HTTPError$version_not_supported(...)}
@@ -773,12 +695,9 @@ also the errors format produced by Ciro. Same holds for
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{...}}{Additional named arguments which will be passed to \code{Response$new()}.}
+      \item{\code{...}}{Passed to \link{Response}\verb{$new()}.}
     }
     \if{html}{\out{</div>}}
-  }
-  \subsection{Returns}{
-    \link{Response} object.
   }
 }
 
@@ -786,7 +705,7 @@ also the errors format produced by Ciro. Same holds for
 \if{html}{\out{<a id="method-HTTPError-insufficient_storage"></a>}}
 \if{latex}{\out{\hypertarget{method-HTTPError-insufficient_storage}{}}}
 \subsection{\code{HTTPError$insufficient_storage()}}{
-  Generates corresponding http error.
+  Generate 507 Insufficient Storage response.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HTTPError$insufficient_storage(...)}
@@ -795,12 +714,9 @@ also the errors format produced by Ciro. Same holds for
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{...}}{Additional named arguments which will be passed to \code{Response$new()}.}
+      \item{\code{...}}{Passed to \link{Response}\verb{$new()}.}
     }
     \if{html}{\out{</div>}}
-  }
-  \subsection{Returns}{
-    \link{Response} object.
   }
 }
 
@@ -808,7 +724,7 @@ also the errors format produced by Ciro. Same holds for
 \if{html}{\out{<a id="method-HTTPError-loop_detected"></a>}}
 \if{latex}{\out{\hypertarget{method-HTTPError-loop_detected}{}}}
 \subsection{\code{HTTPError$loop_detected()}}{
-  Generates corresponding http error.
+  Generate 508 Loop Detected response.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HTTPError$loop_detected(...)}
@@ -817,12 +733,9 @@ also the errors format produced by Ciro. Same holds for
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{...}}{Additional named arguments which will be passed to \code{Response$new()}.}
+      \item{\code{...}}{Passed to \link{Response}\verb{$new()}.}
     }
     \if{html}{\out{</div>}}
-  }
-  \subsection{Returns}{
-    \link{Response} object.
   }
 }
 
@@ -830,7 +743,7 @@ also the errors format produced by Ciro. Same holds for
 \if{html}{\out{<a id="method-HTTPError-network_authentication_required"></a>}}
 \if{latex}{\out{\hypertarget{method-HTTPError-network_authentication_required}{}}}
 \subsection{\code{HTTPError$network_authentication_required()}}{
-  Generates corresponding http error.
+  Generate 511 Network Authentication Required response.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{HTTPError$network_authentication_required(...)}
@@ -839,12 +752,9 @@ also the errors format produced by Ciro. Same holds for
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{...}}{Additional named arguments which will be passed to \code{Response$new()}.}
+      \item{\code{...}}{Passed to \link{Response}\verb{$new()}.}
     }
     \if{html}{\out{</div>}}
-  }
-  \subsection{Returns}{
-    \link{Response} object.
   }
 }
 

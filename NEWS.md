@@ -1,3 +1,21 @@
+# Ciro 0.3.1
+* Breaking cleanup (pre-CRAN): removed the RestRserve-derived authentication
+  classes (`AuthBackendBasic`, `AuthBackendBearer`, `AuthMiddleware`; use route
+  guards as shown in the rewritten `Authentication` vignette),
+  `RateLimitMiddleware` (`serve(rate_limit = )` nginx rate limiting remains),
+  the `CiroServe` message bus (`Application$on_message()`,
+  `CiroServe$broadcast()`, `CiroServe$update_shared()`),
+  `Application$add_swagger_ui()` and the bundled Swagger UI assets (docs UIs
+  load assets from the CDN via `add_docs()`), `Response$set_response()`,
+  `Request$accept_json`/`Request$accept_xml` and the S4 `HTTPDate` class
+  (internal date helpers remain).
+* `EncodeDecodeMiddleware` now owns content handlers directly through
+  `set_encode()`, `set_decode()`, `get_encode()`, `get_decode()` and `reset()`;
+  the `ContentHandlersFactory` class was removed.
+* Internal cleanup: removed legacy `R/openapi.R` helpers and other dead code,
+  dropped the `uuid`, `base64enc` and `methods` dependencies, simplified the
+  `Logger` implementation and the shared response wire header builder.
+
 # Ciro 0.3.0
 * Middleware stages: `Middleware$new(..., stage = )` supports `"pre"` (before
   default request middleware such as body decoding), `"default"` (existing

@@ -7,29 +7,27 @@
 Controls how Ciro encodes and decodes different content types.
 \strong{This middleware is passed by default to the \link{Application} constructor}.
 }
+\examples{
+mw = EncodeDecodeMiddleware$new()
+mw$get_encode("application/json")(list(ok = TRUE))
+mw$set_encode("text/csv", function(x) paste(x, collapse = "\n"))
+
+}
 \seealso{
-\link{Middleware} \link{Application} \link{ContentHandlers}
+\link{Middleware} \link{Application}
 }
 \section{Super class}{
 \code{\link[Ciro:Middleware]{Middleware}} -> \code{EncodeDecodeMiddleware}
-}
-\section{Public fields}{
-  \if{html}{\out{<div class="r6-fields">}}
-  \describe{
-    \item{\code{ContentHandlers}}{Class which controls how Ciro encodes and
-decodes different content types. See \link{ContentHandlers} for documentation.
-User can add new encoding and decoding methods for new content types
-using \code{set_encode} and \code{set_decode} methods.\cr
-In theory user can replace it with his own class
-(see \code{Ciro:::ContentHandlersFactory}). However we believe that in
-the majority of the cases using \link{ContentHandlers} will be enough.}
-  }
-  \if{html}{\out{</div>}}
 }
 \section{Methods}{
 \subsection{Public methods}{
   \itemize{
     \item \href{#method-EncodeDecodeMiddleware-initialize}{\code{EncodeDecodeMiddleware$new()}}
+    \item \href{#method-EncodeDecodeMiddleware-set_encode}{\code{EncodeDecodeMiddleware$set_encode()}}
+    \item \href{#method-EncodeDecodeMiddleware-get_encode}{\code{EncodeDecodeMiddleware$get_encode()}}
+    \item \href{#method-EncodeDecodeMiddleware-set_decode}{\code{EncodeDecodeMiddleware$set_decode()}}
+    \item \href{#method-EncodeDecodeMiddleware-get_decode}{\code{EncodeDecodeMiddleware$get_decode()}}
+    \item \href{#method-EncodeDecodeMiddleware-reset}{\code{EncodeDecodeMiddleware$reset()}}
     \item \href{#method-EncodeDecodeMiddleware-clone}{\code{EncodeDecodeMiddleware$clone()}}
   }
 }
@@ -49,6 +47,111 @@ the majority of the cases using \link{ContentHandlers} will be enough.}
       \item{\code{id}}{Middleware id.}
     }
     \if{html}{\out{</div>}}
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-EncodeDecodeMiddleware-set_encode"></a>}}
+\if{latex}{\out{\hypertarget{method-EncodeDecodeMiddleware-set_encode}{}}}
+\subsection{\code{EncodeDecodeMiddleware$set_encode()}}{
+  Register an encoder function for a content type.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{EncodeDecodeMiddleware$set_encode(content_type, FUN)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{content_type}}{MIME type.}
+      \item{\code{FUN}}{Function to encode response bodies.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    \code{self} invisibly.
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-EncodeDecodeMiddleware-get_encode"></a>}}
+\if{latex}{\out{\hypertarget{method-EncodeDecodeMiddleware-get_encode}{}}}
+\subsection{\code{EncodeDecodeMiddleware$get_encode()}}{
+  Get the encoder function for a content type.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{EncodeDecodeMiddleware$get_encode(content_type)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{content_type}}{MIME type.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    Encoder function.
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-EncodeDecodeMiddleware-set_decode"></a>}}
+\if{latex}{\out{\hypertarget{method-EncodeDecodeMiddleware-set_decode}{}}}
+\subsection{\code{EncodeDecodeMiddleware$set_decode()}}{
+  Register a decoder function for a content type.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{EncodeDecodeMiddleware$set_decode(content_type, FUN)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{content_type}}{MIME type.}
+      \item{\code{FUN}}{Function to decode request bodies.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    \code{self} invisibly.
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-EncodeDecodeMiddleware-get_decode"></a>}}
+\if{latex}{\out{\hypertarget{method-EncodeDecodeMiddleware-get_decode}{}}}
+\subsection{\code{EncodeDecodeMiddleware$get_decode()}}{
+  Get the decoder function for a content type.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{EncodeDecodeMiddleware$get_decode(content_type)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{content_type}}{MIME type.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    Decoder function.
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-EncodeDecodeMiddleware-reset"></a>}}
+\if{latex}{\out{\hypertarget{method-EncodeDecodeMiddleware-reset}{}}}
+\subsection{\code{EncodeDecodeMiddleware$reset()}}{
+  Reset content handlers to the Ciro defaults.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{EncodeDecodeMiddleware$reset()}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    \code{self} invisibly.
   }
 }
 

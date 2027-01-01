@@ -63,10 +63,6 @@
   list(value = value[keep], weak = weak[keep])
 }
 
-.etag_tokens = function(x) {
-  .etag_parse(x)$value
-}
-
 .etag_matches = function(x, actual_value, actual_weak = FALSE, strong = FALSE) {
   parsed = .etag_parse(x)
   if (length(parsed$value) == 0L) return(FALSE)

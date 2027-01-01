@@ -23,10 +23,6 @@ serve_worker = function(spec_file) {
   if (!is.null(spec$log_level)) {
     try(app$logger$set_log_level(spec$log_level), silent = TRUE)
   }
-  if (!is.null(spec$bus_url)) {
-    bus_sub = .start_worker_bus(app, spec$bus_url)
-    on.exit(if (!is.null(bus_sub)) try(close(bus_sub), silent = TRUE), add = TRUE)
-  }
   if (!is.null(spec$metrics_url)) {
     metrics_sock = .start_worker_metrics(app, spec$metrics_url, spec$port)
     on.exit(if (!is.null(metrics_sock)) try(close(metrics_sock), silent = TRUE), add = TRUE)
@@ -49,41 +45,6 @@ serve_worker = function(spec_file) {
     args$ready_file = spec$ready_file
   }
   do.call(backend$start, args)
-}
-
-# Subscribes a worker process to the serve() parent pub/sub bus. Messages
-# with class CiroSharedUpdate update app$shared; other messages invoke the
-# callbacks registered with Application$on_message(). Uses a recursive
-# recv_aio promise resolved by the server's event loop (later).
-.start_worker_bus = function(app, bus_url) {
-  sub = tryCatch(nanonext::socket("sub", dial = bus_url), error = function(e) NULL)
-  if (is.null(sub)) {
-    return(NULL)
-  }
-  tryCatch(nanonext::subscribe(sub, ""), error = function(e) NULL)
-  app_priv = app$.__enclos_env__$private
-  app_priv$bus_socket = sub
-  arm = function() {
-    aio = tryCatch(nanonext::recv_aio(sub), error = function(e) NULL)
-    if (is.null(aio)) {
-      return(invisible(NULL))
-    }
-    promises::then(
-      promises::as.promise(aio),
-      onFulfilled = function(value) {
-        try(app_priv$handle_bus_message(value), silent = TRUE)
-        arm()
-        invisible(NULL)
-      },
-      onRejected = function(error) {
-        arm()
-        invisible(NULL)
-      }
-    )
-    invisible(NULL)
-  }
-  arm()
-  return(sub)
 }
 
 # Exposes the worker's metrics over a dedicated REQ/REP IPC socket queried by
@@ -372,25 +333,12 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
   worker_script = file.path(config_dir, "worker.R")
   writeLines("Ciro:::serve_worker(commandArgs(trailingOnly = TRUE)[1L])", worker_script)
 
-  # Parent -> workers pub/sub bus (IPC) for hot shared-state updates and
-  # custom messages (Application$on_message / CiroServe$broadcast).
-  bus_url = paste0("ipc://", .ipc_tempfile("ciro-bus-"))
-  bus_sock = tryCatch(nanonext::socket("pub", listen = bus_url), error = function(e) NULL)
-  if (is.null(bus_sock)) {
-    bus_url = NULL
-  }
   metrics_urls = vapply(
     seq_len(workers),
     function(i) paste0("ipc://", .ipc_tempfile(sprintf("ciro-metrics-%d-", i))),
     character(1)
   )
   cleanup_bus = function() {
-    if (!is.null(bus_sock)) {
-      try(close(bus_sock), silent = TRUE)
-    }
-    if (!is.null(bus_url)) {
-      unlink(sub("^ipc://", "", bus_url))
-    }
     for (u in metrics_urls) {
       unlink(sub("^ipc://", "", u))
     }
@@ -417,7 +365,6 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
       log_level = log_level,
       backend = backend,
       extra = extra,
-      bus_url = bus_url,
       metrics_url = metrics_urls[[i]],
       shutdown_timeout = shutdown_timeout,
       pid_file = pid_files[i],
@@ -505,20 +452,6 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
   nginx_pid = NULL
   nginx_started = FALSE
   nginx_log = file.path(config_dir, "nginx-start.log")
-  replay_shared = function(shared_env) {
-    if (is.null(bus_sock) || is.null(shared_env)) {
-      return(invisible(NULL))
-    }
-    keys = ls(shared_env, all.names = TRUE)
-    for (key in keys) {
-      value = get(key, envir = shared_env, inherits = FALSE)
-      try(nanonext::send(
-        bus_sock,
-        structure(list(name = key, value = value), class = "CiroSharedUpdate")
-      ), silent = TRUE)
-    }
-    invisible(NULL)
-  }
   rollback_startup = function() {
     if (isTRUE(nginx_started) && !is.null(nginx_pid) && !is.na(nginx_pid)) {
       try(tools::pskill(nginx_pid, 15L), silent = TRUE)
@@ -577,13 +510,12 @@ build_nginx_config = function(config_dir, host, port, worker_ports,
     }
     handle = CiroServe$new(pids = pids, ports = worker_ports, nginx_pid = nginx_pid,
                            config = nginx_conf, dir = config_dir,
-                           public_port = port, bus = bus_sock, bus_url = bus_url,
+                           public_port = port,
                            metrics_urls = metrics_urls,
                            control = list(
                              spawn_worker = spawn_worker,
                              read_pid = read_pid,
                              wait_worker_ready = wait_worker_ready,
-                             replay_shared = replay_shared,
                              pid_files = pid_files,
                              ready_files = ready_files,
                              startup_timeout = startup_timeout,
@@ -735,7 +667,6 @@ serve = function(app, port = 8080L, workers = 2L, n_workers = NULL,
           )
           if (!is.na(new_pid)) {
             handle$pids[i] = new_pid
-            try(handle$control$replay_shared(handle$shared), silent = TRUE)
           } else {
             handle$pids[i] = NA_integer_
             message(sprintf("worker %d failed to become ready", i))
@@ -751,12 +682,11 @@ serve = function(app, port = 8080L, workers = 2L, n_workers = NULL,
 #' @description
 #' Starts the same worker processes and optional nginx proxy as [serve()], but
 #' returns immediately with a live `CiroServe` handle (`$pids`, `$stop()`,
-#' `$metrics()`, `$broadcast()`, `$update_shared()`). Intended for tests,
-#' programmatic orchestration, metrics collection and hot reload from the same
-#' R process.
+#' `$metrics()`, `$reload()`). Intended for tests, programmatic orchestration,
+#' metrics collection and hot reload from the same R process.
 #'
 #' The parent R process must stay alive while the server runs: it holds the
-#' worker message bus and shared memory references. Background handles do not
+#' worker metrics IPC sockets and other references. Background handles do not
 #' automatically supervise or rolling-restart workers; use blocking [serve()]
 #' in production or an external process supervisor. For explicit worker
 #' replacement use `handle$reload()` (restarts workers one by one).
@@ -790,8 +720,7 @@ serve_background = function(app, port = 8080L, workers = 2L, n_workers = NULL,
 #'
 #' @description
 #' Created by [serve_background()]. Holds the process ids of the workers and
-#' the nginx proxy, and provides `$stop()`, `$metrics()`, `$broadcast()` and
-#' `$update_shared()`.
+#' the nginx proxy, and provides `$stop()`, `$metrics()` and `$reload()`.
 #' @export
 #'
 CiroServe = R6::R6Class(
@@ -809,16 +738,10 @@ CiroServe = R6::R6Class(
     dir = NULL,
     #' @field public_port Public port.
     public_port = NULL,
-    #' @field bus Publisher socket for the worker message bus (internal).
-    bus = NULL,
-    #' @field bus_url Parent-to-workers message bus URL (if available).
-    bus_url = NULL,
     #' @field metrics_urls Per-worker metrics IPC endpoints (internal).
     metrics_urls = NULL,
     #' @field control Internal worker control closures used by `$reload()`.
     control = NULL,
-    #' @field shared Environment retaining shared objects sent to workers.
-    shared = NULL,
     #' @field stopped Whether `$stop()` was already called.
     stopped = FALSE,
     #' @description
@@ -829,64 +752,19 @@ CiroServe = R6::R6Class(
     #' @param config nginx configuration path.
     #' @param dir Working directory.
     #' @param public_port Public port.
-    #' @param bus Publisher socket for the worker message bus.
-    #' @param bus_url Message bus URL.
     #' @param metrics_urls Per-worker metrics IPC endpoints.
     #' @param control Internal worker control closures.
     initialize = function(pids, ports, nginx_pid = NULL, config = NULL, dir = NULL,
-                          public_port = NULL, bus = NULL, bus_url = NULL,
-                          metrics_urls = NULL, control = NULL) {
+                          public_port = NULL, metrics_urls = NULL, control = NULL) {
       self$pids = pids
       self$ports = ports
       self$nginx_pid = nginx_pid
       self$config = config
       self$dir = dir
       self$public_port = public_port
-      self$bus = bus
-      self$bus_url = bus_url
       self$metrics_urls = metrics_urls
       self$control = control
-      self$shared = new.env(parent = emptyenv())
       self$stopped = FALSE
-    },
-    #' @description
-    #' Broadcasts an R object to every worker process. Workers invoke the
-    #' callbacks registered with `Application$on_message()`. Only available
-    #' when the handle was returned by `serve_background()`.
-    #' @param message Object to broadcast.
-    #' @return `self` invisibly.
-    broadcast = function(message) {
-      if (is.null(self$bus)) {
-        stop("serve_background() message bus is not available", call. = FALSE)
-      }
-      nanonext::send(self$bus, message)
-      return(invisible(self))
-    },
-    #' @description
-    #' Publishes a new shared object to every worker process (hot reload).
-    #' The object is converted to shared memory (`mori`) and sent over the
-    #' bus; workers replace `app$shared[[name]]` so subsequent requests see
-    #' the new object without restarting. Shared-memory references are kept
-    #' alive by the handle for the lifetime of the server.
-    #' @param name Shared object name.
-    #' @param object New object.
-    #' @return `self` invisibly.
-    update_shared = function(name, object) {
-      checkmate::assert_string(name, min.chars = 1L)
-      if (is.null(self$bus)) {
-        stop("serve_background() message bus is not available", call. = FALSE)
-      }
-      if (requireNamespace("mori", quietly = TRUE)) {
-        object = mori::share(object)
-      }
-      # keep only the latest version per name so old shared objects can be
-      # garbage-collected when a model is hot-reloaded repeatedly
-      assign(name, object, envir = self$shared)
-      nanonext::send(
-        self$bus,
-        structure(list(name = name, value = object), class = "CiroSharedUpdate")
-      )
-      return(invisible(self))
     },
     #' @description
     #' Explicitly performs a rolling restart of the worker processes, one at a
@@ -957,9 +835,6 @@ CiroServe = R6::R6Class(
                call. = FALSE)
         }
         self$pids[[i]] = new_pid
-      }
-      if (is.function(ctrl$replay_shared)) {
-        try(ctrl$replay_shared(self$shared), silent = TRUE)
       }
       return(invisible(self))
     },
@@ -1054,13 +929,6 @@ CiroServe = R6::R6Class(
           }, logical(1))
           if (!any(alive) || Sys.time() >= deadline) break
           Sys.sleep(0.05)
-        }
-        if (!is.null(self$bus)) {
-          try(close(self$bus), silent = TRUE)
-          self$bus = NULL
-        }
-        if (!is.null(self$bus_url) && startsWith(self$bus_url, "ipc://")) {
-          unlink(sub("^ipc://", "", self$bus_url))
         }
         if (!is.null(self$metrics_urls)) {
           for (u in self$metrics_urls) {

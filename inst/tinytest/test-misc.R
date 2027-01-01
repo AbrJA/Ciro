@@ -27,16 +27,12 @@ expect_equal(from_json(charToRaw("{\"field\": 1}")), list(field = 1))
 txt_file = system.file("DESCRIPTION", package = "Ciro")
 r_file = system.file("examples", "hello", "app.R", package = "Ciro")
 html_file = system.file("swagger", "index.html", package = "Ciro")
-js_file = system.file("swagger", "swagger-ui-bundle.js", package = "Ciro")
-css_file = system.file("swagger", "swagger-ui.css", package = "Ciro")
 
 expect_error(guess_mime())
 expect_equal(guess_mime("abrakadarba"), "text/plain")
 expect_equal(guess_mime(txt_file), "text/plain")
 expect_equal(guess_mime(r_file), "text/plain")
 expect_equal(guess_mime(html_file), "text/html")
-expect_true(guess_mime(js_file) %in% c("application/javascript", "text/javascript"))
-expect_equal(guess_mime(css_file), "text/css")
 expect_equal(guess_mime(txt_file, "mytype/text"), "mytype/text")
 
 # Test http_request

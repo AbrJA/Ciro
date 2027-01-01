@@ -152,20 +152,13 @@ expect_equal(a$endpoints, ep)
 # Test global object affects changes in the app
 enc_dec_mw = EncodeDecodeMiddleware$new()
 f = function(x) { TRUE }
-enc_dec_mw$ContentHandlers$set_decode(content_type = "custom/type", FUN = f)
+enc_dec_mw$set_decode(content_type = "custom/type", FUN = f)
 a = Application$new(middleware = list(enc_dec_mw))
 
 HTTPError$set_content_type("application/json")
-expect_equal(enc_dec_mw$ContentHandlers$get_decode("custom/type"), f)
+expect_equal(enc_dec_mw$get_decode("custom/type"), f)
 expect_equal(a$HTTPError$content_type, "application/json")
 
-
-# test swagger-ui can be added only after openapi was added
-a = Application$new()
-expect_error(a$add_swagger_ui())
-dummy_openapi = tempfile(fileext = ".yaml")
-writeLines("dummy", dummy_openapi)
-expect_true(inherits(a$add_openapi(file_path = dummy_openapi), "Application"))
 
 # Test print method
 a = Application$new()

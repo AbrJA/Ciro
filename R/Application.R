@@ -98,9 +98,6 @@ Application = R6::R6Class(
   classname = "Application",
   public = list(
     #' @field logger Logger object which records events during request processing.
-    #'   Alternatively user can use loggers from lgr package as a drop-in
-    #'   replacement - `Logger` methods and loggers created by `lgr` share
-    #'   function signatures.
     logger = NULL,
 
     #' @field content_type Default response body content type.
@@ -259,13 +256,11 @@ Application = R6::R6Class(
       private$exec_state$mirai_last_check = NA_real_
       private$exec_state$mizu_generation = 0L
       private$exec_state$mizu_last_check = NA_real_
-      private$worker_id = uuid::UUIDgenerate()
+      private$worker_id = cpp_new_request_id()
       private$worker_ctx_version = 0L
       private$async_request_pool = list()
       private$async_response_pool = list()
       private$stream_routes = list()
-      private$bus_callbacks = list()
-      private$bus_socket = NULL
 
       self$async_enabled = !identical(self$executor, "sync")
       self$stream_enabled = FALSE
@@ -628,75 +623,21 @@ Application = R6::R6Class(
     },
     #' @description
     #' Adds documentation UI endpoint serving an OpenAPI document.
+    #' UI assets are loaded from CDN.
     #' @param path UI endpoint path.
     #' @param ui UI engine: `"swagger"`, `"redoc"` or `"rapidoc"`.
     #' @param path_openapi Path of the OpenAPI document endpoint.
-    #' @param use_cdn Use CDN assets for Swagger UI.
-    #' @param path_swagger_assets Assets endpoint when `use_cdn = FALSE`.
-    #' @param file_path Optional HTML file path for Swagger UI output.
     #' @return `self` invisibly.
     add_docs = function(path = "/docs",
                         ui = c("swagger", "redoc", "rapidoc"),
-                        path_openapi = "/openapi.json",
-                        use_cdn = FALSE,
-                        path_swagger_assets = "/__docs__/",
-                        file_path = NULL) {
+                        path_openapi = "/openapi.json") {
+      checkmate::assert_string(path, pattern = "^/")
+      checkmate::assert_string(path_openapi, pattern = "^/")
       ui = match.arg(ui)
-      if (identical(ui, "swagger")) {
-        return(self$add_swagger_ui(
-          path = path, path_openapi = path_openapi, use_cdn = use_cdn,
-          path_swagger_assets = path_swagger_assets, file_path = file_path
-        ))
-      }
-      checkmate::assert_string(path, pattern = "^/")
-      checkmate::assert_string(path_openapi, pattern = "^/")
-      if (is.null(file_path)) file_path = tempfile(fileext = ".html")
-      writeLines(.openapi_docs_html(ui, path_openapi, use_cdn), file_path)
-      self$add_static(path, file_path, "text/html",
-                      openapi = list(hidden = TRUE))
-      return(invisible(self))
-    },
-    #' @description
-    #' Adds endpoint to show [Swagger UI](https://swagger.io/open-source/swagger-ui/).
-    #' @param path path Endpoint path.
-    #' @param path_openapi Path to the OpenAPI specification file.
-    #' @param use_cdn Use CDN to load Swagger UI libraries.
-    #' @param path_swagger_assets Swagger UI asstes endpoint.
-    #' @param file_path Optional path to write the generated HTML (defaults to
-    #'   a temporary file).
-    add_swagger_ui = function(path = "/swagger", path_openapi = "/openapi.json",
-                              use_cdn = TRUE, path_swagger_assets = "/__swagger__/",
-                              file_path = NULL) {
-      checkmate::assert_string(path, pattern = "^/")
-      checkmate::assert_string(path_openapi, pattern = "^/")
-      checkmate::assert_choice(path_openapi, self$endpoints$GET[names(self$endpoints$GET) == "exact"])
-      if (is.null(file_path)) file_path = tempfile(fileext = ".html")
-      checkmate::assert_string(file_path)
-      checkmate::assert_string(path_swagger_assets, pattern = "^/")
-      checkmate::assert_flag(use_cdn)
-      file_path = path.expand(file_path)
-
-      file_dir = dirname(file_path)
-      if (!dir.exists(file_dir)) {
-        dir.create(file_dir, recursive = TRUE)
-      }
-
-      html = readLines(system.file("swagger", "index.html", package = packageName()),
-                       warn = FALSE)
-      html = gsub("{path_openapi}", path_openapi, html, fixed = TRUE)
-
-      if (use_cdn) {
-        cdn_url = "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14"
-        html = gsub("{path_swagger_assets}", cdn_url, html, fixed = TRUE)
-      } else {
-        path_swagger_assets = sub("/$", "", path_swagger_assets)
-        html = gsub("{path_swagger_assets}", path_swagger_assets, html, fixed = TRUE)
-        self$add_static(path_swagger_assets, system.file("swagger", package = packageName()),
-                        openapi = list(hidden = TRUE))
-      }
-      writeLines(html, file_path)
-      self$add_static(path, file_path, "text/html",
-                      openapi = list(hidden = TRUE))
+      html = .openapi_docs_html(ui, path_openapi)
+      self$add_get(path, function(request, response) {
+        response$text(html, content_type = "text/html")
+      }, match = "exact", add_head = FALSE, openapi = list(hidden = TRUE))
       return(invisible(self))
     },
     #' @description
@@ -730,7 +671,7 @@ Application = R6::R6Class(
     #' (zero-argument function returning per-worker plugin state),
     #' `on_worker_start`/`on_shutdown` (functions taking zero or one argument,
     #' receiving the plugin state when `worker_setup` is present, otherwise
-    #' the application worker state) and `on_message` (broadcast callback).
+    #' the application worker state).
     #' Plugin worker state is exposed to handlers as
     #' `request$context$plugins[[name]]` (and `.ctx$plugins[[name]]` in batch
     #' handlers); plugin lifecycle hooks are chained with the application's
@@ -759,7 +700,6 @@ Application = R6::R6Class(
       worker_setup_fun = field("worker_setup")
       start_fun = field("on_worker_start")
       shutdown_fun = field("on_shutdown")
-      message_fun = field("on_message")
       if (!is.null(worker_setup_fun)) {
         checkmate::assert_function(worker_setup_fun, nargs = 0L)
       }
@@ -773,9 +713,6 @@ Application = R6::R6Class(
       }
       validate_hook(start_fun, "on_worker_start")
       validate_hook(shutdown_fun, "on_shutdown")
-      if (!is.null(message_fun)) {
-        checkmate::assert_function(message_fun, nargs = 1L)
-      }
       private$plugin_seq = private$plugin_seq + 1L
       label = if (!is.null(name)) name else sprintf("plugin%d", private$plugin_seq)
       install_fun(self)
@@ -792,9 +729,6 @@ Application = R6::R6Class(
       if (!is.null(shutdown_fun)) {
         private$plugin_shutdown_hooks[[length(private$plugin_shutdown_hooks) + 1L]] =
           list(name = label, fun = shutdown_fun)
-      }
-      if (!is.null(message_fun)) {
-        self$on_message(message_fun)
       }
       if (!is.null(worker_setup_fun) || !is.null(start_fun) || !is.null(shutdown_fun)) {
         private$refresh_worker_lifecycle()
@@ -819,20 +753,6 @@ Application = R6::R6Class(
         )
         do.call(self$add_route, args)
       }
-      return(invisible(self))
-    },
-    #' @description
-    #' Registers a callback invoked in every [serve()] worker process when the
-    #' parent calls `CiroServe$broadcast(message)`. Useful for cache
-    #' invalidation or hot-reload side effects shared by all worker
-    #' processes. Callbacks are serialized with the application, receive the
-    #' broadcast message as their single argument and run on the worker's
-    #' event loop.
-    #' @param fun Function taking one argument (the broadcast message).
-    #' @return `self` invisibly.
-    on_message = function(fun) {
-      checkmate::assert_function(fun, nargs = 1L)
-      private$bus_callbacks = c(private$bus_callbacks, list(fun))
       return(invisible(self))
     },
     #' @description
@@ -1646,8 +1566,6 @@ Application = R6::R6Class(
     async_request_pool = NULL,
     async_response_pool = NULL,
     stream_routes = NULL,
-    bus_callbacks = NULL,
-    bus_socket = NULL,
     #------------------------------------------------------------------------
     prepare_request_id = function(request) {
       if (!isTRUE(private$request_id_enabled)) {
@@ -2263,24 +2181,6 @@ Application = R6::R6Class(
     #------------------------------------------------------------------------
     acquire_task_response = function(data) {
       .coord_acquire_task_response(data, private)
-    },
-    #------------------------------------------------------------------------
-    handle_bus_message = function(message) {
-      if (inherits(message, "CiroSharedUpdate")) {
-        self$shared[[message$name]] = message$value
-        private$shared_list = as.list(self$shared)
-        return(invisible(NULL))
-      }
-      for (cb in private$bus_callbacks) {
-        tryCatch(
-          cb(message),
-          error = function(e) self$logger$error(
-            "",
-            context = list(message = conditionMessage(e))
-          )
-        )
-      }
-      invisible(NULL)
     },
     #------------------------------------------------------------------------
     release_response = function(response) {

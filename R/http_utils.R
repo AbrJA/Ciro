@@ -53,14 +53,10 @@
   list(token = tokens[ord], q = weights[ord])
 }
 
-.parse_accept_encoding = function(header) {
-  .parse_q_list(header, default_q = 1)
-}
-
 # Returns the effective q-value for an encoding name. Returns 0 when the
 # encoding is explicitly rejected or rejected by a wildcard.
 .encoding_q = function(header, encoding = "gzip") {
-  parsed = .parse_accept_encoding(header)
+  parsed = .parse_q_list(header, default_q = 1)
   if (length(parsed$token) == 0L) {
     return(0)
   }
@@ -75,8 +71,4 @@
     return(if (wild == 0) 1 else 1)
   }
   wild
-}
-
-.accepts_encoding = function(header, encoding = "gzip") {
-  .encoding_q(header, encoding) > 0
 }

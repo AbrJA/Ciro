@@ -124,31 +124,6 @@ a new worker starts on the same port and the method waits until it is ready
 before continuing. With nginx and more than one worker traffic keeps flowing
 through the remaining workers.
 
-## Hot reload and worker messages
-
-`serve_background()` returns a handle with a parent-to-workers message bus
-built on `nanonext` IPC pub/sub. Use `handle$update_shared()` to replace shared
-objects in every worker process without restarting, and `handle$broadcast()` to
-trigger callbacks registered with `Application$on_message()`:
-
-```{r eval = FALSE}
-app$share("model", model_v1)
-app$on_message(function(message) {
-  if (identical(message$type, "invalidate-cache")) cache$clear()
-})
-
-handle = serve_background(app, port = 8080, workers = 4)
-
-handle$update_shared("model", model_v2)   # mori shared, all workers reload
-handle$broadcast(list(type = "invalidate-cache"))
-```
-
-Shared objects published with `update_shared()` are converted with
-`mori::share()` and kept alive by the handle for the lifetime of the server;
-workers receive them as shared-memory references. The bus is local to the
-`serve_background()` host. Blocking `serve()` does not expose a handle; use
-`serve_background()` when you need broadcast or hot reload.
-
 ## Docker, TLS and smoke tests
 
 `examples/production` contains a production-ready Docker recipe (`r-minimal` +

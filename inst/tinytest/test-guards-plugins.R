@@ -114,7 +114,6 @@ d_plug = tempfile("ciro-plugin-")
 dir.create(d_plug)
 plugin_box = new.env(parent = emptyenv())
 plugin_box$installs = 0L
-plugin_box$messages = 0L
 plugin_box$shutdown_pids = integer(0)
 
 make_test_plugin = function(dir) {
@@ -142,9 +141,6 @@ make_test_plugin = function(dir) {
       },
       on_shutdown = function(state) {
         cat(state$pid, "\n", file = file.path(d, "plugin-stop.log"), append = TRUE)
-      },
-      on_message = function(message) {
-        plugin_box$messages = plugin_box$messages + 1L
       }
     )
   })
@@ -174,8 +170,6 @@ expect_equal(as.integer(b_plug$n), 2L)
 expect_equal(as.integer(b_plug$pid), Sys.getpid())
 expect_true(isTRUE(b_plug$started))
 expect_equal(other_box$started, 1L)
-app_p$.__enclos_env__$private$handle_bus_message("ping")
-expect_equal(plugin_box$messages, 1L)
 app_p$.__enclos_env__$private$shutdown_worker_context()
 expect_equal(other_box$shutdown, 1L)
 expect_true(file.exists(file.path(d_plug, "plugin-stop.log")))

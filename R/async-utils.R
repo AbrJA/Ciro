@@ -81,12 +81,12 @@
     return(body)
   }
   if (!is.function(decode)) {
-    factory = .worker_state$content_handlers
-    if (is.null(factory)) {
-      factory = ContentHandlersFactory$new()
-      assign("content_handlers", factory, envir = .worker_state)
+    ch = .worker_state$content_handlers
+    if (is.null(ch)) {
+      ch = .new_content_handlers()
+      assign("content_handlers", ch, envir = .worker_state)
     }
-    decode = factory$get_decode(content_type)
+    decode = .ch_get_decode(ch, content_type)
   }
   decode(body)
 }

@@ -64,12 +64,11 @@ mw = Middleware$new(
 app = Application$new(middleware = list(EncodeDecodeMiddleware$new(), mw))
 ```
 
-Built-in extras include `CORSMiddleware`, ETag caching, basic and bearer token
-authentication (`AuthBackendBasic`, `AuthBackendBearer`), static files
-(`add_static()`), OpenAPI spec serving (`add_openapi()`) and Swagger UI
-(`add_swagger_ui()`); the `openapi` example also shows static Redoc and
-RapiDoc pages. See the `Authentication`, `Middleware` and `ContentHandlers`
-vignettes for details.
+Built-in extras include `CORSMiddleware`, `ETagMiddleware`,
+`CompressionMiddleware`, static files (`add_static()`), OpenAPI spec serving
+(`add_openapi()`) and docs UIs (`add_docs()`); the `openapi` example also
+shows static Redoc and RapiDoc pages. See the `Authentication`, `Middleware`
+and `ContentHandlers` vignettes for details.
 
 ## Declarative guards
 
@@ -126,10 +125,7 @@ app$attach(list(
     st
   },
   on_worker_start = function(state) { state$ready = TRUE },
-  on_shutdown = function(state) { try(close(state$conn), silent = TRUE) },
-  on_message = function(message) {
-    # handle broadcast message (e.g. invalidate a cache)
-  }
+  on_shutdown = function(state) { try(close(state$conn), silent = TRUE) }
 ))
 ```
 
@@ -141,8 +137,6 @@ app$attach(list(
   `on_worker_start`/`on_shutdown` receive that state when present (otherwise
   the application worker state). These hooks are chained with the
   application's own `worker_setup`/`on_worker_start`/`on_shutdown` hooks.
-- `on_message` is registered as an `Application$on_message()` broadcast
-  callback.
 - Plugin worker state is available to handlers as
   `.req$context$plugins[["my-plugin"]]` and to batch handlers as
   `.ctx$plugins[["my-plugin"]]`.

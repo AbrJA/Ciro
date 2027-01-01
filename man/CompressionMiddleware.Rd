@@ -23,7 +23,7 @@ res$get_header("Content-Encoding")
 
 }
 \seealso{
-\link{Middleware} \link{Application} \link{ContentHandlers}
+\link{Middleware} \link{Application} \link{EncodeDecodeMiddleware}
 }
 \section{Super class}{
 \code{\link[Ciro:Middleware]{Middleware}} -> \code{CompressionMiddleware}

@@ -104,10 +104,7 @@ if (interactive()) {
 \section{Public fields}{
   \if{html}{\out{<div class="r6-fields">}}
   \describe{
-    \item{\code{logger}}{Logger object which records events during request processing.
-Alternatively user can use loggers from lgr package as a drop-in
-replacement - \code{Logger} methods and loggers created by \code{lgr} share
-function signatures.}
+    \item{\code{logger}}{Logger object which records events during request processing.}
 
     \item{\code{content_type}}{Default response body content type.}
 
@@ -161,12 +158,10 @@ asynchronous handlers (\code{mirai} daemons or \code{mizu} pool size).}
     \item \href{#method-Application-openapi_spec}{\code{Application$openapi_spec()}}
     \item \href{#method-Application-add_openapi}{\code{Application$add_openapi()}}
     \item \href{#method-Application-add_docs}{\code{Application$add_docs()}}
-    \item \href{#method-Application-add_swagger_ui}{\code{Application$add_swagger_ui()}}
     \item \href{#method-Application-append_middleware}{\code{Application$append_middleware()}}
     \item \href{#method-Application-guard}{\code{Application$guard()}}
     \item \href{#method-Application-attach}{\code{Application$attach()}}
     \item \href{#method-Application-mount}{\code{Application$mount()}}
-    \item \href{#method-Application-on_message}{\code{Application$on_message()}}
     \item \href{#method-Application-worker_setup}{\code{Application$worker_setup()}}
     \item \href{#method-Application-on_worker_start}{\code{Application$on_worker_start()}}
     \item \href{#method-Application-on_shutdown}{\code{Application$on_shutdown()}}
@@ -772,15 +767,13 @@ when \code{NULL}.}
 \if{latex}{\out{\hypertarget{method-Application-add_docs}{}}}
 \subsection{\code{Application$add_docs()}}{
   Adds documentation UI endpoint serving an OpenAPI document.
+UI assets are loaded from CDN.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{Application$add_docs(
   path = "/docs",
   ui = c("swagger", "redoc", "rapidoc"),
-  path_openapi = "/openapi.json",
-  use_cdn = FALSE,
-  path_swagger_assets = "/__docs__/",
-  file_path = NULL
+  path_openapi = "/openapi.json"
 )}
     \if{html}{\out{</div>}}
   }
@@ -790,44 +783,11 @@ when \code{NULL}.}
       \item{\code{path}}{UI endpoint path.}
       \item{\code{ui}}{UI engine: \code{"swagger"}, \code{"redoc"} or \code{"rapidoc"}.}
       \item{\code{path_openapi}}{Path of the OpenAPI document endpoint.}
-      \item{\code{use_cdn}}{Use CDN assets for Swagger UI.}
-      \item{\code{path_swagger_assets}}{Assets endpoint when \code{use_cdn = FALSE}.}
-      \item{\code{file_path}}{Optional HTML file path for Swagger UI output.}
     }
     \if{html}{\out{</div>}}
   }
   \subsection{Returns}{
     \code{self} invisibly.
-  }
-}
-
-\if{html}{\out{<hr>}}
-\if{html}{\out{<a id="method-Application-add_swagger_ui"></a>}}
-\if{latex}{\out{\hypertarget{method-Application-add_swagger_ui}{}}}
-\subsection{\code{Application$add_swagger_ui()}}{
-  Adds endpoint to show \href{https://swagger.io/open-source/swagger-ui/}{Swagger UI}.
-  \subsection{Usage}{
-    \if{html}{\out{<div class="r">}}
-    \preformatted{Application$add_swagger_ui(
-  path = "/swagger",
-  path_openapi = "/openapi.json",
-  use_cdn = TRUE,
-  path_swagger_assets = "/__swagger__/",
-  file_path = NULL
-)}
-    \if{html}{\out{</div>}}
-  }
-  \subsection{Arguments}{
-    \if{html}{\out{<div class="arguments">}}
-    \describe{
-      \item{\code{path}}{path Endpoint path.}
-      \item{\code{path_openapi}}{Path to the OpenAPI specification file.}
-      \item{\code{use_cdn}}{Use CDN to load Swagger UI libraries.}
-      \item{\code{path_swagger_assets}}{Swagger UI asstes endpoint.}
-      \item{\code{file_path}}{Optional path to write the generated HTML (defaults to
-a temporary file).}
-    }
-    \if{html}{\out{</div>}}
   }
 }
 
@@ -889,7 +849,7 @@ fields: \code{name} (string, avoids attaching twice), \code{worker_setup}
 (zero-argument function returning per-worker plugin state),
 \code{on_worker_start}/\code{on_shutdown} (functions taking zero or one argument,
 receiving the plugin state when \code{worker_setup} is present, otherwise
-the application worker state) and \code{on_message} (broadcast callback).
+the application worker state).
 Plugin worker state is exposed to handlers as
 \code{request$context$plugins[[name]]} (and \code{.ctx$plugins[[name]]} in batch
 handlers); plugin lifecycle hooks are chained with the application's
@@ -929,33 +889,6 @@ names fail at mount time.
     \if{html}{\out{<div class="arguments">}}
     \describe{
       \item{\code{router}}{A \link{Router} object.}
-    }
-    \if{html}{\out{</div>}}
-  }
-  \subsection{Returns}{
-    \code{self} invisibly.
-  }
-}
-
-\if{html}{\out{<hr>}}
-\if{html}{\out{<a id="method-Application-on_message"></a>}}
-\if{latex}{\out{\hypertarget{method-Application-on_message}{}}}
-\subsection{\code{Application$on_message()}}{
-  Registers a callback invoked in every \code{\link[=serve]{serve()}} worker process when the
-parent calls \code{CiroServe$broadcast(message)}. Useful for cache
-invalidation or hot-reload side effects shared by all worker
-processes. Callbacks are serialized with the application, receive the
-broadcast message as their single argument and run on the worker's
-event loop.
-  \subsection{Usage}{
-    \if{html}{\out{<div class="r">}}
-    \preformatted{Application$on_message(fun)}
-    \if{html}{\out{</div>}}
-  }
-  \subsection{Arguments}{
-    \if{html}{\out{<div class="arguments">}}
-    \describe{
-      \item{\code{fun}}{Function taking one argument (the broadcast message).}
     }
     \if{html}{\out{</div>}}
   }

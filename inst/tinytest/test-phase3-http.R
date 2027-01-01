@@ -16,9 +16,6 @@ if (tolower(Sys.getenv("NOT_CRAN", "FALSE")) == "true" &&
     content_type = "application/json",
     middleware = list(
       EncodeDecodeMiddleware$new(),
-      RateLimitMiddleware$new(limit = 2, window = 60,
-                              routes = "/lim", by = "header",
-                              header = "X-API-Key"),
       CompressionMiddleware$new(min_size = 64L)
     )
   )
@@ -38,9 +35,6 @@ if (tolower(Sys.getenv("NOT_CRAN", "FALSE")) == "true" &&
   app$add_get("/big", function(request, response) {
     response$text(big_text)
   })
-  app$add_get("/lim", function(request, response) {
-    response$text("ok")
-  })
   app$add_openapi("/openapi.json")
   app$add_docs("/docs", ui = "redoc", path_openapi = "/openapi.json")
 
@@ -50,7 +44,7 @@ if (tolower(Sys.getenv("NOT_CRAN", "FALSE")) == "true" &&
   )
   on.exit(try(proc$kill(9L), silent = TRUE), add = TRUE)
   base = sprintf("http://127.0.0.1:%d", port)
-  expect_true(wait_ready(paste0(base, "/lim")))
+  expect_true(wait_ready(paste0(base, "/big")))
 
   # validation over HTTP -> 422 structured JSON
   res_bad = curl::curl_fetch_memory(
@@ -100,22 +94,6 @@ if (tolower(Sys.getenv("NOT_CRAN", "FALSE")) == "true" &&
   m_len = regmatches(hdr, regexpr("content-length: [0-9]+", hdr))
   expect_true(length(m_len) == 1L &&
               as.integer(sub("content-length: ", "", m_len)) < nchar(big_text))
-
-  # rate limiting over HTTP (429 + headers + body)
-  req_lim = function(key = "k1") {
-    curl::curl_fetch_memory(
-      paste0(base, "/lim"),
-      handle = curl::new_handle(httpheader = paste0("X-API-Key: ", key))
-    )
-  }
-  r1 = req_lim("k1"); expect_equal(r1$status_code, 200L)
-  r2 = req_lim("k1"); expect_equal(r2$status_code, 200L)
-  r3 = req_lim("k1"); expect_equal(r3$status_code, 429L)
-  hdr3 = tolower(rawToChar(r3$headers))
-  expect_true(grepl("retry-after:", hdr3, fixed = TRUE))
-  expect_true(grepl("ratelimit-remaining: 0", hdr3, fixed = TRUE))
-  expect_equal(yyjsonr::read_json_raw(r3$content)$error, "rate_limit_exceeded")
-  r_other = req_lim("k2"); expect_equal(r_other$status_code, 200L)
 
   try(proc$kill(9L), silent = TRUE)
 }

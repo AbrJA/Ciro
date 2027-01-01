@@ -145,7 +145,7 @@ paths:
 ```{r}
 yaml_file = system.file("examples", "openapi", "openapi.yaml", package = "Ciro")
 app$add_openapi(path = "/openapi.yaml", file_path = yaml_file)
-app$add_swagger_ui(path = "/doc", path_openapi = "/openapi.yaml", use_cdn = TRUE)
+app$add_docs(path = "/doc", ui = "swagger", path_openapi = "/openapi.yaml")
 ```
 
 ## 5. Start the app
@@ -193,7 +193,7 @@ pid = run_bg({
   app$add_get(path = "/fib", handler = fib_handler)
   yaml_file = system.file("examples", "openapi", "openapi.yaml", package = "Ciro")
   app$add_openapi(path = "/openapi.yaml", file_path = yaml_file)
-  app$add_swagger_ui(path = "/doc", path_openapi = "/openapi.yaml", use_cdn = TRUE)
+  app$add_docs(path = "/doc", ui = "swagger", path_openapi = "/openapi.yaml")
   app$run(port = 8080)
 })
 tools::pskill(pid)

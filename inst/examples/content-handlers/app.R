@@ -101,9 +101,9 @@ app$add_static("/static", static_dir)
 
 # Note that new content handler can be registered at any time before application start
 enc_dec_mw = EncodeDecodeMiddleware$new()
-enc_dec_mw$ContentHandlers$set_encode("application/rds2", identity)
-enc_dec_mw$ContentHandlers$set_encode("application/rds", identity)
-enc_dec_mw$ContentHandlers$set_encode("text/csv", function(x) paste(as.character(x), collapse = "\n"))
+enc_dec_mw$set_encode("application/rds2", identity)
+enc_dec_mw$set_encode("application/rds", identity)
+enc_dec_mw$set_encode("text/csv", function(x) paste(as.character(x), collapse = "\n"))
 app$append_middleware(enc_dec_mw)
 
 ## ---- start application ----

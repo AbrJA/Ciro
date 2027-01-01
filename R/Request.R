@@ -139,12 +139,12 @@ Request = R6::R6Class(
       self$files = list()
       self$context = new.env(parent = emptyenv())
 
-      private$request_id = uuid::UUIDgenerate(TRUE)
+      private$request_id = cpp_new_request_id()
     },
     #' @description
     #' Set request id.
     #' @param id Request id.
-    set_id = function(id = uuid::UUIDgenerate(TRUE)) {
+    set_id = function(id = cpp_new_request_id()) {
       private$request_id = id
       return(invisible(self))
     },
@@ -167,7 +167,7 @@ Request = R6::R6Class(
       self$decode = NULL
       self$remote_addr = NULL
       self$remote_port = NULL
-      private$request_id = uuid::UUIDgenerate(TRUE)
+      private$request_id = cpp_new_request_id()
       return(invisible(self))
     },
     #' @description
@@ -293,30 +293,14 @@ Request = R6::R6Class(
     #' @field date Request `Date` header converted to `POSIXct`.
     date = function() {
       dt = self$headers[["date"]]
-      if (is.character(dt)) dt = structure(dt, class = "HTTPDate")
-      return(as(dt, "POSIXct"))
+      if (is.null(dt)) return(NULL)
+      .http_parse_date(dt)
     },
     #' @field accept Splitted `Accept` request header.
     accept = function() {
       res = "*/*"
       if (!is.null(self$headers[["accept"]])) {
         res = self$headers[["accept"]]
-      }
-      return(res)
-    },
-    #' @field accept_json Request accepts JSON response.
-    accept_json = function() {
-      res = FALSE
-      if (!is.null(self$headers[["accept"]])) {
-        res = any(startsWith(self$headers[["accept"]], "application/json"))
-      }
-      return(res)
-    },
-    #' @field accept_xml Request accepts XML response.
-    accept_xml = function() {
-      res = FALSE
-      if (!is.null(self$headers[["accept"]])) {
-        res = any(startsWith(self$headers[["accept"]], "text/xml"))
       }
       return(res)
     }

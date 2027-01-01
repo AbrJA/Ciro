@@ -32,7 +32,7 @@
 #' # set current timestamp
 #' rs$set_date()
 #' # set 'last-modified' header
-#' rs$set_header("Last-Modified", as(file_mtime, "HTTPDate"))
+#' rs$set_header("Last-Modified", Ciro:::.http_date_format(file_mtime))
 #' # print response
 #' rs
 #'
@@ -297,8 +297,7 @@ Response = R6::R6Class(
     #' @param dtm POSIXct value.
     set_date = function(dtm = Sys.time()) {
       checkmate::assert_posixct(dtm, null.ok = TRUE)
-      res = as(dtm, "HTTPDate")
-      self$set_header("Date", res)
+      self$set_header("Date", .http_date_format(dtm))
       return(invisible(self))
     },
     #' @description
@@ -344,7 +343,7 @@ Response = R6::R6Class(
         assert_http_header_value(path, "cookie path")
         if (grepl(";", path, useBytes = TRUE)) stop("invalid cookie path", call. = FALSE)
       }
-      if (!is.null(expires)) expires = as(expires, "HTTPDate")
+      if (!is.null(expires)) expires = .http_date_format(expires)
       cookie = list(
         name = name,
         value = value,
@@ -401,35 +400,6 @@ Response = R6::R6Class(
     set_stream = function(producer) {
       checkmate::assert_function(producer, nargs = 1L)
       self$stream = producer
-      return(invisible(self))
-    },
-    #' @description
-    #' Set response fields.
-    #' @param status_code Response HTTP status code.
-    #' @param body Response body.
-    #' @param content_type content_type Response body content (media) type.
-    set_response = function(status_code, body = NULL, content_type = self$content_type) {
-      if (!is.numeric(status_code) || length(status_code) != 1L ||
-          is.na(status_code) || status_code != as.integer(status_code) ||
-          status_code < 100L || status_code > 599L) {
-        stop("status code must be an integer in 100..599", call. = FALSE)
-      }
-      if (!is_string(content_type) || is.na(content_type) ||
-          !grepl("/", content_type, fixed = TRUE)) {
-        stop("content_type must be a valid media type", call. = FALSE)
-      }
-      assert_http_header_value(content_type, "content type")
-
-      status_code_int = as.integer(status_code)
-      status_code_char = as.character(status_code)
-
-      # default standard body message
-      if (is.null(body)) {
-        body = status_codes[[status_code_char]]
-      }
-      self$body = body
-      self$status_code = status_code_int
-      self$content_type = content_type
       return(invisible(self))
     },
     #' @description

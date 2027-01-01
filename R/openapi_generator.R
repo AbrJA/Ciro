@@ -3,13 +3,8 @@
 .openapi_plain = function(x) {
   if (is.null(x) || is.atomic(x)) return(x)
   if (is.list(x)) {
-    cls = attr(x, "class", exact = TRUE)
-    if (!is.null(cls)) attr(x, "class") = NULL
-    out = lapply(x, .openapi_plain)
-    if (!is.null(cls)) {
-      # legacy openapi_* helper objects are plain named lists for JSON output
-    }
-    return(out)
+    attr(x, "class") = NULL
+    return(lapply(x, .openapi_plain))
   }
   x
 }
@@ -266,7 +261,7 @@
   }
 }
 
-.openapi_docs_html = function(ui, path_openapi, use_cdn = TRUE) {
+.openapi_docs_html = function(ui, path_openapi) {
   if (identical(ui, "redoc")) {
     return(paste0(
       "<!doctype html><html><head><meta charset=\"utf-8\">",
@@ -282,13 +277,11 @@
       "\"></rapi-doc></body></html>"
     ))
   }
-  # swagger
+  # swagger (assets are loaded from the CDN)
   html = readLines(system.file("swagger", "index.html", package = "Ciro"),
                    warn = FALSE)
   html = gsub("{path_openapi}", path_openapi, html, fixed = TRUE)
-  if (isTRUE(use_cdn)) {
-    cdn_url = "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14"
-    html = gsub("{path_swagger_assets}", cdn_url, html, fixed = TRUE)
-  }
+  cdn_url = "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14"
+  html = gsub("{path_swagger_assets}", cdn_url, html, fixed = TRUE)
   paste(html, collapse = "\n")
 }

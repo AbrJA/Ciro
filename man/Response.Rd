@@ -31,7 +31,7 @@ rs$set_content_type("text/plain")
 # set current timestamp
 rs$set_date()
 # set 'last-modified' header
-rs$set_header("Last-Modified", as(file_mtime, "HTTPDate"))
+rs$set_header("Last-Modified", Ciro:::.http_date_format(file_mtime))
 # print response
 rs
 
@@ -93,7 +93,6 @@ and \code{body} is ignored.}
     \item \href{#method-Response-unset_cookie}{\code{Response$unset_cookie()}}
     \item \href{#method-Response-set_body}{\code{Response$set_body()}}
     \item \href{#method-Response-set_stream}{\code{Response$set_stream()}}
-    \item \href{#method-Response-set_response}{\code{Response$set_response()}}
     \item \href{#method-Response-print}{\code{Response$print()}}
     \item \href{#method-Response-clone}{\code{Response$clone()}}
   }
@@ -486,31 +485,6 @@ response should be streamed.}
   }
   \subsection{Returns}{
     \code{self} invisibly.
-  }
-}
-
-\if{html}{\out{<hr>}}
-\if{html}{\out{<a id="method-Response-set_response"></a>}}
-\if{latex}{\out{\hypertarget{method-Response-set_response}{}}}
-\subsection{\code{Response$set_response()}}{
-  Set response fields.
-  \subsection{Usage}{
-    \if{html}{\out{<div class="r">}}
-    \preformatted{Response$set_response(
-  status_code,
-  body = NULL,
-  content_type = self$content_type
-)}
-    \if{html}{\out{</div>}}
-  }
-  \subsection{Arguments}{
-    \if{html}{\out{<div class="arguments">}}
-    \describe{
-      \item{\code{status_code}}{Response HTTP status code.}
-      \item{\code{body}}{Response body.}
-      \item{\code{content_type}}{content_type Response body content (media) type.}
-    }
-    \if{html}{\out{</div>}}
   }
 }
 

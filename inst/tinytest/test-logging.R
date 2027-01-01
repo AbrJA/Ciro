@@ -60,5 +60,5 @@ expect_equal(parsed[["data"]], list(one = 1))
 
 # Test set_printer method
 lgp = Logger$new()
-expect_error(lgp$set_printer(NA), "'FUN' should function or NULL")
-expect_error(lgp$set_printer(identity), "FUN should be a function with 6 formal arguments")
+expect_error(lgp$set_printer(NA), "'FUN' must be a function or NULL")
+expect_error(lgp$set_printer(identity), "FUN must be a function with 6 formal arguments")

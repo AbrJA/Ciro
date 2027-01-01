@@ -31,15 +31,6 @@ error_methods = c(
   'network_authentication_required'
 )
 
-# snippet below generates markdown HTTPError docs:
-# clps = paste0(
-#   "`**`(...)`\\cr\n",
-#   "#'   `...` -> `[Response]`\\cr\n",
-#   "#' Generates corresponding http error.\n",
-#   "#' * **`")
-# md = paste(error_methods, collapse = clps)
-# cat(md)
-
 #' @title Helps to generate HTTP error responses
 #'
 #' @description
@@ -133,216 +124,96 @@ HTTPErrorFactory = R6::R6Class(
         private$prepare_response(status_code, body = body, ...)
       }
     },
-    #' @description
-    #' Generates corresponding http error.
-    #' @param ... Additional named arguments which will be passed to `Response$new()`.
-    #' @return [Response] object.
-    bad_request = function(...) {
-      private$prepare_response(400L, ...)
-    },
-    #' @description
-    #' Generates corresponding http error.
-    #' @param ... Additional named arguments which will be passed to `Response$new()`.
-    #' @return [Response] object.
-    unauthorized = function(...) {
-      private$prepare_response(401L, ...)
-    },
-    #' @description
-    #' Generates corresponding http error.
-    #' @param ... Additional named arguments which will be passed to `Response$new()`.
-    #' @return [Response] object.
-    forbidden = function(...) {
-      private$prepare_response(403L, ...)
-    },
-    #' @description
-    #' Generates corresponding http error.
-    #' @param ... Additional named arguments which will be passed to `Response$new()`.
-    #' @return [Response] object.
-    not_found = function(...) {
-      private$prepare_response(404L, ...)
-    },
-    #' @description
-    #' Generates corresponding http error.
-    #' @param ... Additional named arguments which will be passed to `Response$new()`.
-    #' @return [Response] object.
-    method_not_allowed = function(...) {
-      private$prepare_response(405L, ...)
-    },
-    #' @description
-    #' Generates corresponding http error.
-    #' @param ... Additional named arguments which will be passed to `Response$new()`.
-    #' @return [Response] object.
-    not_acceptable = function(...) {
-      private$prepare_response(406L, ...)
-    },
-    #' @description
-    #' Generates corresponding http error.
-    #' @param ... Additional named arguments which will be passed to `Response$new()`.
-    #' @return [Response] object.
-    conflict = function(...) {
-      private$prepare_response(409L, ...)
-    },
-    #' @description
-    #' Generates corresponding http error.
-    #' @param ... Additional named arguments which will be passed to `Response$new()`.
-    #' @return [Response] object.
-    gone = function(...) {
-      private$prepare_response(410L, ...)
-    },
-    #' @description
-    #' Generates corresponding http error.
-    #' @param ... Additional named arguments which will be passed to `Response$new()`.
-    #' @return [Response] object.
-    length_required = function(...) {
-      private$prepare_response(411L, ...)
-    },
-    #' @description
-    #' Generates corresponding http error.
-    #' @param ... Additional named arguments which will be passed to `Response$new()`.
-    #' @return [Response] object.
-    precondition_failed = function(...) {
-      private$prepare_response(412L, ...)
-    },
-    #' @description
-    #' Generates corresponding http error.
-    #' @param ... Additional named arguments which will be passed to `Response$new()`.
-    #' @return [Response] object.
-    payload_too_large = function(...) {
-      private$prepare_response(413L, ...)
-    },
-    #' @description
-    #' Generates corresponding http error.
-    #' @param ... Additional named arguments which will be passed to `Response$new()`.
-    #' @return [Response] object.
-    uri_too_long = function(...) {
-      private$prepare_response(414L, ...)
-    },
-    #' @description
-    #' Generates corresponding http error.
-    #' @param ... Additional named arguments which will be passed to `Response$new()`.
-    #' @return [Response] object.
-    unsupported_media_type = function(...) {
-      private$prepare_response(415L, ...)
-    },
-    #' @description
-    #' Generates corresponding http error.
-    #' @param ... Additional named arguments which will be passed to `Response$new()`.
-    #' @return [Response] object.
-    range_not_satisfiable = function(...) {
-      private$prepare_response(416L, ...)
-    },
-    #' @description
-    #' Generates corresponding http error.
-    #' @param ... Additional named arguments which will be passed to `Response$new()`.
-    #' @return [Response] object.
-    unprocessable_entity = function(...) {
-      private$prepare_response(422L, ...)
-    },
-    #' @description
-    #' Generates corresponding http error.
-    #' @param ... Additional named arguments which will be passed to `Response$new()`.
-    #' @return [Response] object.
-    locked = function(...) {
-      private$prepare_response(423L, ...)
-    },
-    #' @description
-    #' Generates corresponding http error.
-    #' @param ... Additional named arguments which will be passed to `Response$new()`.
-    #' @return [Response] object.
-    failed_dependency = function(...) {
-      private$prepare_response(424L, ...)
-    },
-    #' @description
-    #' Generates corresponding http error.
-    #' @param ... Additional named arguments which will be passed to `Response$new()`.
-    #' @return [Response] object.
-    precondition_required = function(...) {
-      private$prepare_response(428L, ...)
-    },
-    #' @description
-    #' Generates corresponding http error.
-    #' @param ... Additional named arguments which will be passed to `Response$new()`.
-    #' @return [Response] object.
-    too_many_requests = function(...) {
-      private$prepare_response(429L, ...)
-    },
-    #' @description
-    #' Generates corresponding http error.
-    #' @param ... Additional named arguments which will be passed to `Response$new()`.
-    #' @return [Response] object.
-    request_header_fields_too_large = function(...) {
-      private$prepare_response(431L, ...)
-    },
-    #' @description
-    #' Generates corresponding http error.
-    #' @param ... Additional named arguments which will be passed to `Response$new()`.
-    #' @return [Response] object.
-    unavailable_for_legal_reasons = function(...) {
-      private$prepare_response(451L, ...)
-    },
-    #' @description
-    #' Generates corresponding http error.
-    #' @param ... Additional named arguments which will be passed to `Response$new()`.
-    #' @return [Response] object.
-    internal_server_error = function(...) {
-      private$prepare_response(500L, ...)
-    },
-    #' @description
-    #' Generates corresponding http error.
-    #' @param ... Additional named arguments which will be passed to `Response$new()`.
-    #' @return [Response] object.
-    not_implemented = function(...) {
-      private$prepare_response(501L, ...)
-    },
-    #' @description
-    #' Generates corresponding http error.
-    #' @param ... Additional named arguments which will be passed to `Response$new()`.
-    #' @return [Response] object.
-    bad_gateway = function(...) {
-      private$prepare_response(502L, ...)
-    },
-    #' @description
-    #' Generates corresponding http error.
-    #' @param ... Additional named arguments which will be passed to `Response$new()`.
-    #' @return [Response] object.
-    service_unavailable = function(...) {
-      private$prepare_response(503L, ...)
-    },
-    #' @description
-    #' Generates corresponding http error.
-    #' @param ... Additional named arguments which will be passed to `Response$new()`.
-    #' @return [Response] object.
-    gateway_timeout = function(...) {
-      private$prepare_response(504L, ...)
-    },
-    #' @description
-    #' Generates corresponding http error.
-    #' @param ... Additional named arguments which will be passed to `Response$new()`.
-    #' @return [Response] object.
-    version_not_supported = function(...) {
-      private$prepare_response(505L, ...)
-    },
-    #' @description
-    #' Generates corresponding http error.
-    #' @param ... Additional named arguments which will be passed to `Response$new()`.
-    #' @return [Response] object.
-    insufficient_storage = function(...) {
-      private$prepare_response(507L, ...)
-    },
-    #' @description
-    #' Generates corresponding http error.
-    #' @param ... Additional named arguments which will be passed to `Response$new()`.
-    #' @return [Response] object.
-    loop_detected = function(...) {
-      private$prepare_response(508L, ...)
-    },
-    #' @description
-    #' Generates corresponding http error.
-    #' @param ... Additional named arguments which will be passed to `Response$new()`.
-    #' @return [Response] object.
-    network_authentication_required = function(...) {
-      private$prepare_response(511L, ...)
-    }
+    #' @description Generate 400 Bad Request response.
+    #' @param ... Passed to [Response]`$new()`.
+    bad_request = function(...) private$prepare_response(400L, ...),
+    #' @description Generate 401 Unauthorized response.
+    #' @param ... Passed to [Response]`$new()`.
+    unauthorized = function(...) private$prepare_response(401L, ...),
+    #' @description Generate 403 Forbidden response.
+    #' @param ... Passed to [Response]`$new()`.
+    forbidden = function(...) private$prepare_response(403L, ...),
+    #' @description Generate 404 Not Found response.
+    #' @param ... Passed to [Response]`$new()`.
+    not_found = function(...) private$prepare_response(404L, ...),
+    #' @description Generate 405 Method Not Allowed response.
+    #' @param ... Passed to [Response]`$new()`.
+    method_not_allowed = function(...) private$prepare_response(405L, ...),
+    #' @description Generate 406 Not Acceptable response.
+    #' @param ... Passed to [Response]`$new()`.
+    not_acceptable = function(...) private$prepare_response(406L, ...),
+    #' @description Generate 409 Conflict response.
+    #' @param ... Passed to [Response]`$new()`.
+    conflict = function(...) private$prepare_response(409L, ...),
+    #' @description Generate 410 Gone response.
+    #' @param ... Passed to [Response]`$new()`.
+    gone = function(...) private$prepare_response(410L, ...),
+    #' @description Generate 411 Length Required response.
+    #' @param ... Passed to [Response]`$new()`.
+    length_required = function(...) private$prepare_response(411L, ...),
+    #' @description Generate 412 Precondition Failed response.
+    #' @param ... Passed to [Response]`$new()`.
+    precondition_failed = function(...) private$prepare_response(412L, ...),
+    #' @description Generate 413 Payload Too Large response.
+    #' @param ... Passed to [Response]`$new()`.
+    payload_too_large = function(...) private$prepare_response(413L, ...),
+    #' @description Generate 414 URI Too Long response.
+    #' @param ... Passed to [Response]`$new()`.
+    uri_too_long = function(...) private$prepare_response(414L, ...),
+    #' @description Generate 415 Unsupported Media Type response.
+    #' @param ... Passed to [Response]`$new()`.
+    unsupported_media_type = function(...) private$prepare_response(415L, ...),
+    #' @description Generate 416 Range Not Satisfiable response.
+    #' @param ... Passed to [Response]`$new()`.
+    range_not_satisfiable = function(...) private$prepare_response(416L, ...),
+    #' @description Generate 422 Unprocessable Entity response.
+    #' @param ... Passed to [Response]`$new()`.
+    unprocessable_entity = function(...) private$prepare_response(422L, ...),
+    #' @description Generate 423 Locked response.
+    #' @param ... Passed to [Response]`$new()`.
+    locked = function(...) private$prepare_response(423L, ...),
+    #' @description Generate 424 Failed Dependency response.
+    #' @param ... Passed to [Response]`$new()`.
+    failed_dependency = function(...) private$prepare_response(424L, ...),
+    #' @description Generate 428 Precondition Required response.
+    #' @param ... Passed to [Response]`$new()`.
+    precondition_required = function(...) private$prepare_response(428L, ...),
+    #' @description Generate 429 Too Many Requests response.
+    #' @param ... Passed to [Response]`$new()`.
+    too_many_requests = function(...) private$prepare_response(429L, ...),
+    #' @description Generate 431 Request Header Fields Too Large response.
+    #' @param ... Passed to [Response]`$new()`.
+    request_header_fields_too_large = function(...) private$prepare_response(431L, ...),
+    #' @description Generate 451 Unavailable For Legal Reasons response.
+    #' @param ... Passed to [Response]`$new()`.
+    unavailable_for_legal_reasons = function(...) private$prepare_response(451L, ...),
+    #' @description Generate 500 Internal Server Error response.
+    #' @param ... Passed to [Response]`$new()`.
+    internal_server_error = function(...) private$prepare_response(500L, ...),
+    #' @description Generate 501 Not Implemented response.
+    #' @param ... Passed to [Response]`$new()`.
+    not_implemented = function(...) private$prepare_response(501L, ...),
+    #' @description Generate 502 Bad Gateway response.
+    #' @param ... Passed to [Response]`$new()`.
+    bad_gateway = function(...) private$prepare_response(502L, ...),
+    #' @description Generate 503 Service Unavailable response.
+    #' @param ... Passed to [Response]`$new()`.
+    service_unavailable = function(...) private$prepare_response(503L, ...),
+    #' @description Generate 504 Gateway Timeout response.
+    #' @param ... Passed to [Response]`$new()`.
+    gateway_timeout = function(...) private$prepare_response(504L, ...),
+    #' @description Generate 505 HTTP Version Not Supported response.
+    #' @param ... Passed to [Response]`$new()`.
+    version_not_supported = function(...) private$prepare_response(505L, ...),
+    #' @description Generate 507 Insufficient Storage response.
+    #' @param ... Passed to [Response]`$new()`.
+    insufficient_storage = function(...) private$prepare_response(507L, ...),
+    #' @description Generate 508 Loop Detected response.
+    #' @param ... Passed to [Response]`$new()`.
+    loop_detected = function(...) private$prepare_response(508L, ...),
+    #' @description Generate 511 Network Authentication Required response.
+    #' @param ... Passed to [Response]`$new()`.
+    network_authentication_required = function(...) private$prepare_response(511L, ...)
   ),
   private = list(
     prepare_response = function(status_code, ...) {

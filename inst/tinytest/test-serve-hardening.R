@@ -49,21 +49,7 @@ expect_error(
 expect_true("ready_file" %in% names(formals(BackendNanonext$public_methods$start)))
 expect_null(formals(BackendNanonext$public_methods$start)$ready_file)
 
-# update_shared keeps only the latest version per name
-bus_path = Ciro:::.ipc_tempfile("ciro-test-bus-")
-expect_true(nchar(paste0("ipc://", bus_path)) < 104L)
-bus = nanonext::socket("pub", listen = paste0("ipc://", bus_path))
-on.exit({
-  try(close(bus), silent = TRUE)
-  unlink(bus_path)
-}, add = TRUE)
-h = CiroServe$new(pids = integer(0), ports = integer(0), bus = bus)
-h$update_shared("model", list(name = "one"))
-h$update_shared("model", list(name = "two"))
-h$update_shared("other", list(name = "x"))
-expect_equal(sort(ls(h$shared)), c("model", "other"))
-obs = h$shared[["model"]]
-expect_equal(if (is.list(obs)) obs$name else obs, "two")
+expect_true(nchar(paste0("ipc://", Ciro:::.ipc_tempfile("ciro-test-bus-"))) < 104L)
 
 # reload is unavailable after stop()
 h2 = CiroServe$new(pids = integer(0), ports = integer(0),

@@ -741,32 +741,7 @@ BackendNanonext = R6::R6Class(
         status = as.integer(status)
       }
 
-      headers = character(0)
-      if (length(response$headers) > 0L) {
-        for (hname in names(response$headers)) {
-          assert_http_header_name(hname)
-        }
-        headers = vapply(
-          response$headers,
-          function(x) {
-            vals = as.character(x)
-            for (v in vals) assert_http_header_value(v)
-            paste(vals, collapse = ", ")
-          },
-          FUN.VALUE = character(1)
-        )
-        names(headers) = names(response$headers)
-      }
-      if (length(response$cookies) > 0L) {
-        cookies = cpp_format_cookies(as.list(response$cookies))
-        cookies = strsplit(cookies, "\r\n", fixed = TRUE)[[1L]]
-        cookies = sub("^Set-Cookie: ", "", cookies)
-        # RFC 6265: multiple Set-Cookie headers must not be combined with ","
-        # (expires dates contain commas). nanonext collapses duplicate header
-        # names, so the validated cookie lines are emitted as one header value
-        # containing CRLF separators (cookie fields are control-character free).
-        headers = c(headers, c("Set-Cookie" = paste(cookies, collapse = "\r\n")))
-      }
+      headers = private$response_wire_headers(response)
 
       body_forbidden = status < 200L || status == 204L || status == 304L
       if (body_forbidden) {
@@ -796,12 +771,6 @@ BackendNanonext = R6::R6Class(
       }
 
       if (is.raw(body) || is.character(body)) {
-        if (!"Content-Type" %in% names(headers) &&
-            !"content-type" %in% tolower(names(headers)) &&
-            is_string(response$content_type)) {
-          assert_http_header_value(response$content_type, "content type")
-          headers = c(c("Content-Type" = response$content_type), headers)
-        }
         # nanonext does not set Content-Length for empty bodies, which makes
         # keep-alive clients wait forever (no termination signal on the wire)
         if (!body_forbidden &&
@@ -827,6 +796,43 @@ BackendNanonext = R6::R6Class(
     max_multipart_parts = NULL,
     max_multipart_header_bytes = NULL,
     metrics = NULL,
+    # Builds the wire header vector shared by `convert_response()` and
+    # `stream_wire()`: validates names/values and adds Set-Cookie and
+    # Content-Type entries.
+    response_wire_headers = function(response) {
+      headers = character(0)
+      if (length(response$headers) > 0L) {
+        for (hname in names(response$headers)) {
+          assert_http_header_name(hname)
+        }
+        headers = vapply(
+          response$headers,
+          function(x) {
+            vals = as.character(x)
+            for (v in vals) assert_http_header_value(v)
+            paste(vals, collapse = ", ")
+          },
+          FUN.VALUE = character(1)
+        )
+        names(headers) = names(response$headers)
+      }
+      if (length(response$cookies) > 0L) {
+        cookies = cpp_format_cookies(as.list(response$cookies))
+        cookies = strsplit(cookies, "\r\n", fixed = TRUE)[[1L]]
+        cookies = sub("^Set-Cookie: ", "", cookies)
+        # RFC 6265: multiple Set-Cookie headers must not be combined with ","
+        # (expires dates contain commas). nanonext collapses duplicate header
+        # names, so the validated cookie lines are emitted as one header value
+        # containing CRLF separators (cookie fields are control-character free).
+        headers = c(headers, c("Set-Cookie" = paste(cookies, collapse = "\r\n")))
+      }
+      if (!"content-type" %in% tolower(names(headers)) &&
+          is_string(response$content_type)) {
+        assert_http_header_value(response$content_type, "content type")
+        headers = c(c("Content-Type" = response$content_type), headers)
+      }
+      headers
+    },
     record_status = function(status) {
       metrics = private$metrics
       if (is.null(metrics) || is.null(status) ||
@@ -924,34 +930,7 @@ BackendNanonext = R6::R6Class(
       invisible()
     },
     stream_wire = function(response) {
-      headers = character(0)
-      if (length(response$headers) > 0L) {
-        for (hname in names(response$headers)) {
-          assert_http_header_name(hname)
-        }
-        headers = vapply(
-          response$headers,
-          function(x) {
-            vals = as.character(x)
-            for (v in vals) assert_http_header_value(v)
-            paste(vals, collapse = ", ")
-          },
-          FUN.VALUE = character(1)
-        )
-        names(headers) = names(response$headers)
-      }
-      if (length(response$cookies) > 0L) {
-        cookies = cpp_format_cookies(as.list(response$cookies))
-        cookies = strsplit(cookies, "\r\n", fixed = TRUE)[[1L]]
-        cookies = sub("^Set-Cookie: ", "", cookies)
-        # see convert_response(): CRLF-separated validated Set-Cookie lines
-        headers = c(headers, c("Set-Cookie" = paste(cookies, collapse = "\r\n")))
-      }
-      if (!"content-type" %in% tolower(names(headers)) &&
-          is_string(response$content_type)) {
-        assert_http_header_value(response$content_type, "content type")
-        headers = c(c("Content-Type" = response$content_type), headers)
-      }
+      headers = private$response_wire_headers(response)
       headers = headers[!tolower(names(headers)) %in% c("content-length", "transfer-encoding")]
       if (!"connection" %in% tolower(names(headers))) {
         headers = c(headers, c("Connection" = "close"))

@@ -147,7 +147,7 @@ paths:
 
 \if{html}{\out{<div class="sourceCode r">}}\preformatted{yaml_file = system.file("examples", "openapi", "openapi.yaml", package = "Ciro")
 app$add_openapi(path = "/openapi.yaml", file_path = yaml_file)
-app$add_swagger_ui(path = "/doc", path_openapi = "/openapi.yaml", use_cdn = TRUE)
+app$add_docs(path = "/doc", ui = "swagger", path_openapi = "/openapi.yaml")
 }\if{html}{\out{</div>}}
 }
 

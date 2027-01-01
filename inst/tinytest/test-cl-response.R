@@ -100,7 +100,7 @@ expect_equal(r$encode, to_json)
 # Test set_date method
 r = Response$new()
 r$set_date(.POSIXct(1564760173, tz = "GMT"))
-expect_equal(r$get_header("Date"), structure("Fri, 02 Aug 2019 15:36:13 GMT", class = "HTTPDate"))
+expect_equal(r$get_header("Date"), "Fri, 02 Aug 2019 15:36:13 GMT")
 
 # Test unset_date method
 r = Response$new()
@@ -178,13 +178,6 @@ expect_equal(rs$headers[["Content-Type"]], "text/html")
 expect_equal(rs$status, 200L)
 expect_false(file.exists(tmp))
 
-# Test set_response method
-r = Response$new()
-r$set_response(404L, "No no", "text/unknown")
-expect_equal(r$status_code, 404L)
-expect_equal(r$body, "No no")
-expect_equal(r$content_type, "text/unknown")
-
 # Test status method
 r = Response$new()
 expect_equal(r$status, "200 OK")
@@ -196,7 +189,7 @@ rs = Response$new(
   body = "0",
   content_type = "application/json",
   headers = list(
-    "Last-Modified" = as(Sys.time(), "HTTPDate"),
+    "Last-Modified" = Ciro:::.http_date_format(Sys.time()),
     "Custom-field" = "value"
   ),
   status_code = 200

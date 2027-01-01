@@ -147,12 +147,6 @@ expect_equal(r$get_param_path("param"), "value")
 r = backend$set_request(list(method = "GET", uri = "/path",
   headers = c("Accept" = "plain/text, text/html"), body = raw()))
 expect_equal(r$accept, c("plain/text", "text/html"))
-expect_false(r$accept_json)
-expect_false(r$accept_xml)
-r$headers[["accept"]] = "application/json"
-expect_true(r$accept_json)
-r$headers[["accept"]] = "text/xml"
-expect_true(r$accept_xml)
 
 # Test date method
 r = Request$new()

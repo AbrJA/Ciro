@@ -89,10 +89,6 @@ the multipart body.}
     \item{\code{date}}{Request \code{Date} header converted to \code{POSIXct}.}
 
     \item{\code{accept}}{Splitted \code{Accept} request header.}
-
-    \item{\code{accept_json}}{Request accepts JSON response.}
-
-    \item{\code{accept_xml}}{Request accepts XML response.}
   }
   \if{html}{\out{</div>}}
 }
@@ -166,7 +162,7 @@ should be provided explicitly - it won't be derived from \code{headers}.}
   Set request id.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
-    \preformatted{Request$set_id(id = uuid::UUIDgenerate(TRUE))}
+    \preformatted{Request$set_id(id = cpp_new_request_id())}
     \if{html}{\out{</div>}}
   }
   \subsection{Arguments}{

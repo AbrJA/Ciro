@@ -7,7 +7,7 @@
 #' encoding.
 #'
 #' @export
-#' @seealso [Middleware] [Application] [ContentHandlers]
+#' @seealso [Middleware] [Application] [EncodeDecodeMiddleware]
 #'
 #' @examples
 #' app = Application$new(middleware = list(

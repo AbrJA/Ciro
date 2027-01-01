@@ -1,108 +1,71 @@
-# Test HTTPErrorFactory class
+# Test EncodeDecodeMiddleware content handlers
 
-# Test class directly for the coverage stats
-obj = Ciro:::ContentHandlersFactory$new()
-cl = Ciro:::ContentHandlersFactory$new()
+mw = EncodeDecodeMiddleware$new()
 
-# Test empty object
-expect_true(inherits(obj, "ContentHandlers"))
-expect_true(inherits(obj$handlers, "environment"))
-expect_equal(length(obj$handlers), 7L)
-expect_true(inherits(obj$handlers[["text/plain"]], "list"))
-expect_equal(length(obj$handlers[["text/plain"]]), 2L)
-expect_equal(names(obj$handlers[["text/plain"]]), c("encode", "decode"))
-expect_true(inherits(obj$handlers[["text/plain"]]$encode, "function"))
-expect_true(inherits(obj$handlers[["text/plain"]]$decode, "function"))
+# Test defaults
+expect_true(inherits(mw, "Middleware"))
+expect_equal(mw$id, "EncodeDecodeMiddleware")
+expect_equal(rawToChar(mw$get_encode("application/json")(list(param = "value"))),
+             "{\"param\":\"value\"}")
+expect_equal(rawToChar(mw$get_encode("application/json; charset=utf-8")(list(param = "value"))),
+             "{\"param\":\"value\"}")
+expect_equal(rawToChar(mw$get_encode("APPlication/JSON; charset=utf-8")(list(param = "value"))),
+             "{\"param\":\"value\"}")
+expect_equal(mw$get_encode("text/plain")(list(param = "value")), "value")
+expect_equal(mw$get_encode("text/plain; charset=utf-8")(list(param = "value")), "value")
 
-# Test list method
-expect_true(inherits(obj$list(), "list"))
-expect_equal(sort(names(obj$list())), sort(c("application/json", "text/plain", "text/html", "text/css",
-                                             "application/javascript", "image/png",
-                                             "application/octet-stream")))
-
-# Test unknown handlers
-e = tryCatch(obj$get_decode("unknown"), error = function(e) e)
-expect_error(obj$get_decode("unknown"))
-expect_true(inherits(e, "HTTPErrorRaise"))
-expect_error(obj$get_encode("unknown"))
-
-f = function() TRUE
-ct = "custom/type1"
-obj$set_decode(ct, f)
-expect_true(ct %in% names(obj$handlers))
-expect_equal(obj$get_decode(ct), f)
-expect_equal(obj$handlers[[ct]][["decode"]], f)
-expect_null(obj$handlers[[ct]][["encode"]])
-
-f = function() FALSE
-ct = "custom/type2"
-obj$set_encode(ct, f)
-expect_true(ct %in% names(obj$handlers))
-expect_equal(obj$get_encode(ct), f)
-expect_equal(obj$handlers[[ct]][["encode"]], f)
-expect_null(obj$handlers[[ct]][["decode"]])
-
-f = function() NULL
-ct = "custom/type3"
-obj$set_encode(ct, f)
-obj$set_decode(ct, f)
-expect_true(ct %in% names(obj$handlers))
-expect_equal(obj$get_encode(ct), f)
-expect_equal(obj$get_decode(ct), f)
-expect_equal(obj$handlers[[ct]][["encode"]], f)
-expect_equal(obj$handlers[[ct]][["decode"]], f)
-
-# Test predefined JSON decoder
-decoder = obj$get_decode("application/json")
+# Test default JSON decoder
+decoder = mw$get_decode("application/json")
 body = charToRaw("{\"param\":\"value\"}")
 expect_equal(decoder(body), list("param" = "value"))
 expect_error(decoder(rawToChar("1 = 1")))
 
-# Test predefined JSON decoder when charset is provided
-decoder = obj$get_decode("application/json; charset=utf-8")
-body = charToRaw("{\"param\":\"value\"}")
+decoder = mw$get_decode("application/json; charset=utf-8")
 expect_equal(decoder(body), list("param" = "value"))
 expect_error(decoder(rawToChar("1 = 1")))
 
-# Test predefined encoders when charset and that ContentHandlers functions are case insensitive
-for (ct in c("application/json; charset=utf-8", "APPlication/JSON; charset=utf-8")) {
-  encoder = obj$get_encode(ct)
-  expect_equal(encoder(list(param = 'value')), charToRaw("{\"param\":\"value\"}"))
-}
-for (ct in c("text/plain; charset=utf-8", "TEXT/plain; charset=latin1")) {
-  encoder = obj$get_encode(ct)
-  expect_equal(encoder(list(param = 'value')), "value")
-}
-
-# Test predefined text decoder
-decoder = obj$get_decode("text/plain")
+# Test default text decoder
+decoder = mw$get_decode("text/plain")
 b = "Test!!!"
 expect_equal(decoder(b), b)
 expect_equal(decoder(charToRaw(b)), b)
 
-# Test argument asserts for decode
-expect_error(obj$get_decode(c("application/json", "text/plain")))
-expect_error(obj$get_decode(1))
-expect_error(obj$get_decode(c(1, 2)))
-expect_error(obj$set_decode("application/json", list()))
-expect_error(obj$set_decode(1, identity))
+# Test custom handlers
+f = function() TRUE
+ct = "custom/type1"
+mw$set_decode(ct, f)
+expect_equal(mw$get_decode(ct), f)
+f = function() FALSE
+ct = "custom/type2"
+mw$set_encode(ct, f)
+expect_equal(mw$get_encode(ct), f)
+f = function() NULL
+ct = "custom/type3"
+mw$set_encode(ct, f)
+mw$set_decode(ct, f)
+expect_equal(mw$get_encode(ct), f)
+expect_equal(mw$get_decode(ct), f)
 
-# Test argument asserts for encode
-expect_error(obj$get_encode(c("application/json", "text/plain")))
-expect_error(obj$get_encode(1))
-expect_error(obj$get_encode(c(1, 2)))
-expect_error(obj$set_encode("application/json", list()))
-expect_error(obj$set_encode(1, identity))
+# Test argument asserts
+expect_error(mw$get_decode(c("application/json", "text/plain")))
+expect_error(mw$get_decode(1))
+expect_error(mw$get_decode(c(1, 2)))
+expect_error(mw$set_decode("application/json", list()))
+expect_error(mw$set_decode(1, identity))
+expect_error(mw$get_encode(c("application/json", "text/plain")))
+expect_error(mw$get_encode(1))
+expect_error(mw$get_encode(c(1, 2)))
+expect_error(mw$set_encode("application/json", list()))
+expect_error(mw$set_encode(1, identity))
 
-# Test it throws error for unsupported content types
-expect_error(obj$get_decode('application/json10'))
-err = try(obj$get_decode('application/json10'), silent = TRUE)
-expect_equal(attr(err, 'condition')$response$status_code, 415L)
+# Test unsupported content types
+expect_error(mw$get_decode("application/json10"))
+err = try(mw$get_decode("application/json10"), silent = TRUE)
+expect_equal(attr(err, "condition")$response$status_code, 415L)
+err = try(mw$get_encode(25), silent = TRUE)
+expect_equal(attr(err, "condition")$response$status_code, 500L)
 
-# Test it throws 500 error for invalid content-type
-err = try(obj$get_encode(25), silent = TRUE)
-expect_equal(attr(err, 'condition')$response$status_code, 500L)
-
-# Test reset method works
-obj$reset()
-expect_equal(obj, cl)
+# Test reset removes custom handlers and restores defaults
+mw$reset()
+expect_error(mw$get_encode("custom/type2"))
+expect_true(is.raw(mw$get_encode("application/json")(list(a = 1))))

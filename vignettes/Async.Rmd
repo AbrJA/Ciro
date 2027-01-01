@@ -52,7 +52,7 @@ With `parse_body = FALSE` the coordinator passes the raw request body to the
 worker, which decodes it there using the default content handlers. This keeps
 JSON parsing off the event loop that serves `/ping` and `/health`; request
 middlewares see the raw body for those routes. Custom decoders registered on
-`EncodeDecodeMiddleware$ContentHandlers` are not propagated for
+`EncodeDecodeMiddleware` (`$set_decode()`) are not propagated for
 `parse_body = FALSE` (the worker uses the default content handlers).
 
 ### Hybrid transport

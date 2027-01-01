@@ -84,9 +84,6 @@ expect_equal(Ciro:::.parse_q_list("gzip, deflate;q=0.5, br;q=0")$q,
              c(1, 0.5, 0))
 expect_equal(Ciro:::.encoding_q("gzip, br;q=0.8", "gzip"), 1)
 expect_equal(Ciro:::.encoding_q("gzip;q=0, br", "gzip"), 0)
-expect_true(Ciro:::.accepts_encoding("br, gzip;q=0.5", "gzip"))
-expect_false(Ciro:::.accepts_encoding("gzip;q=0", "gzip"))
-expect_true(Ciro:::.accepts_encoding("*;q=0.5", "gzip"))
 expect_equal(Ciro:::.encoding_q(NULL, "gzip"), 0)
 expect_equal(Ciro:::.encoding_q("", "identity"), 0)
 

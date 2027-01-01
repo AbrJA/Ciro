@@ -11,17 +11,6 @@ run_hybrid_http = function() {
   app = Application$new(content_type = "application/json", executor = "mizu", n_workers = 1L)
   app$logger$set_log_level("off")
   app$share("model", list(name = "demo-model"))
-  worker_box = new.env(parent = emptyenv())
-  worker_box$label = "initial"
-  app$on_message(function(message) {
-    if (identical(message$type, "set_label")) {
-      worker_box$label = message$value
-    }
-  })
-  app$add_get("/label", function(request, response) {
-    response$set_content_type("text/plain")
-    response$set_body(worker_box$label)
-  }, async = FALSE)
   app$add_get("/ping", function(request, response) {
     response$set_content_type("text/plain")
     response$set_body("pong")
@@ -157,37 +146,6 @@ run_hybrid_http = function() {
   expect_equal(res$status_code, 500L)
   res = curl::curl_fetch_memory(paste0(worker_url, "/ping"))
   expect_equal(res$status_code, 200L)
-
-  # parent-to-workers bus: broadcast triggers on_message callbacks in workers
-  Sys.sleep(0.5)
-  expect_equal(rawToChar(curl::curl_fetch_memory(paste0(worker_url, "/label"))$content), "initial")
-  handle$broadcast(list(type = "set_label", value = "from-parent"))
-  deadline = Sys.time() + 10
-  label_ok = FALSE
-  while (Sys.time() < deadline) {
-    r = tryCatch(curl::curl_fetch_memory(paste0(worker_url, "/label")), error = function(e) NULL)
-    if (!is.null(r) && r$status_code == 200L && identical(rawToChar(r$content), "from-parent")) {
-      label_ok = TRUE
-      break
-    }
-    Sys.sleep(0.1)
-  }
-  expect_true(label_ok)
-
-  # hot shared-state reload propagates to worker processes
-  handle$update_shared("model", list(name = "updated-model"))
-  deadline = Sys.time() + 10
-  shared_ok = FALSE
-  while (Sys.time() < deadline) {
-    r = tryCatch(curl::curl_fetch_memory(paste0(worker_url, "/shared")), error = function(e) NULL)
-    if (!is.null(r) && r$status_code == 200L &&
-        identical(yyjsonr::read_json_raw(r$content)$name, "updated-model")) {
-      shared_ok = TRUE
-      break
-    }
-    Sys.sleep(0.1)
-  }
-  expect_true(shared_ok)
 
   # unmatched path/method on the regular fallback handler
   res = curl::curl_fetch_memory(paste0(worker_url, "/missing"))

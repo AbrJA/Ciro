@@ -6,8 +6,6 @@
 #'
 #' @export
 #'
-#' @seealso The \code{lgr} package's Logger class (drop-in compatible)
-#'
 #' @examples
 #' # init logger
 #' logger = Logger$new("info")
@@ -28,9 +26,9 @@ Logger = R6::R6Class(
     #' @param level Log level. Allowed values: info, fatal, error, warn, debug,
     #'   trace, off, all.
     #' @param name Logger name.
-    #' @param printer Logger with sink defined by `printer` function.
-    #'   It should have signature `function(timestamp, level, logger_name, pid, message)`.
-    #'   By default when `printer = NULL` logger writes message in JSON format to `stdout`.
+    #' @param printer Optional printer function with signature
+    #'   `function(timestamp, level, logger_name, pid, message, ...)`.
+    #'   When `NULL` messages are written as JSON lines to stdout.
     initialize = function(
       level = c("info", "fatal", "error", "warn", "debug", "trace", "off", "all"),
       name = "ROOT", printer = NULL) {
@@ -42,7 +40,7 @@ Logger = R6::R6Class(
     #' Sets logger name.
     #' @param name Logger name.
     set_name = function(name = "ROOT") {
-      private$name = as.character(x = name)
+      private$name = as.character(name)
       invisible(self)
     },
     #' @description
@@ -53,13 +51,11 @@ Logger = R6::R6Class(
     enabled = function(level = "info") {
       if (identical(level, "off")) return(FALSE)
       if (identical(level, "all")) return(is.na(private$level))
-      level_value = switch(level,
-        fatal = 100, error = 200, warn = 300, info = 400,
-        debug = 500, trace = 600, off = 0, all = NA_real_,
+      if (!level %in% names(logging_constants)) {
         stop("unknown log level: ", level, call. = FALSE)
-      )
+      }
       if (is.na(private$level)) return(TRUE)
-      isTRUE(private$level >= level_value)
+      isTRUE(private$level >= logging_constants[[level]])
     },
     #' @description
     #' Sets log level.
@@ -67,14 +63,13 @@ Logger = R6::R6Class(
     #'   trace, off, all.
     set_log_level = function(level = c("info", "fatal", "error", "warn", "debug", "trace", "off", "all")) {
       level = match.arg(level)
-      level = logging_constants[[level]]
-      private$level = level
-      self$level_value = level
+      private$level = logging_constants[[level]]
+      self$level_value = private$level
       invisible(self)
     },
     #' @description
     #' Sets function which defines how to print logs.
-    #' @param FUN Printer function. Should be a function with 6 formal arguments:
+    #' @param FUN Printer function with 6 formal arguments:
     #'   timestamp, level, logger_name, pid, message and `...`.
     set_printer = function(FUN = NULL) {
       if (is.null(FUN)) {
@@ -87,62 +82,54 @@ Logger = R6::R6Class(
             msg = message
           )
           extra = list(...)
-          if (length(extra) > 0) {
-            log_msg = c(log_msg, extra)
-          }
-          x = to_json(log_msg)
-          writeLines(x)
+          if (length(extra) > 0L) log_msg = c(log_msg, extra)
+          writeLines(to_json(log_msg))
           flush(stdout())
         }
       }
-      if (!is.function(FUN))
-        stop("'FUN' should function or NULL", call. = FALSE)
-      if (length(formals(FUN)) != 6L)
-        stop("FUN should be a function with 6 formal arguments - (timestamp, level, logger_name, pid, message, ...)", call. = FALSE)
+      if (!is.function(FUN)) stop("'FUN' must be a function or NULL", call. = FALSE)
+      if (length(formals(FUN)) != 6L) {
+        stop("FUN must be a function with 6 formal arguments (timestamp, level, logger_name, pid, message, ...)",
+             call. = FALSE)
+      }
       private$printer = FUN
       return(invisible(self))
     },
-    #' @description
-    #' Write trace message.
+    #' @description Write trace message.
     #' @param msg Log message.
-    #' @param ... Additionals params.
+    #' @param ... Additional params.
     trace = function(msg, ...) {
-      private$log_base(msg, ..., log_level = logging_constants$trace, log_level_tag = "TRACE")
+      private$log_base(msg, ..., log_level = logging_constants[["trace"]], log_level_tag = "TRACE")
     },
-    #' @description
-    #' Write debug message.
+    #' @description Write debug message.
     #' @param msg Log message.
-    #' @param ... Additionals params.
+    #' @param ... Additional params.
     debug = function(msg, ...) {
-      private$log_base(msg, ..., log_level = logging_constants$debug, log_level_tag = "DEBUG")
+      private$log_base(msg, ..., log_level = logging_constants[["debug"]], log_level_tag = "DEBUG")
     },
-    #' @description
-    #' Write information message.
+    #' @description Write information message.
     #' @param msg Log message.
-    #' @param ... Additionals params.
+    #' @param ... Additional params.
     info = function(msg, ...) {
-      private$log_base(msg, ..., log_level = logging_constants$info, log_level_tag = "INFO")
+      private$log_base(msg, ..., log_level = logging_constants[["info"]], log_level_tag = "INFO")
     },
-    #' @description
-    #' Write warning message.
+    #' @description Write warning message.
     #' @param msg Log message.
-    #' @param ... Additionals params.
+    #' @param ... Additional params.
     warn = function(msg, ...) {
-      private$log_base(msg, ..., log_level = logging_constants$warn, log_level_tag = "WARN")
+      private$log_base(msg, ..., log_level = logging_constants[["warn"]], log_level_tag = "WARN")
     },
-    #' @description
-    #' Write error message.
+    #' @description Write error message.
     #' @param msg Log message.
-    #' @param ... Additionals params.
+    #' @param ... Additional params.
     error = function(msg, ...) {
-      private$log_base(msg, ..., log_level = logging_constants$error, log_level_tag = "ERROR")
+      private$log_base(msg, ..., log_level = logging_constants[["error"]], log_level_tag = "ERROR")
     },
-    #' @description
-    #' Write fatal error message.
+    #' @description Write fatal error message.
     #' @param msg Log message.
-    #' @param ... Additionals params.
+    #' @param ... Additional params.
     fatal = function(msg, ...) {
-      private$log_base(msg, ..., log_level = logging_constants$fatal, log_level_tag = "FATAL")
+      private$log_base(msg, ..., log_level = logging_constants[["fatal"]], log_level_tag = "FATAL")
     }
   ),
   private = list(
@@ -150,7 +137,7 @@ Logger = R6::R6Class(
     level = NULL,
     name = NULL,
     log_base = function(msg, ..., log_level, log_level_tag) {
-      if (isTRUE(private$level >= log_level) || is.na(private$level)) {
+      if (is.na(private$level) || private$level >= log_level) {
         private$printer(Sys.time(), log_level_tag, private$name, Sys.getpid(), msg, ...)
       }
       invisible(msg)
@@ -158,13 +145,7 @@ Logger = R6::R6Class(
   )
 )
 
-logging_constants = list(
-  "fatal" = 100,
-  "error" = 200,
-  "warn" = 300,
-  "info" = 400,
-  "debug" = 500,
-  "trace" = 600,
-  "off" = 0,
-  "all" = NA_real_
+logging_constants = c(
+  fatal = 100, error = 200, warn = 300, info = 400,
+  debug = 500, trace = 600, off = 0, all = NA_real_
 )
