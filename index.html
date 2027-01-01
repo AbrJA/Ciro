@@ -101,76 +101,181 @@
 <div class="section level1">
 <div class="page-header"><h1 id="ciro">Ciro<a class="anchor" aria-label="anchor" href="#ciro"></a>
 </h1></div>
+<p><strong>Fast HTTP APIs in R</strong> — nanonext speed, R6 familiarity.</p>
 <p>Named in honor of <strong>Ciro Jaimes</strong>.</p>
 <!-- badges: start -->
 
-<p>Ciro is an R web API framework for building <strong>high-performance</strong> HTTP services with familiar <code>Request</code> / <code>Response</code> R6 objects. Requests are served by the <a href="https://github.com/r-lib/nanonext" class="external-link">nanonext</a> HTTP/1.1 server (C/NNG, keep-alive, TLS), routing and request/response handling run in compiled C++, and heavy handlers scale across <a href="https://github.com/r-lib/mirai" class="external-link"><code>mirai</code></a> daemons or a local <a href="https://github.com/shikokuchuo/mizu" class="external-link"><code>mizu</code></a> shared-memory pool.</p>
-<p>Highlights: routing with path templates; middlewares, CORS, ETag, rate limiting, gzip compression and basic/bearer auth; JSON Schema request/response validation and generated OpenAPI 3.1 docs with Swagger/Redoc/RapiDoc UIs; async, deferred (non-blocking outbound HTTP), micro-batched and chunked streaming (SSE/NDJSON) handlers; shared memory (<code>mori</code>) and fast JSON (<code>yyjsonr</code>); multi-process production serving (<code><a href="reference/serve.html">serve()</a></code>) with nginx, graceful drain, health/readiness checks, metrics and worker lifecycle hooks.</p>
+<p>Ciro is a high-performance HTTP framework for R: requests are served by the <a href="https://github.com/r-lib/nanonext" class="external-link">nanonext</a> server (C/NNG), routing and request/response handling run in compiled C++, and handlers are plain R functions receiving <code>Request</code> / <code>Response</code> objects.</p>
+<ul>
+<li>⚡ <strong>Fast</strong> — C++ router/parser with a single C++ fast path for sync requests</li>
+<li>🧵 <strong>Async</strong> — <a href="https://github.com/r-lib/mirai" class="external-link"><code>mirai</code></a> daemons or a local <a href="https://github.com/shikokuchuo/mizu" class="external-link"><code>mizu</code></a> shared-memory pool, plus micro-batching</li>
+<li>📡 <strong>Streaming</strong> — native SSE / NDJSON responses (<code>stream = TRUE</code>)</li>
+<li>🧩 <strong>Batteries</strong> — JSON Schema validation, OpenAPI 3.1 + Swagger/Redoc/RapiDoc, CORS, auth, rate limiting, gzip, ETag, static files, metrics</li>
+<li>🚀 <strong>Production</strong> — multi-process <code><a href="reference/serve.html">serve()</a></code> with nginx, graceful drain and health checks</li>
+</ul>
+<pre class="mermaid"><code>flowchart LR
+  C([client]) --&gt; N["nanonext HTTP&lt;br/&gt;C/NNG server"]
+  N --&gt; R["C++ router&lt;br/&gt;+ request parser"]
+  R --&gt; H["sync handler&lt;br/&gt;C++ fast path"]
+  R --&gt; W["async worker&lt;br/&gt;mirai / mizu"]
+  R --&gt; S["streaming&lt;br/&gt;SSE / NDJSON"]
+  H --&gt; P["C++ response&lt;br/&gt;assembly"]
+  W --&gt; P
+  S --&gt; P
+  P --&gt; C</code></pre>
 <div class="section level2">
-<h2 id="installation">Installation<a class="anchor" aria-label="anchor" href="#installation"></a>
-</h2>
-<p>Ciro is not on CRAN yet; install it from GitHub:</p>
-<div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="co"># with pak</span></span>
-<span><span class="fu">pak</span><span class="fu">::</span><span class="fu">pak</span><span class="op">(</span><span class="st">"AbrJA/Ciro"</span><span class="op">)</span></span>
-<span></span>
-<span><span class="co"># or with remotes</span></span>
-<span><span class="fu">remotes</span><span class="fu">::</span><span class="fu"><a href="https://remotes.r-lib.org/reference/install_github.html" class="external-link">install_github</a></span><span class="op">(</span><span class="st">"AbrJA/Ciro"</span><span class="op">)</span></span></code></pre></div>
-<p>Requires R &gt;= 4.3.</p>
-</div>
-<div class="section level2">
-<h2 id="quick-start">Quick start<a class="anchor" aria-label="anchor" href="#quick-start"></a>
+<h2 id="install">Install<a class="anchor" aria-label="anchor" href="#install"></a>
 </h2>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/AbrJA/Ciro">Ciro</a></span><span class="op">)</span></span>
-<span></span>
-<span><span class="va">app</span> <span class="op">=</span> <span class="va"><a href="reference/Application.html">Application</a></span><span class="op">$</span><span class="fu">new</span><span class="op">(</span><span class="op">)</span></span>
-<span></span>
-<span><span class="va">app</span><span class="op">$</span><span class="fu">add_get</span><span class="op">(</span><span class="st">"/health"</span>, <span class="kw">function</span><span class="op">(</span><span class="va">.req</span>, <span class="va">.res</span><span class="op">)</span> <span class="op">{</span></span>
-<span>  <span class="va">.res</span><span class="op">$</span><span class="fu">text</span><span class="op">(</span><span class="st">"OK"</span><span class="op">)</span></span>
-<span><span class="op">}</span><span class="op">)</span></span>
-<span></span>
-<span><span class="va">app</span><span class="op">$</span><span class="fu">add_post</span><span class="op">(</span><span class="st">"/addone"</span>, <span class="kw">function</span><span class="op">(</span><span class="va">.req</span>, <span class="va">.res</span><span class="op">)</span> <span class="op">{</span></span>
-<span>  <span class="va">.res</span><span class="op">$</span><span class="fu">json</span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">.req</span><span class="op">$</span><span class="va">body</span><span class="op">$</span><span class="va">x</span> <span class="op">+</span> <span class="fl">1L</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="op">}</span><span class="op">)</span></span>
-<span></span>
-<span><span class="co"># Development / single process (built-in nanonext backend):</span></span>
-<span><span class="va">app</span><span class="op">$</span><span class="fu">run</span><span class="op">(</span>port <span class="op">=</span> <span class="fl">8080</span><span class="op">)</span></span>
-<span></span>
-<span><span class="co"># Production / multiple worker processes behind nginx:</span></span>
-<span><span class="co"># serve(app, port = 8080, workers = 4)</span></span></code></pre></div>
-<div class="sourceCode" id="cb3"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" tabindex="-1"></a><span class="ex">curl</span> localhost:8080/health</span>
-<span id="cb3-2"><a href="#cb3-2" tabindex="-1"></a><span class="co"># OK</span></span>
-<span id="cb3-3"><a href="#cb3-3" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-H</span> <span class="st">"Content-Type: application/json"</span> <span class="at">-d</span> <span class="st">'{"x":10}'</span> localhost:8080/addone</span>
-<span id="cb3-4"><a href="#cb3-4" tabindex="-1"></a><span class="co"># {"x":11}</span></span></code></pre></div>
-<p>Handlers take <code>(request, response)</code> — name them <code>.req</code>/<code>.res</code> for IDE autocompletion — mutate the response in place or return a <code>Response</code>, and signal errors with <code><a href="https://rdrr.io/r/base/stop.html" class="external-link">stop()</a></code> or <code>raise(HTTPError$...)</code>. <code>app$request(method, path, query, headers, body)</code> runs the full pipeline in memory (no sockets) for tests. <code><a href="reference/serve.html">serve()</a></code> adds <code>/health</code> and <code>/ready</code> routes only if the application does not define them.</p>
+<code class="sourceCode R"><span><span class="fu">pak</span><span class="fu">::</span><span class="fu">pak</span><span class="op">(</span><span class="st">"AbrJA/Ciro"</span><span class="op">)</span></span>
+<span><span class="co"># or</span></span>
+<span><span class="fu">remotes</span><span class="fu">::</span><span class="fu"><a href="https://remotes.r-lib.org/reference/install_github.html" class="external-link">install_github</a></span><span class="op">(</span><span class="st">"AbrJA/Ciro"</span><span class="op">)</span></span></code></pre></div>
+<p>Requires R &gt;= 4.3. Not on CRAN yet.</p>
 </div>
 <div class="section level2">
-<h2 id="core-api">Core API<a class="anchor" aria-label="anchor" href="#core-api"></a>
+<h2 id="hello-ciro">Hello, Ciro<a class="anchor" aria-label="anchor" href="#hello-ciro"></a>
 </h2>
-<p>Routes are registered with <code>add_get()</code>, <code>add_post()</code> or <code>add_route(path, method, handler, ...)</code>; <code>match = "exact" | "partial" | "regex"</code> selects exact, prefix or <code>{template}</code> matching. Responses offer <code>$json()</code> (<code>application/json</code> via yyjsonr), <code>$text()</code>, <code>$set_body()</code>, <code>$set_content_type()</code>, <code>$set_status_code()</code>, headers, cookies and streaming.</p>
-<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/AbrJA/Ciro">Ciro</a></span><span class="op">)</span></span>
+<span></span>
+<span><span class="va">app</span> <span class="op">&lt;-</span> <span class="va"><a href="reference/Application.html">Application</a></span><span class="op">$</span><span class="fu">new</span><span class="op">(</span><span class="op">)</span></span>
+<span></span>
+<span><span class="va">app</span><span class="op">$</span><span class="fu">add_get</span><span class="op">(</span><span class="st">"/hello/{name}"</span>, <span class="kw">function</span><span class="op">(</span><span class="va">.req</span>, <span class="va">.res</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="va">.res</span><span class="op">$</span><span class="fu">text</span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span><span class="st">"Hello,"</span>, <span class="va">.req</span><span class="op">$</span><span class="va">parameters_path</span><span class="op">$</span><span class="va">name</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="op">}</span>, match <span class="op">=</span> <span class="st">"regex"</span><span class="op">)</span></span>
+<span></span>
+<span><span class="va">app</span><span class="op">$</span><span class="fu">run</span><span class="op">(</span>port <span class="op">=</span> <span class="fl">8080</span><span class="op">)</span>                    <span class="co"># development: in-process nanonext backend</span></span>
+<span><span class="co"># serve(app, port = 8080, workers = 4)  # production: nginx + 4 worker processes</span></span></code></pre></div>
+<div class="sourceCode" id="cb4"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" tabindex="-1"></a><span class="ex">curl</span> localhost:8080/hello/ada</span>
+<span id="cb4-2"><a href="#cb4-2" tabindex="-1"></a><span class="co"># Hello, ada</span></span></code></pre></div>
+<p>Use <code>.req</code> / <code>.res</code> as handler argument names for IDE autocompletion. <code>app$request(method, path, query, headers, body)</code> runs the full pipeline in memory (no sockets) for tests.</p>
+</div>
+<div class="section level2">
+<h2 id="sparkles-quick-tour">✨ Quick tour<a class="anchor" aria-label="anchor" href="#sparkles-quick-tour"></a>
+</h2>
+<p><strong>🚏 Routing &amp; parameters</strong> — <code>exact</code>, prefix (<code>partial</code>) or <code>{template}</code> (<code>regex</code>):</p>
+<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">app</span><span class="op">$</span><span class="fu">add_get</span><span class="op">(</span><span class="st">"/users/{id}"</span>, <span class="kw">function</span><span class="op">(</span><span class="va">.req</span>, <span class="va">.res</span><span class="op">)</span> <span class="op">{</span></span>
-<span>  <span class="va">id</span> <span class="op">=</span> <span class="va">.req</span><span class="op">$</span><span class="va">parameters_path</span><span class="op">[[</span><span class="st">"id"</span><span class="op">]</span><span class="op">]</span></span>
+<span>  <span class="va">id</span> <span class="op">&lt;-</span> <span class="va">.req</span><span class="op">$</span><span class="va">parameters_path</span><span class="op">[[</span><span class="st">"id"</span><span class="op">]</span><span class="op">]</span></span>
 <span>  <span class="kw">if</span> <span class="op">(</span><span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/nchar.html" class="external-link">nzchar</a></span><span class="op">(</span><span class="va">id</span><span class="op">)</span><span class="op">)</span> <span class="fu"><a href="reference/raise.html">raise</a></span><span class="op">(</span><span class="va">HTTPError</span><span class="op">$</span><span class="fu">bad_request</span><span class="op">(</span>body <span class="op">=</span> <span class="st">"missing id"</span><span class="op">)</span><span class="op">)</span></span>
 <span>  <span class="va">.res</span><span class="op">$</span><span class="fu">json</span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>id <span class="op">=</span> <span class="va">id</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="op">}</span>, match <span class="op">=</span> <span class="st">"regex"</span><span class="op">)</span></span></code></pre></div>
-<p>Built-in middlewares and helpers: <code>Middleware$new()</code>, <code>CORSMiddleware</code>, <code>ETagMiddleware</code>, <code>CompressionMiddleware</code>, <code>RateLimitMiddleware</code>, <code>AuthMiddleware</code> with <code>AuthBackendBasic</code>/<code>AuthBackendBearer</code>, <code>EncodeDecodeMiddleware</code> (custom content handlers), static files (<code>add_static()</code>), multipart/forms/cookies, JSON Schema request/response validation (<code>schema =</code>, <code>422</code> structured errors), generated OpenAPI (<code>add_openapi()</code>, <code>add_docs()</code>) and Prometheus/JSON metrics (<code>add_metrics()</code>).</p>
-<p><strong>Async, streaming and batching</strong>: choose <code>executor = "sync"</code> (default), <code>"mirai"</code> or <code>"mizu"</code>. Per-route <code>async = TRUE</code>, <code>defer = TRUE</code> (non-blocking promises, e.g. <code><a href="https://nanonext.r-lib.org/reference/ncurl_aio.html" class="external-link">nanonext::ncurl_aio()</a></code>), <code>stream = TRUE</code> with <code>.res$set_stream()</code> (SSE/NDJSON) and <code>batch = list(max_size, max_wait_ms)</code> for vectorized micro-batching. <code>parse_body = FALSE</code> moves JSON decoding to the worker; <code>app$share()</code> exposes read-only <code>mori</code> shared memory as <code>.req$context$shared</code>; <code>max_in_flight</code>, <code>timeout</code>, <code>max_body</code> and <code>max_streams</code> provide backpressure and limits; worker failures return <code>503</code>/<code>504</code> with automatic rehydration.</p>
-<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="co"># Micro-batched, shared-memory inference</span></span>
-<span><span class="va">app</span> <span class="op">=</span> <span class="va"><a href="reference/Application.html">Application</a></span><span class="op">$</span><span class="fu">new</span><span class="op">(</span>executor <span class="op">=</span> <span class="st">"mirai"</span>, n_workers <span class="op">=</span> <span class="fl">4</span><span class="op">)</span></span>
+<p><strong>🧾 JSON + schema validation</strong> — structured <code>422</code> errors and OpenAPI metadata:</p>
+<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">app</span><span class="op">$</span><span class="fu">add_post</span><span class="op">(</span><span class="st">"/users"</span>, <span class="kw">function</span><span class="op">(</span><span class="va">.req</span>, <span class="va">.res</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="va">.res</span><span class="op">$</span><span class="fu">json</span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>id <span class="op">=</span> <span class="fl">1L</span>, name <span class="op">=</span> <span class="va">.req</span><span class="op">$</span><span class="va">body</span><span class="op">$</span><span class="va">name</span><span class="op">)</span>, status <span class="op">=</span> <span class="fl">201L</span><span class="op">)</span></span>
+<span><span class="op">}</span>, schema <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span></span>
+<span>  body <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>type <span class="op">=</span> <span class="st">"object"</span>, required <span class="op">=</span> <span class="st">"name"</span>,</span>
+<span>              properties <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>name <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>type <span class="op">=</span> <span class="st">"string"</span>, minLength <span class="op">=</span> <span class="fl">2L</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="op">)</span>, openapi <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>summary <span class="op">=</span> <span class="st">"Create user"</span>, tags <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="st">"users"</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<p><strong>📖 OpenAPI + docs UI</strong>:</p>
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">app</span><span class="op">$</span><span class="fu">openapi_config</span><span class="op">(</span>info <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>title <span class="op">=</span> <span class="st">"My API"</span>, version <span class="op">=</span> <span class="st">"1.0.0"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">app</span><span class="op">$</span><span class="fu">add_openapi</span><span class="op">(</span><span class="st">"/openapi.json"</span><span class="op">)</span>   <span class="co"># generated OpenAPI 3.1 (3.0.3 available)</span></span>
+<span><span class="va">app</span><span class="op">$</span><span class="fu">add_docs</span><span class="op">(</span><span class="st">"/docs"</span><span class="op">)</span>              <span class="co"># Swagger UI (or ui = "redoc" / "rapidoc")</span></span></code></pre></div>
+<p><strong>⚙️ Async with shared memory</strong> — heavy handlers on <code>mirai</code> daemons or <code>mizu</code> pool:</p>
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">app</span> <span class="op">&lt;-</span> <span class="va"><a href="reference/Application.html">Application</a></span><span class="op">$</span><span class="fu">new</span><span class="op">(</span>executor <span class="op">=</span> <span class="st">"mirai"</span>, n_workers <span class="op">=</span> <span class="fl">4</span><span class="op">)</span></span>
 <span><span class="va">app</span><span class="op">$</span><span class="fu">share</span><span class="op">(</span><span class="st">"model"</span>, <span class="va">trained_model</span><span class="op">)</span></span>
-<span><span class="va">app</span><span class="op">$</span><span class="fu">add_post</span><span class="op">(</span><span class="st">"/predict"</span>, <span class="kw">function</span><span class="op">(</span><span class="va">.reqs</span>, <span class="va">.ctx</span><span class="op">)</span> <span class="op">{</span></span>
+<span></span>
+<span><span class="va">app</span><span class="op">$</span><span class="fu">add_post</span><span class="op">(</span><span class="st">"/predict"</span>, <span class="kw">function</span><span class="op">(</span><span class="va">.req</span>, <span class="va">.res</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="va">model</span> <span class="op">&lt;-</span> <span class="va">.req</span><span class="op">$</span><span class="va">context</span><span class="op">$</span><span class="va">shared</span><span class="op">[[</span><span class="st">"model"</span><span class="op">]</span><span class="op">]</span></span>
+<span>  <span class="va">.res</span><span class="op">$</span><span class="fu">json</span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>score <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">model</span>, <span class="va">.req</span><span class="op">$</span><span class="va">body</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="op">}</span>, async <span class="op">=</span> <span class="cn">TRUE</span>, timeout <span class="op">=</span> <span class="fl">5</span><span class="op">)</span></span></code></pre></div>
+<p><strong>📦 Micro-batching</strong> — amortize vectorized work over a short window:</p>
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">app</span><span class="op">$</span><span class="fu">add_post</span><span class="op">(</span><span class="st">"/predict_batch"</span>, <span class="kw">function</span><span class="op">(</span><span class="va">.reqs</span>, <span class="va">.ctx</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">as.list</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">.ctx</span><span class="op">$</span><span class="va">shared</span><span class="op">[[</span><span class="st">"model"</span><span class="op">]</span><span class="op">]</span>, <span class="fu"><a href="https://rdrr.io/r/base/do.call.html" class="external-link">do.call</a></span><span class="op">(</span><span class="va">rbind</span>, <span class="va">.reqs</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="op">}</span>, async <span class="op">=</span> <span class="cn">TRUE</span>, timeout <span class="op">=</span> <span class="fl">5</span>, batch <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>max_size <span class="op">=</span> <span class="fl">32L</span>, max_wait_ms <span class="op">=</span> <span class="fl">5L</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<p><strong>Composition</strong>: <code>app$guard()</code> registers named route guards (<code>guards =</code>); <code>Router$new(prefix, guards, async, timeout, batch, ...)</code> groups routes with inherited defaults and nested children (<code>mount()</code>), flattened at mount time; <code>app$attach()</code> adds composable plugins with worker lifecycle hooks (<code>worker_setup</code>, <code>on_worker_start</code>, <code>on_shutdown</code>, <code>on_message</code>).</p>
-<p><strong>Production</strong>: <code>serve(app, port, workers)</code> runs independent worker processes behind nginx (graceful drain, health/readiness routes, request limits, optional shared rate limiting); <code><a href="reference/serve_background.html">serve_background()</a></code> returns a <code>CiroServe</code> handle with <code>metrics()</code>, <code>reload()</code> (rolling restart), <code>broadcast()</code> and <code>update_shared()</code>. See the <code>Production</code> vignette and <a href="https://github.com/AbrJA/Ciro/tree/main/examples/production"><code>examples/production</code></a>.</p>
+<span><span class="op">}</span>, async <span class="op">=</span> <span class="cn">TRUE</span>, batch <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>max_size <span class="op">=</span> <span class="fl">32L</span>, max_wait_ms <span class="op">=</span> <span class="fl">5L</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<p><strong>📡 Streaming (SSE / NDJSON)</strong>:</p>
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">app</span><span class="op">$</span><span class="fu">add_get</span><span class="op">(</span><span class="st">"/events"</span>, <span class="kw">function</span><span class="op">(</span><span class="va">.req</span>, <span class="va">.res</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="va">.res</span><span class="op">$</span><span class="fu">set_content_type</span><span class="op">(</span><span class="st">"text/event-stream"</span><span class="op">)</span></span>
+<span>  <span class="va">.res</span><span class="op">$</span><span class="fu">set_stream</span><span class="op">(</span><span class="kw">function</span><span class="op">(</span><span class="va">stream</span><span class="op">)</span> <span class="op">{</span></span>
+<span>    <span class="va">stream</span><span class="op">$</span><span class="fu">send</span><span class="op">(</span><span class="fu">nanonext</span><span class="fu">::</span><span class="fu"><a href="https://nanonext.r-lib.org/reference/format_sse.html" class="external-link">format_sse</a></span><span class="op">(</span>data <span class="op">=</span> <span class="st">"hello"</span>, id <span class="op">=</span> <span class="st">"1"</span><span class="op">)</span><span class="op">)</span></span>
+<span>    <span class="va">stream</span><span class="op">$</span><span class="fu">close</span><span class="op">(</span><span class="op">)</span></span>
+<span>  <span class="op">}</span><span class="op">)</span></span>
+<span><span class="op">}</span>, stream <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></code></pre></div>
+<p><strong>🔐 Guards</strong>:</p>
+<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">app</span><span class="op">$</span><span class="fu">guard</span><span class="op">(</span><span class="st">"auth"</span>, <span class="kw">function</span><span class="op">(</span><span class="va">.req</span>, <span class="va">.res</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="va">ok</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/identical.html" class="external-link">identical</a></span><span class="op">(</span><span class="va">.req</span><span class="op">$</span><span class="fu">get_header</span><span class="op">(</span><span class="st">"authorization"</span><span class="op">)</span>, <span class="st">"Bearer secret"</span><span class="op">)</span></span>
+<span>  <span class="kw">if</span> <span class="op">(</span><span class="op">!</span><span class="va">ok</span><span class="op">)</span> <span class="va">.res</span><span class="op">$</span><span class="fu">json</span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>error <span class="op">=</span> <span class="st">"unauthorized"</span><span class="op">)</span>, status <span class="op">=</span> <span class="fl">401L</span><span class="op">)</span></span>
+<span>  <span class="va">ok</span></span>
+<span><span class="op">}</span><span class="op">)</span></span>
+<span><span class="va">app</span><span class="op">$</span><span class="fu">add_get</span><span class="op">(</span><span class="st">"/me"</span>, <span class="kw">function</span><span class="op">(</span><span class="va">.req</span>, <span class="va">.res</span><span class="op">)</span> <span class="va">.res</span><span class="op">$</span><span class="fu">json</span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>ok <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span>, guards <span class="op">=</span> <span class="st">"auth"</span><span class="op">)</span></span></code></pre></div>
+<p><strong>🚀 Production serving</strong>:</p>
+<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="reference/serve.html">serve</a></span><span class="op">(</span><span class="va">app</span>, port <span class="op">=</span> <span class="fl">8080</span>, workers <span class="op">=</span> <span class="fl">4</span><span class="op">)</span>   <span class="co"># supervised workers + nginx, graceful drain</span></span>
+<span></span>
+<span><span class="va">handle</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/serve_background.html">serve_background</a></span><span class="op">(</span><span class="va">app</span>, port <span class="op">=</span> <span class="fl">8080</span>, workers <span class="op">=</span> <span class="fl">4</span><span class="op">)</span></span>
+<span><span class="va">handle</span><span class="op">$</span><span class="fu">metrics</span><span class="op">(</span><span class="op">)</span>; <span class="va">handle</span><span class="op">$</span><span class="fu">reload</span><span class="op">(</span><span class="op">)</span>; <span class="va">handle</span><span class="op">$</span><span class="kw">stop</span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
 </div>
 <div class="section level2">
-<h2 id="performance">Performance<a class="anchor" aria-label="anchor" href="#performance"></a>
+<h2 id="toolbox-cheat-sheet">🧰 Cheat sheet<a class="anchor" aria-label="anchor" href="#toolbox-cheat-sheet"></a>
 </h2>
-<p>Indicative numbers (<code>inst/bench.R</code>, 16-core Linux, <code>oha -c 64</code>):</p>
+<table class="table">
+<colgroup>
+<col width="50%">
+<col width="50%">
+</colgroup>
+<thead><tr>
+<th>Feature</th>
+<th>API</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Static files</td>
+<td><code>app$add_static("/public", "path/to/dir")</code></td>
+</tr>
+<tr>
+<td>CORS / ETag / gzip</td>
+<td>
+<code>CORSMiddleware$new()</code>, <code>ETagMiddleware$new()</code>, <code>CompressionMiddleware$new()</code>
+</td>
+</tr>
+<tr>
+<td>Auth</td>
+<td><code>AuthMiddleware$new(AuthBackendBearer$new(fun), routes = "/admin")</code></td>
+</tr>
+<tr>
+<td>Rate limit</td>
+<td><code>app$append_middleware(RateLimitMiddleware$new(limit = 100, window = 60))</code></td>
+</tr>
+<tr>
+<td>Metrics</td>
+<td>
+<code>app$add_metrics("/metrics")</code> (Prometheus; <code>format = "json"</code> also available)</td>
+</tr>
+<tr>
+<td>Request IDs</td>
+<td><code>Application$new(request_id = TRUE)</code></td>
+</tr>
+<tr>
+<td>Route groups</td>
+<td>
+<code>Router$new(prefix = "/api/v1")</code>, <code>app$mount(router)</code>
+</td>
+</tr>
+<tr>
+<td>Plugins / hooks</td>
+<td>
+<code>app$attach()</code>, <code>app$worker_setup()</code>, <code>app$on_worker_start()</code>, <code>app$on_shutdown()</code>
+</td>
+</tr>
+<tr>
+<td>Deferred I/O</td>
+<td>
+<code>add_route(..., defer = TRUE)</code> + <code><a href="https://nanonext.r-lib.org/reference/ncurl_aio.html" class="external-link">nanonext::ncurl_aio()</a></code> / <code>promises</code>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="section level2">
+<h2 id="zap-performance">⚡ Performance<a class="anchor" aria-label="anchor" href="#zap-performance"></a>
+</h2>
+<p>Indicative numbers from <code>inst/bench.R</code> (16-core Linux, <code>oha -c 64</code>):</p>
 <table class="table">
 <colgroup>
 <col width="50%">
@@ -203,76 +308,96 @@
 </tr>
 </tbody>
 </table>
-<p>Rule of thumb: keep healthchecks and lightweight/lookup routes synchronous (<code>async = FALSE</code>); use <code>async</code>, deferred handlers or micro-batching for heavy or I/O-bound work. Run it yourself (needs <a href="https://github.com/hatoo/oha" class="external-link"><code>oha</code></a>):</p>
-<div class="sourceCode" id="cb6"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb6-1"><a href="#cb6-1" tabindex="-1"></a><span class="ex">Rscript</span> inst/bench.R <span class="at">--duration</span> 5 <span class="at">--concurrency</span> 64 <span class="at">--workers</span> 4</span></code></pre></div>
+<p>Keep healthchecks and lightweight routes synchronous; send heavy or I/O-bound handlers to <code>async</code>, deferred handlers or batches.</p>
+<div class="sourceCode" id="cb13"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb13-1"><a href="#cb13-1" tabindex="-1"></a><span class="ex">Rscript</span> inst/bench.R <span class="at">--duration</span> 5 <span class="at">--concurrency</span> 64 <span class="at">--workers</span> 4</span></code></pre></div>
 </div>
 <div class="section level2">
-<h2 id="learn-ciro">Learn Ciro<a class="anchor" aria-label="anchor" href="#learn-ciro"></a>
+<h2 id="books-learn-ciro">📚 Learn Ciro<a class="anchor" aria-label="anchor" href="#books-learn-ciro"></a>
 </h2>
-<ul>
-<li>
-<code><a href="articles/Ciro.html">vignette("Ciro")</a></code> — quick start</li>
-<li>
-<code><a href="articles/Routing.html">vignette("Routing")</a></code> — routing, guards, plugins, route groups</li>
-<li>
-<code><a href="articles/Async.html">vignette("Async")</a></code> — async, deferred, batch, streaming, metrics</li>
-<li>
-<code><a href="articles/Production.html">vignette("Production")</a></code> — multi-process deployment and lifecycle</li>
-<li>
-<code><a href="articles/Authentication.html">vignette("Authentication")</a></code>, <code><a href="articles/ContentHandlers.html">vignette("ContentHandlers")</a></code>, <code><a href="articles/Logging.html">vignette("Logging")</a></code>, <code><a href="articles/Middleware.html">vignette("Middleware")</a></code>
-</li>
-<li>Runnable examples: <a href="https://github.com/AbrJA/Ciro/tree/main/inst/examples"><code>inst/examples</code></a>
-</li>
-</ul>
-</div>
-<div class="section level2">
-<h2 id="known-limitations">Known limitations<a class="anchor" aria-label="anchor" href="#known-limitations"></a>
-</h2>
-<ul>
-<li>Handler closures for <code>mirai</code>/<code>mizu</code> are serialized to workers and must not rely on server global variables; use <code>app$share()</code> (shared memory) or <code>worker_setup()</code> / plugin <code>worker_setup</code> for per-worker state.</li>
+<table class="table">
+<colgroup>
+<col width="50%">
+<col width="50%">
+</colgroup>
+<thead><tr>
+<th>Vignette</th>
+<th>What is inside</th>
+</tr></thead>
+<tbody>
+<tr>
+<td><code><a href="articles/Ciro.html">vignette("Ciro")</a></code></td>
+<td>Quick start and core concepts</td>
+</tr>
+<tr>
+<td><code><a href="articles/Routing.html">vignette("Routing")</a></code></td>
+<td>Routes, guards, plugins, route groups</td>
+</tr>
+<tr>
+<td><code><a href="articles/Async.html">vignette("Async")</a></code></td>
+<td>Async, deferred, batching, streaming, metrics</td>
+</tr>
+<tr>
+<td><code><a href="articles/Production.html">vignette("Production")</a></code></td>
+<td>
+<code><a href="reference/serve.html">serve()</a></code>, nginx, drain, TLS, deployment</td>
+</tr>
+<tr>
+<td><code><a href="articles/Authentication.html">vignette("Authentication")</a></code></td>
+<td>Basic / bearer auth backends</td>
+</tr>
+<tr>
+<td><code><a href="articles/ContentHandlers.html">vignette("ContentHandlers")</a></code></td>
+<td>Custom encode/decode content handlers</td>
+</tr>
+<tr>
+<td><code><a href="articles/Middleware.html">vignette("Middleware")</a></code></td>
+<td>Middleware pipeline and stages</td>
+</tr>
+<tr>
+<td><code><a href="articles/Logging.html">vignette("Logging")</a></code></td>
+<td>Logger and request logging</td>
+</tr>
+</tbody>
+</table>
+<p>Runnable examples: <a href="https://github.com/AbrJA/Ciro/tree/main/inst/examples"><code>inst/examples</code></a></p>
+<details><summary><b>🧱 Known limitations</b>
+</summary><ul>
+<li>Handler closures for <code>mirai</code>/<code>mizu</code> are serialized to workers: use <code>app$share()</code> or <code>worker_setup()</code> for shared/per-worker state.</li>
 <li>The synchronous executor runs handlers on the server thread; use async executors for CPU-heavy work.</li>
-<li>Async/deferred/streaming routes use chunked transfer-encoding (no <code>Content-Length</code>, no HTTP keep-alive); pure sync applications keep HTTP/1.1 keep-alive.</li>
-<li>nanonext/NNG rejects request bodies larger than 1 MiB before Ciro sees them (<code>max_body</code> works up to 1 MiB and generated nginx configs return a clean <code>413</code>). Streaming request bodies are not supported yet.</li>
-<li>Streaming handlers run on the event loop; background workers return one response and cannot stream partial chunks (e.g. token-by-token LLM output).</li>
-<li>WebSockets are supported at the nanonext layer but Ciro does not expose a public WebSocket route API yet.</li>
-<li>Synchronous hot paths reuse internal <code>Request</code>/<code>Response</code> objects; public <code>process_request()</code>/<code>request()</code> return detached copies. Deferred handlers and streaming producers must not hold references to pooled objects beyond the current request (copy values before scheduling <code>later()</code> callbacks).</li>
-<li>A single public port for <code><a href="reference/serve.html">serve()</a></code> requires nginx; <code><a href="reference/serve_background.html">serve_background()</a></code> does not continuously supervise workers (use blocking <code><a href="reference/serve.html">serve()</a></code>, external supervision or <code>handle$reload()</code>), and its message bus is local to one host.</li>
+<li>Async/deferred/streaming routes use chunked transfer-encoding (no keep-alive); sync applications keep HTTP/1.1 keep-alive.</li>
+<li>nanonext/NNG rejects bodies &gt; 1 MiB (<code>max_body</code> applies up to 1 MiB; nginx returns <code>413</code>). Streaming request bodies not supported yet.</li>
+<li>Streaming handlers run on the event loop; background workers return one response (no partial streaming from workers).</li>
+<li>No public WebSocket route API yet (nanonext supports it at the lower layer).</li>
+<li>Synchronous hot paths reuse internal <code>Request</code>/<code>Response</code> objects; copy values before scheduling <code>later()</code> callbacks in deferred handlers or stream producers.</li>
 <li>
-<code>serve(..., rate_limit = )</code> and <code>RateLimitMiddleware</code> need a trusted proxy or nginx for per-client IP limits (<code>request$remote_addr</code> comes from the backend/proxy, or <code>trust_proxy = TRUE</code> with <code>X-Forwarded-For</code>).</li>
-</ul>
+<code><a href="reference/serve.html">serve()</a></code> needs nginx for a single public port; <code><a href="reference/serve_background.html">serve_background()</a></code> does not supervise workers continuously (use blocking <code><a href="reference/serve.html">serve()</a></code> or <code>handle$reload()</code>).</li>
+<li>IP-based rate limiting needs a trusted proxy or nginx (<code>X-Forwarded-For</code> + <code>trust_proxy = TRUE</code>).</li>
+</ul></details><details><summary><b>🙏 Acknowledgements</b>
+</summary><ul>
+<li>
+<a href="https://github.com/dselivanov" class="external-link">Dmitry Selivanov</a> and <a href="https://github.com/artemklevtsov" class="external-link">Artem Klevtsov</a> — authors of <a href="https://github.com/rexyai/RestRserve" class="external-link">RestRserve</a>, the GPL-2 framework Ciro is derived from; <a href="https://github.com/DavZim" class="external-link">David Zimmermann</a> contributed to RestRserve and <a href="https://rexy.ai/" class="external-link">rexy.ai</a> is its original copyright holder.</li>
+<li>
+<a href="https://github.com/shikokuchuo" class="external-link">Charlie Gao</a> for <code>nanonext</code>, <code>mirai</code>, <code>mizu</code> and <code>mori</code>.</li>
+<li>
+<a href="https://github.com/trestletech" class="external-link">Jeff Allen</a> for his work on Swagger UI in <a href="https://github.com/rstudio/plumber" class="external-link">plumber</a>.</li>
+<li>
+<a href="https://github.com/brodieG" class="external-link">Brodie Gaslam</a> for help with tracebacks, and <a href="https://github.com/hadley" class="external-link">Hadley Wickham</a> for <code><a href="evaluate.r-lib.org/reference/try_capture_stack.html">evaluate::try_capture_stack</a></code>.</li>
+</ul></details><details><summary><b>🔗 Related projects</b>
+</summary><ul>
+<li>
+<a href="https://github.com/rexyai/RestRserve" class="external-link">RestRserve</a> — framework Ciro is derived from</li>
+<li>
+<a href="https://www.rplumber.io/" class="external-link">plumber</a> / <a href="https://plumber2.posit.co/" class="external-link">plumber2</a> — R API frameworks</li>
+<li>
+<a href="https://ambiorix.dev/" class="external-link">ambiorix</a> — lightweight R web framework</li>
+<li>
+<a href="https://github.com/rstudio/httpuv" class="external-link">httpuv</a> — low-level HTTP/WebSocket server</li>
+</ul></details>
 </div>
 <div class="section level2">
 <h2 id="contributing">Contributing<a class="anchor" aria-label="anchor" href="#contributing"></a>
 </h2>
-<p>Guidelines for filing issues / pull requests: <a href="https://github.com/AbrJA/Ciro/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a>.</p>
-</div>
-<div class="section level2">
-<h2 id="acknowledgements">Acknowledgements<a class="anchor" aria-label="anchor" href="#acknowledgements"></a>
-</h2>
-<ul>
-<li>
-<a href="https://github.com/dselivanov" class="external-link">Dmitry Selivanov</a> and <a href="https://github.com/artemklevtsov" class="external-link">Artem Klevtsov</a> - authors of <a href="https://github.com/rexyai/RestRserve" class="external-link">RestRserve</a>, the GPL-2 framework Ciro is derived from; <a href="https://github.com/DavZim" class="external-link">David Zimmermann</a> contributed to RestRserve and <a href="https://rexy.ai/" class="external-link">rexy.ai</a> is its original copyright holder.</li>
-<li>
-<a href="https://github.com/shikokuchuo" class="external-link">Charlie Gao</a> (@shikokuchuo) for <code>nanonext</code>, <code>mirai</code>, <code>mizu</code> and <code>mori</code>.</li>
-<li>
-<a href="https://github.com/trestletech" class="external-link">Jeff Allen</a> (@trestletech) for his work on Swagger UI in <a href="https://github.com/rstudio/plumber" class="external-link">plumber</a>.</li>
-<li>
-<a href="https://github.com/brodieG" class="external-link">Brodie Gaslam</a> (@brodieG) for help with tracebacks from try-catch calls, and <a href="https://github.com/hadley" class="external-link">Hadley Wickham</a> (@hadley) for <code><a href="evaluate.r-lib.org/reference/try_capture_stack.html">evaluate::try_capture_stack</a></code>.</li>
-</ul>
-</div>
-<div class="section level2">
-<h2 id="related-projects">Related projects<a class="anchor" aria-label="anchor" href="#related-projects"></a>
-</h2>
-<ul>
-<li>
-<a href="https://github.com/rexyai/RestRserve" class="external-link">RestRserve</a> - framework Ciro is derived from</li>
-<li>
-<a href="https://www.rplumber.io/" class="external-link">plumber</a> and <a href="https://plumber2.posit.co/" class="external-link">plumber2</a> - R API frameworks</li>
-<li>
-<a href="https://ambiorix.dev/" class="external-link">ambiorix</a> - lightweight R web framework</li>
-<li>
-<a href="https://github.com/rstudio/httpuv" class="external-link">httpuv</a> - low-level HTTP/WebSocket server</li>
-</ul>
+<p>Issues and PRs: <a href="https://github.com/AbrJA/Ciro/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a>.</p>
 </div>
 </div>
   </div>
