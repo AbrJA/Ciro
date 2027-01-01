@@ -18,7 +18,7 @@ verbosity. Log messages are in JSON format."><!-- mathjax --><script src="https:
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">Ciro</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.3.0</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.3.1</span>
       </span>
     </div>
 
@@ -76,7 +76,7 @@ verbosity. Log messages are in JSON format."><!-- mathjax --><script src="https:
   <div class="col-md-9 contents">
     <div class="page-header">
     <h1>Simple logging utility</h1>
-    <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/main/R/logging.R"><code>R/logging.R</code></a></small>
+    <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/dev/R/logging.R"><code>R/logging.R</code></a></small>
     <div class="hidden name"><code>Logger.Rd</code></div>
     </div>
 
@@ -86,10 +86,6 @@ verbosity. Log messages are in JSON format.</p>
     </div>
 
 
-    <div id="see-also">
-    <h2>See also</h2>
-    <div class="dont-index"><p>The <code>lgr</code> package's Logger class (drop-in compatible)</p></div>
-    </div>
     <div id="public-fields">
     <h2>Public fields</h2>
     <p></p><div class="r6-fields"><dl><dt><code>level_value</code></dt>
@@ -136,9 +132,9 @@ trace, off, all.</p></dd>
 <dd><p>Logger name.</p></dd>
 
       <dt><code>printer</code></dt>
-<dd><p>Logger with sink defined by <code>printer</code> function.
-It should have signature <code>function(timestamp, level, logger_name, pid, message)</code>.
-By default when <code>printer = NULL</code> logger writes message in JSON format to <code>stdout</code>.</p></dd>
+<dd><p>Optional printer function with signature
+<code>function(timestamp, level, logger_name, pid, message, ...)</code>.
+When <code>NULL</code> messages are written as JSON lines to stdout.</p></dd>
 
 
 </dl><p></p></div>
@@ -209,7 +205,7 @@ trace, off, all.</p></dd>
 </div><p></p><div class="section">
 <h4 id="arguments-4">Arguments<a class="anchor" aria-label="anchor" href="#arguments-4"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>FUN</code></dt>
-<dd><p>Printer function. Should be a function with 6 formal arguments:
+<dd><p>Printer function with 6 formal arguments:
 timestamp, level, logger_name, pid, message and <code>...</code>.</p></dd>
 
 
@@ -229,7 +225,7 @@ timestamp, level, logger_name, pid, message and <code>...</code>.</p></dd>
 <dd><p>Log message.</p></dd>
 
       <dt><code>...</code></dt>
-<dd><p>Additionals params.</p></dd>
+<dd><p>Additional params.</p></dd>
 
 
 </dl><p></p></div>
@@ -248,7 +244,7 @@ timestamp, level, logger_name, pid, message and <code>...</code>.</p></dd>
 <dd><p>Log message.</p></dd>
 
       <dt><code>...</code></dt>
-<dd><p>Additionals params.</p></dd>
+<dd><p>Additional params.</p></dd>
 
 
 </dl><p></p></div>
@@ -267,7 +263,7 @@ timestamp, level, logger_name, pid, message and <code>...</code>.</p></dd>
 <dd><p>Log message.</p></dd>
 
       <dt><code>...</code></dt>
-<dd><p>Additionals params.</p></dd>
+<dd><p>Additional params.</p></dd>
 
 
 </dl><p></p></div>
@@ -286,7 +282,7 @@ timestamp, level, logger_name, pid, message and <code>...</code>.</p></dd>
 <dd><p>Log message.</p></dd>
 
       <dt><code>...</code></dt>
-<dd><p>Additionals params.</p></dd>
+<dd><p>Additional params.</p></dd>
 
 
 </dl><p></p></div>
@@ -305,7 +301,7 @@ timestamp, level, logger_name, pid, message and <code>...</code>.</p></dd>
 <dd><p>Log message.</p></dd>
 
       <dt><code>...</code></dt>
-<dd><p>Additionals params.</p></dd>
+<dd><p>Additional params.</p></dd>
 
 
 </dl><p></p></div>
@@ -324,7 +320,7 @@ timestamp, level, logger_name, pid, message and <code>...</code>.</p></dd>
 <dd><p>Log message.</p></dd>
 
       <dt><code>...</code></dt>
-<dd><p>Additionals params.</p></dd>
+<dd><p>Additional params.</p></dd>
 
 
 </dl><p></p></div>
@@ -357,10 +353,10 @@ timestamp, level, logger_name, pid, message and <code>...</code>.</p></dd>
 <span class="r-in"><span><span class="va">logger</span> <span class="op">=</span> <span class="va">Logger</span><span class="op">$</span><span class="fu">new</span><span class="op">(</span><span class="st">"info"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="co"># write info message</span></span></span>
 <span class="r-in"><span><span class="va">logger</span><span class="op">$</span><span class="fu">info</span><span class="op">(</span><span class="st">"hello world"</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2027-01-01 02:05:30.176130","level":"INFO","name":"ROOT","pid":3161,"msg":"hello world"}</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2027-01-01 03:27:27.889028","level":"INFO","name":"ROOT","pid":4714,"msg":"hello world"}</span>
 <span class="r-in"><span><span class="co"># write extended log entry</span></span></span>
 <span class="r-in"><span><span class="va">logger</span><span class="op">$</span><span class="fu">info</span><span class="op">(</span><span class="st">""</span>, context <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>message <span class="op">=</span> <span class="st">"hello world"</span>, code <span class="op">=</span> <span class="fl">0L</span><span class="op">)</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2027-01-01 02:05:30.176503","level":"INFO","name":"ROOT","pid":3161,"msg":"","context":{"message":"hello world","code":0}}</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2027-01-01 03:27:27.889527","level":"INFO","name":"ROOT","pid":4714,"msg":"","context":{"message":"hello world","code":0}}</span>
 <span class="r-in"><span></span></span>
 </code></pre></div>
     </div>

@@ -32,7 +32,7 @@
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">Ciro</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.3.0</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.3.1</span>
       </span>
     </div>
 
@@ -101,7 +101,7 @@
       <h1 data-toc-skip>Routing, guards, plugins and groups</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/main/vignettes/Routing.Rmd"><code>vignettes/Routing.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/dev/vignettes/Routing.Rmd"><code>vignettes/Routing.Rmd</code></a></small>
       <div class="hidden name"><code>Routing.Rmd</code></div>
 
     </div>
@@ -166,14 +166,12 @@ placeholders.</p>
 <span>  id <span class="op">=</span> <span class="st">"header-mw"</span></span>
 <span><span class="op">)</span></span>
 <span><span class="va">app</span> <span class="op">=</span> <span class="va"><a href="../reference/Application.html">Application</a></span><span class="op">$</span><span class="fu">new</span><span class="op">(</span>middleware <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="va"><a href="../reference/EncodeDecodeMiddleware.html">EncodeDecodeMiddleware</a></span><span class="op">$</span><span class="fu">new</span><span class="op">(</span><span class="op">)</span>, <span class="va">mw</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<p>Built-in extras include <code>CORSMiddleware</code>, ETag caching,
-basic and bearer token authentication (<code>AuthBackendBasic</code>,
-<code>AuthBackendBearer</code>), static files
-(<code>add_static()</code>), OpenAPI spec serving
-(<code>add_openapi()</code>) and Swagger UI
-(<code>add_swagger_ui()</code>); the <code>openapi</code> example also
-shows static Redoc and RapiDoc pages. See the
-<code>Authentication</code>, <code>Middleware</code> and
+<p>Built-in extras include <code>CORSMiddleware</code>,
+<code>ETagMiddleware</code>, <code>CompressionMiddleware</code>, static
+files (<code>add_static()</code>), OpenAPI spec serving
+(<code>add_openapi()</code>) and docs UIs (<code>add_docs()</code>); the
+<code>openapi</code> example also shows static Redoc and RapiDoc pages.
+See the <code>Authentication</code>, <code>Middleware</code> and
 <code>ContentHandlers</code> vignettes for details.</p>
 </div>
 <div class="section level2">
@@ -238,10 +236,7 @@ optional lifecycle fields:</p>
 <span>    <span class="va">st</span></span>
 <span>  <span class="op">}</span>,</span>
 <span>  on_worker_start <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">state</span><span class="op">)</span> <span class="op">{</span> <span class="va">state</span><span class="op">$</span><span class="va">ready</span> <span class="op">=</span> <span class="cn">TRUE</span> <span class="op">}</span>,</span>
-<span>  on_shutdown <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">state</span><span class="op">)</span> <span class="op">{</span> <span class="kw"><a href="https://rdrr.io/r/base/try.html" class="external-link">try</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/connections.html" class="external-link">close</a></span><span class="op">(</span><span class="va">state</span><span class="op">$</span><span class="va">conn</span><span class="op">)</span>, silent <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span> <span class="op">}</span>,</span>
-<span>  on_message <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">message</span><span class="op">)</span> <span class="op">{</span></span>
-<span>    <span class="co"># handle broadcast message (e.g. invalidate a cache)</span></span>
-<span>  <span class="op">}</span></span>
+<span>  on_shutdown <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">state</span><span class="op">)</span> <span class="op">{</span> <span class="kw"><a href="https://rdrr.io/r/base/try.html" class="external-link">try</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/connections.html" class="external-link">close</a></span><span class="op">(</span><span class="va">state</span><span class="op">$</span><span class="va">conn</span><span class="op">)</span>, silent <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span> <span class="op">}</span></span>
 <span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <ul>
 <li>
@@ -258,9 +253,6 @@ when present (otherwise the application worker state). These hooks are
 chained with the application’s own
 <code>worker_setup</code>/<code>on_worker_start</code>/<code>on_shutdown</code>
 hooks.</li>
-<li>
-<code>on_message</code> is registered as an
-<code>Application$on_message()</code> broadcast callback.</li>
 <li>Plugin worker state is available to handlers as
 <code>.req$context$plugins[["my-plugin"]]</code> and to batch handlers
 as <code>.ctx$plugins[["my-plugin"]]</code>.</li>

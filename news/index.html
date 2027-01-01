@@ -17,7 +17,7 @@
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">Ciro</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.3.0</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.3.1</span>
       </span>
     </div>
 
@@ -75,9 +75,16 @@
   <div class="col-md-9 contents">
     <div class="page-header">
       <h1 data-toc-skip>Changelog <small></small></h1>
-      <small>Source: <a href="https://github.com/AbrJA/Ciro/blob/main/NEWS.md"><code>NEWS.md</code></a></small>
+      <small>Source: <a href="https://github.com/AbrJA/Ciro/blob/dev/NEWS.md"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="page-header" data-toc-text="0.3.1" id="ciro-031">Ciro 0.3.1<a class="anchor" aria-label="anchor" href="#ciro-031"></a></h2>
+<ul><li>Breaking cleanup (pre-CRAN): removed the RestRserve-derived authentication classes (<code>AuthBackendBasic</code>, <code>AuthBackendBearer</code>, <code>AuthMiddleware</code>; use route guards as shown in the rewritten <code>Authentication</code> vignette), <code>RateLimitMiddleware</code> (<code>serve(rate_limit = )</code> nginx rate limiting remains), the <code>CiroServe</code> message bus (<code>Application$on_message()</code>, <code>CiroServe$broadcast()</code>, <code>CiroServe$update_shared()</code>), <code>Application$add_swagger_ui()</code> and the bundled Swagger UI assets (docs UIs load assets from the CDN via <code>add_docs()</code>), <code>Response$set_response()</code>, <code>Request$accept_json</code>/<code>Request$accept_xml</code> and the S4 <code>HTTPDate</code> class (internal date helpers remain).</li>
+<li>
+<code>EncodeDecodeMiddleware</code> now owns content handlers directly through <code>set_encode()</code>, <code>set_decode()</code>, <code>get_encode()</code>, <code>get_decode()</code> and <code>reset()</code>; the <code>ContentHandlersFactory</code> class was removed.</li>
+<li>Internal cleanup: removed legacy <code>R/openapi.R</code> helpers and other dead code, dropped the <code>uuid</code>, <code>base64enc</code> and <code>methods</code> dependencies, simplified the <code>Logger</code> implementation and the shared response wire header builder.</li>
+</ul></div>
     <div class="section level2">
 <h2 class="page-header" data-toc-text="0.3.0" id="ciro-030">Ciro 0.3.0<a class="anchor" aria-label="anchor" href="#ciro-030"></a></h2>
 <ul><li>Middleware stages: <code>Middleware$new(..., stage = )</code> supports <code>"pre"</code> (before default request middleware such as body decoding), <code>"default"</code> (existing registration order semantics) and <code>"post_encode"</code> (after response encoding). The response pipeline now orders middlewares by stage deterministically.</li>

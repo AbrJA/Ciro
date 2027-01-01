@@ -32,7 +32,7 @@
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">Ciro</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.3.0</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.3.1</span>
       </span>
     </div>
 
@@ -102,7 +102,7 @@
 reliability</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/main/vignettes/Async.Rmd"><code>vignettes/Async.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/dev/vignettes/Async.Rmd"><code>vignettes/Async.Rmd</code></a></small>
       <div class="hidden name"><code>Async.Rmd</code></div>
 
     </div>
@@ -156,9 +156,9 @@ request body to the worker, which decodes it there using the default
 content handlers. This keeps JSON parsing off the event loop that serves
 <code>/ping</code> and <code>/health</code>; request middlewares see the
 raw body for those routes. Custom decoders registered on
-<code>EncodeDecodeMiddleware$ContentHandlers</code> are not propagated
-for <code>parse_body = FALSE</code> (the worker uses the default content
-handlers).</p>
+<code>EncodeDecodeMiddleware</code> (<code>$set_decode()</code>) are not
+propagated for <code>parse_body = FALSE</code> (the worker uses the
+default content handlers).</p>
 <div class="section level3">
 <h3 id="hybrid-transport">Hybrid transport<a class="anchor" aria-label="anchor" href="#hybrid-transport"></a>
 </h3>

@@ -18,7 +18,7 @@ Also useful for testing."><!-- mathjax --><script src="https://cdnjs.cloudflare.
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">Ciro</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.3.0</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.3.1</span>
       </span>
     </div>
 
@@ -76,7 +76,7 @@ Also useful for testing."><!-- mathjax --><script src="https://cdnjs.cloudflare.
   <div class="col-md-9 contents">
     <div class="page-header">
     <h1>Creates Request object</h1>
-    <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/main/R/Request.R"><code>R/Request.R</code></a></small>
+    <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/dev/R/Request.R"><code>R/Request.R</code></a></small>
     <div class="hidden name"><code>Request.Rd</code></div>
     </div>
 
@@ -172,14 +172,6 @@ the multipart body.</p></dd>
 <dd><p>Splitted <code>Accept</code> request header.</p></dd>
 
 
-    <dt><code>accept_json</code></dt>
-<dd><p>Request accepts JSON response.</p></dd>
-
-
-    <dt><code>accept_xml</code></dt>
-<dd><p>Request accepts XML response.</p></dd>
-
-
 </dl><p></p></div>
     </div>
     <div id="methods">
@@ -268,7 +260,7 @@ should be provided explicitly - it won't be derived from <code>headers</code>.</
 <h3 id="request-set-id-"><code>Request$set_id()</code><a class="anchor" aria-label="anchor" href="#request-set-id-"></a></h3>
 <p>Set request id.</p><div class="section">
 <h4 id="usage-1">Usage<a class="anchor" aria-label="anchor" href="#usage-1"></a></h4>
-<p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Request</span><span class="op">$</span><span class="fu">set_id</span><span class="op">(</span>id <span class="op">=</span> <span class="fu">uuid</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/uuid/man/UUIDgenerate.html" class="external-link">UUIDgenerate</a></span><span class="op">(</span><span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span></span></code></pre></div><p></p></div>
+<p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Request</span><span class="op">$</span><span class="fu">set_id</span><span class="op">(</span>id <span class="op">=</span> <span class="fu">cpp_new_request_id</span><span class="op">(</span><span class="op">)</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments-1">Arguments<a class="anchor" aria-label="anchor" href="#arguments-1"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>id</code></dt>
@@ -435,7 +427,7 @@ Ciro internals - resetting R6 class is much faster then initialize it.</p><div c
 <span class="r-in"><span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="co"># get request UUID</span></span></span>
 <span class="r-in"><span><span class="va">rq</span><span class="op">$</span><span class="va">id</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "d2b3b5ca-0587-11f2-8217-7ef2d915d22f"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "51e9cb10-81f7-490b-a3c4-000c51e33162"</span>
 <span class="r-in"><span><span class="co"># get content accept</span></span></span>
 <span class="r-in"><span><span class="va">rq</span><span class="op">$</span><span class="va">accept</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] "*/*"</span>

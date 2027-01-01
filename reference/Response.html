@@ -17,7 +17,7 @@
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">Ciro</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.3.0</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.3.1</span>
       </span>
     </div>
 
@@ -75,7 +75,7 @@
   <div class="col-md-9 contents">
     <div class="page-header">
     <h1>Creates Response object</h1>
-    <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/main/R/Response.R"><code>R/Response.R</code></a></small>
+    <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/dev/R/Response.R"><code>R/Response.R</code></a></small>
     <div class="hidden name"><code>Response.Rd</code></div>
     </div>
 
@@ -160,7 +160,6 @@ and <code>body</code> is ignored.</p></dd>
 <li><p><a href="#method-Response-unset_cookie"><code>Response$unset_cookie()</code></a></p></li>
 <li><p><a href="#method-Response-set_body"><code>Response$set_body()</code></a></p></li>
 <li><p><a href="#method-Response-set_stream"><code>Response$set_stream()</code></a></p></li>
-<li><p><a href="#method-Response-set_response"><code>Response$set_response()</code></a></p></li>
 <li><p><a href="#method-Response-print"><code>Response$print()</code></a></p></li>
 <li><p><a href="#method-Response-clone"><code>Response$clone()</code></a></p></li>
 </ul></div><p></p><hr><a id="method-Response-initialize"></a><div class="section">
@@ -537,36 +536,10 @@ response should be streamed.</p></dd>
 
 </div>
 
-<p></p><hr><a id="method-Response-set_response"></a><div class="section">
-<h3 id="response-set-response-"><code>Response$set_response()</code><a class="anchor" aria-label="anchor" href="#response-set-response-"></a></h3>
-<p>Set response fields.</p><div class="section">
-<h4 id="usage-17">Usage<a class="anchor" aria-label="anchor" href="#usage-17"></a></h4>
-<p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Response</span><span class="op">$</span><span class="fu">set_response</span><span class="op">(</span></span>
-<span>  <span class="va">status_code</span>,</span>
-<span>  body <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  content_type <span class="op">=</span> <span class="va">self</span><span class="op">$</span><span class="va">content_type</span></span>
-<span><span class="op">)</span></span></code></pre></div><p></p></div>
-</div><p></p><div class="section">
-<h4 id="arguments-15">Arguments<a class="anchor" aria-label="anchor" href="#arguments-15"></a></h4>
-<p></p><div class="arguments"><dl><dt><code>status_code</code></dt>
-<dd><p>Response HTTP status code.</p></dd>
-
-      <dt><code>body</code></dt>
-<dd><p>Response body.</p></dd>
-
-      <dt><code>content_type</code></dt>
-<dd><p>content_type Response body content (media) type.</p></dd>
-
-
-</dl><p></p></div>
-</div>
-
-</div>
-
 <p></p><hr><a id="method-Response-print"></a><div class="section">
 <h3 id="response-print-"><code>Response$print()</code><a class="anchor" aria-label="anchor" href="#response-print-"></a></h3>
 <p>Print method.</p><div class="section">
-<h4 id="usage-18">Usage<a class="anchor" aria-label="anchor" href="#usage-18"></a></h4>
+<h4 id="usage-17">Usage<a class="anchor" aria-label="anchor" href="#usage-17"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Response</span><span class="op">$</span><span class="fu">print</span><span class="op">(</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div>
 
@@ -575,10 +548,10 @@ response should be streamed.</p></dd>
 <p></p><hr><a id="method-Response-clone"></a><div class="section">
 <h3 id="response-clone-"><code>Response$clone()</code><a class="anchor" aria-label="anchor" href="#response-clone-"></a></h3>
 <p>The objects of this class are cloneable with this method.</p><div class="section">
-<h4 id="usage-19">Usage<a class="anchor" aria-label="anchor" href="#usage-19"></a></h4>
+<h4 id="usage-18">Usage<a class="anchor" aria-label="anchor" href="#usage-18"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Response</span><span class="op">$</span><span class="fu">clone</span><span class="op">(</span>deep <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
-<h4 id="arguments-16">Arguments<a class="anchor" aria-label="anchor" href="#arguments-16"></a></h4>
+<h4 id="arguments-15">Arguments<a class="anchor" aria-label="anchor" href="#arguments-15"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>deep</code></dt>
 <dd><p>Whether to make a deep clone.</p></dd>
 
@@ -607,7 +580,7 @@ response should be streamed.</p></dd>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   status code: 200 OK</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   content-type: text/plain</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   &lt;Headers&gt;</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.3.0; nanonext/1.10.4</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.3.1; nanonext/1.10.4</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># init response</span></span></span>
 <span class="r-in"><span><span class="va">rs</span> <span class="op">=</span> <span class="va">Response</span><span class="op">$</span><span class="fu">new</span><span class="op">(</span><span class="op">)</span></span></span>
@@ -622,16 +595,16 @@ response should be streamed.</p></dd>
 <span class="r-in"><span><span class="co"># set current timestamp</span></span></span>
 <span class="r-in"><span><span class="va">rs</span><span class="op">$</span><span class="fu">set_date</span><span class="op">(</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="co"># set 'last-modified' header</span></span></span>
-<span class="r-in"><span><span class="va">rs</span><span class="op">$</span><span class="fu">set_header</span><span class="op">(</span><span class="st">"Last-Modified"</span>, <span class="fu">as</span><span class="op">(</span><span class="va">file_mtime</span>, <span class="st">"HTTPDate"</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">rs</span><span class="op">$</span><span class="fu">set_header</span><span class="op">(</span><span class="st">"Last-Modified"</span>, <span class="fu">Ciro</span><span class="fu">:::</span><span class="fu">.http_date_format</span><span class="op">(</span><span class="va">file_mtime</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="co"># print response</span></span></span>
 <span class="r-in"><span><span class="va">rs</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> &lt;Ciro Response&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   status code: 200 OK</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   content-type: text/plain</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   &lt;Headers&gt;</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.3.0; nanonext/1.10.4</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     Date: Fri, 01 Jan 2027 02:05:31 GMT</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     Last-Modified: Fri, 01 Jan 2027 02:04:40 GMT</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.3.1; nanonext/1.10.4</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     Date: Fri, 01 Jan 2027 03:27:29 GMT</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     Last-Modified: Fri, 01 Jan 2027 03:26:23 GMT</span>
 <span class="r-in"><span></span></span>
 </code></pre></div>
     </div>

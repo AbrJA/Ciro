@@ -18,7 +18,7 @@ This middleware is passed by default to the Application constructor."><!-- mathj
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">Ciro</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.3.0</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.3.1</span>
       </span>
     </div>
 
@@ -76,7 +76,7 @@ This middleware is passed by default to the Application constructor."><!-- mathj
   <div class="col-md-9 contents">
     <div class="page-header">
     <h1>Creates EncodeDecodeMiddleware middleware object</h1>
-    <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/main/R/EncodeDecodeMiddleware.R"><code>R/EncodeDecodeMiddleware.R</code></a></small>
+    <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/dev/R/EncodeDecodeMiddleware.R"><code>R/EncodeDecodeMiddleware.R</code></a></small>
     <div class="hidden name"><code>EncodeDecodeMiddleware.Rd</code></div>
     </div>
 
@@ -88,25 +88,11 @@ This middleware is passed by default to the Application constructor."><!-- mathj
 
     <div id="see-also">
     <h2>See also</h2>
-    <div class="dont-index"><p><a href="Middleware.html">Middleware</a> <a href="Application.html">Application</a> <a href="ContentHandlers.html">ContentHandlers</a></p></div>
+    <div class="dont-index"><p><a href="Middleware.html">Middleware</a> <a href="Application.html">Application</a></p></div>
     </div>
     <div id="super-class">
     <h2>Super class</h2>
     <p><code><a href="Middleware.html">Middleware</a></code> -&gt; <code>EncodeDecodeMiddleware</code></p>
-    </div>
-    <div id="public-fields">
-    <h2>Public fields</h2>
-    <p></p><div class="r6-fields"><dl><dt><code>ContentHandlers</code></dt>
-<dd><p>Class which controls how Ciro encodes and
-decodes different content types. See <a href="ContentHandlers.html">ContentHandlers</a> for documentation.
-User can add new encoding and decoding methods for new content types
-using <code>set_encode</code> and <code>set_decode</code> methods.<br>
-In theory user can replace it with his own class
-(see <code>Ciro:::ContentHandlersFactory</code>). However we believe that in
-the majority of the cases using <a href="ContentHandlers.html">ContentHandlers</a> will be enough.</p></dd>
-
-
-</dl><p></p></div>
     </div>
     <div id="methods">
     <h2>Methods</h2>
@@ -114,6 +100,11 @@ the majority of the cases using <a href="ContentHandlers.html">ContentHandlers</
 <div class="section">
 <h3 id="public-methods">Public methods<a class="anchor" aria-label="anchor" href="#public-methods"></a></h3>
 <p></p><ul><li><p><a href="#method-EncodeDecodeMiddleware-initialize"><code>EncodeDecodeMiddleware$new()</code></a></p></li>
+<li><p><a href="#method-EncodeDecodeMiddleware-set_encode"><code>EncodeDecodeMiddleware$set_encode()</code></a></p></li>
+<li><p><a href="#method-EncodeDecodeMiddleware-get_encode"><code>EncodeDecodeMiddleware$get_encode()</code></a></p></li>
+<li><p><a href="#method-EncodeDecodeMiddleware-set_decode"><code>EncodeDecodeMiddleware$set_decode()</code></a></p></li>
+<li><p><a href="#method-EncodeDecodeMiddleware-get_decode"><code>EncodeDecodeMiddleware$get_decode()</code></a></p></li>
+<li><p><a href="#method-EncodeDecodeMiddleware-reset"><code>EncodeDecodeMiddleware$reset()</code></a></p></li>
 <li><p><a href="#method-EncodeDecodeMiddleware-clone"><code>EncodeDecodeMiddleware$clone()</code></a></p></li>
 </ul></div><p></p><hr><a id="method-EncodeDecodeMiddleware-initialize"></a><div class="section">
 <h3 id="encodedecodemiddleware-new-"><code>EncodeDecodeMiddleware$new()</code><a class="anchor" aria-label="anchor" href="#encodedecodemiddleware-new-"></a></h3>
@@ -131,13 +122,107 @@ the majority of the cases using <a href="ContentHandlers.html">ContentHandlers</
 
 </div>
 
+<p></p><hr><a id="method-EncodeDecodeMiddleware-set_encode"></a><div class="section">
+<h3 id="encodedecodemiddleware-set-encode-"><code>EncodeDecodeMiddleware$set_encode()</code><a class="anchor" aria-label="anchor" href="#encodedecodemiddleware-set-encode-"></a></h3>
+<p>Register an encoder function for a content type.</p><div class="section">
+<h4 id="usage-1">Usage<a class="anchor" aria-label="anchor" href="#usage-1"></a></h4>
+<p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">EncodeDecodeMiddleware</span><span class="op">$</span><span class="fu">set_encode</span><span class="op">(</span><span class="va">content_type</span>, <span class="va">FUN</span><span class="op">)</span></span></code></pre></div><p></p></div>
+</div><p></p><div class="section">
+<h4 id="arguments-1">Arguments<a class="anchor" aria-label="anchor" href="#arguments-1"></a></h4>
+<p></p><div class="arguments"><dl><dt><code>content_type</code></dt>
+<dd><p>MIME type.</p></dd>
+
+      <dt><code>FUN</code></dt>
+<dd><p>Function to encode response bodies.</p></dd>
+
+
+</dl><p></p></div>
+</div><p></p><div class="section">
+<h4 id="returns">Returns<a class="anchor" aria-label="anchor" href="#returns"></a></h4>
+<p><code>self</code> invisibly.</p>
+</div>
+
+</div>
+
+<p></p><hr><a id="method-EncodeDecodeMiddleware-get_encode"></a><div class="section">
+<h3 id="encodedecodemiddleware-get-encode-"><code>EncodeDecodeMiddleware$get_encode()</code><a class="anchor" aria-label="anchor" href="#encodedecodemiddleware-get-encode-"></a></h3>
+<p>Get the encoder function for a content type.</p><div class="section">
+<h4 id="usage-2">Usage<a class="anchor" aria-label="anchor" href="#usage-2"></a></h4>
+<p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">EncodeDecodeMiddleware</span><span class="op">$</span><span class="fu">get_encode</span><span class="op">(</span><span class="va">content_type</span><span class="op">)</span></span></code></pre></div><p></p></div>
+</div><p></p><div class="section">
+<h4 id="arguments-2">Arguments<a class="anchor" aria-label="anchor" href="#arguments-2"></a></h4>
+<p></p><div class="arguments"><dl><dt><code>content_type</code></dt>
+<dd><p>MIME type.</p></dd>
+
+
+</dl><p></p></div>
+</div><p></p><div class="section">
+<h4 id="returns-1">Returns<a class="anchor" aria-label="anchor" href="#returns-1"></a></h4>
+<p>Encoder function.</p>
+</div>
+
+</div>
+
+<p></p><hr><a id="method-EncodeDecodeMiddleware-set_decode"></a><div class="section">
+<h3 id="encodedecodemiddleware-set-decode-"><code>EncodeDecodeMiddleware$set_decode()</code><a class="anchor" aria-label="anchor" href="#encodedecodemiddleware-set-decode-"></a></h3>
+<p>Register a decoder function for a content type.</p><div class="section">
+<h4 id="usage-3">Usage<a class="anchor" aria-label="anchor" href="#usage-3"></a></h4>
+<p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">EncodeDecodeMiddleware</span><span class="op">$</span><span class="fu">set_decode</span><span class="op">(</span><span class="va">content_type</span>, <span class="va">FUN</span><span class="op">)</span></span></code></pre></div><p></p></div>
+</div><p></p><div class="section">
+<h4 id="arguments-3">Arguments<a class="anchor" aria-label="anchor" href="#arguments-3"></a></h4>
+<p></p><div class="arguments"><dl><dt><code>content_type</code></dt>
+<dd><p>MIME type.</p></dd>
+
+      <dt><code>FUN</code></dt>
+<dd><p>Function to decode request bodies.</p></dd>
+
+
+</dl><p></p></div>
+</div><p></p><div class="section">
+<h4 id="returns-2">Returns<a class="anchor" aria-label="anchor" href="#returns-2"></a></h4>
+<p><code>self</code> invisibly.</p>
+</div>
+
+</div>
+
+<p></p><hr><a id="method-EncodeDecodeMiddleware-get_decode"></a><div class="section">
+<h3 id="encodedecodemiddleware-get-decode-"><code>EncodeDecodeMiddleware$get_decode()</code><a class="anchor" aria-label="anchor" href="#encodedecodemiddleware-get-decode-"></a></h3>
+<p>Get the decoder function for a content type.</p><div class="section">
+<h4 id="usage-4">Usage<a class="anchor" aria-label="anchor" href="#usage-4"></a></h4>
+<p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">EncodeDecodeMiddleware</span><span class="op">$</span><span class="fu">get_decode</span><span class="op">(</span><span class="va">content_type</span><span class="op">)</span></span></code></pre></div><p></p></div>
+</div><p></p><div class="section">
+<h4 id="arguments-4">Arguments<a class="anchor" aria-label="anchor" href="#arguments-4"></a></h4>
+<p></p><div class="arguments"><dl><dt><code>content_type</code></dt>
+<dd><p>MIME type.</p></dd>
+
+
+</dl><p></p></div>
+</div><p></p><div class="section">
+<h4 id="returns-3">Returns<a class="anchor" aria-label="anchor" href="#returns-3"></a></h4>
+<p>Decoder function.</p>
+</div>
+
+</div>
+
+<p></p><hr><a id="method-EncodeDecodeMiddleware-reset"></a><div class="section">
+<h3 id="encodedecodemiddleware-reset-"><code>EncodeDecodeMiddleware$reset()</code><a class="anchor" aria-label="anchor" href="#encodedecodemiddleware-reset-"></a></h3>
+<p>Reset content handlers to the Ciro defaults.</p><div class="section">
+<h4 id="usage-5">Usage<a class="anchor" aria-label="anchor" href="#usage-5"></a></h4>
+<p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">EncodeDecodeMiddleware</span><span class="op">$</span><span class="fu">reset</span><span class="op">(</span><span class="op">)</span></span></code></pre></div><p></p></div>
+</div><p></p><div class="section">
+<h4 id="returns-4">Returns<a class="anchor" aria-label="anchor" href="#returns-4"></a></h4>
+<p><code>self</code> invisibly.</p>
+</div>
+
+</div>
+
 <p></p><hr><a id="method-EncodeDecodeMiddleware-clone"></a><div class="section">
 <h3 id="encodedecodemiddleware-clone-"><code>EncodeDecodeMiddleware$clone()</code><a class="anchor" aria-label="anchor" href="#encodedecodemiddleware-clone-"></a></h3>
 <p>The objects of this class are cloneable with this method.</p><div class="section">
-<h4 id="usage-1">Usage<a class="anchor" aria-label="anchor" href="#usage-1"></a></h4>
+<h4 id="usage-6">Usage<a class="anchor" aria-label="anchor" href="#usage-6"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">EncodeDecodeMiddleware</span><span class="op">$</span><span class="fu">clone</span><span class="op">(</span>deep <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
-<h4 id="arguments-1">Arguments<a class="anchor" aria-label="anchor" href="#arguments-1"></a></h4>
+<h4 id="arguments-5">Arguments<a class="anchor" aria-label="anchor" href="#arguments-5"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>deep</code></dt>
 <dd><p>Whether to make a deep clone.</p></dd>
 
@@ -150,6 +235,15 @@ the majority of the cases using <a href="ContentHandlers.html">ContentHandlers</
 
     </div>
 
+    <div id="ref-examples">
+    <h2>Examples</h2>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="va">mw</span> <span class="op">=</span> <span class="va">EncodeDecodeMiddleware</span><span class="op">$</span><span class="fu">new</span><span class="op">(</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">mw</span><span class="op">$</span><span class="fu">get_encode</span><span class="op">(</span><span class="st">"application/json"</span><span class="op">)</span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>ok <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  [1] 7b 22 6f 6b 22 3a 74 72 75 65 7d</span>
+<span class="r-in"><span><span class="va">mw</span><span class="op">$</span><span class="fu">set_encode</span><span class="op">(</span><span class="st">"text/csv"</span>, <span class="kw">function</span><span class="op">(</span><span class="va">x</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span><span class="va">x</span>, collapse <span class="op">=</span> <span class="st">"\n"</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span></span></span>
+</code></pre></div>
+    </div>
   </div>
   <div class="col-md-3 hidden-xs hidden-sm" id="pkgdown-sidebar">
     <nav id="toc" data-toggle="toc" class="sticky-top"><h2 data-toc-skip>Contents</h2>

@@ -33,7 +33,7 @@
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="index.html">Ciro</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.3.0</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.3.1</span>
       </span>
     </div>
 
@@ -110,7 +110,7 @@
 <li>⚡ <strong>Fast</strong> — C++ router/parser with a single C++ fast path for sync requests</li>
 <li>🧵 <strong>Async</strong> — <a href="https://github.com/r-lib/mirai" class="external-link"><code>mirai</code></a> daemons or a local <a href="https://github.com/shikokuchuo/mizu" class="external-link"><code>mizu</code></a> shared-memory pool, plus micro-batching</li>
 <li>📡 <strong>Streaming</strong> — native SSE / NDJSON responses (<code>stream = TRUE</code>)</li>
-<li>🧩 <strong>Batteries</strong> — JSON Schema validation, OpenAPI 3.1 + Swagger/Redoc/RapiDoc, CORS, auth, rate limiting, gzip, ETag, static files, metrics</li>
+<li>🧩 <strong>Batteries</strong> — JSON Schema validation, OpenAPI 3.1 + Swagger/Redoc/RapiDoc, CORS, gzip, ETag, static files, metrics</li>
 <li>🚀 <strong>Production</strong> — multi-process <code><a href="reference/serve.html">serve()</a></code> with nginx, graceful drain and health checks</li>
 </ul>
 <pre class="mermaid"><code>flowchart LR
@@ -236,11 +236,13 @@
 </tr>
 <tr>
 <td>Auth</td>
-<td><code>AuthMiddleware$new(AuthBackendBearer$new(fun), routes = "/admin")</code></td>
+<td>
+<code>app$guard("auth", ...)</code> + <code>request$get_header("authorization")</code> (see <code><a href="articles/Authentication.html">vignette("Authentication")</a></code>)</td>
 </tr>
 <tr>
 <td>Rate limit</td>
-<td><code>app$append_middleware(RateLimitMiddleware$new(limit = 100, window = 60))</code></td>
+<td>
+<code>serve(app, rate_limit = list(rate = "100r/s", burst = 200L))</code> (nginx)</td>
 </tr>
 <tr>
 <td>Metrics</td>
@@ -371,7 +373,6 @@
 <li>Synchronous hot paths reuse internal <code>Request</code>/<code>Response</code> objects; copy values before scheduling <code>later()</code> callbacks in deferred handlers or stream producers.</li>
 <li>
 <code><a href="reference/serve.html">serve()</a></code> needs nginx for a single public port; <code><a href="reference/serve_background.html">serve_background()</a></code> does not supervise workers continuously (use blocking <code><a href="reference/serve.html">serve()</a></code> or <code>handle$reload()</code>).</li>
-<li>IP-based rate limiting needs a trusted proxy or nginx (<code>X-Forwarded-For</code> + <code>trust_proxy = TRUE</code>).</li>
 </ul></details><details><summary><b>🙏 Acknowledgements</b>
 </summary><ul>
 <li>

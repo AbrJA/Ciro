@@ -32,7 +32,7 @@
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">Ciro</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.3.0</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.3.1</span>
       </span>
     </div>
 
@@ -101,7 +101,7 @@
       <h1 data-toc-skip>Serving, operations and deployment</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/main/vignettes/Production.Rmd"><code>vignettes/Production.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/dev/vignettes/Production.Rmd"><code>vignettes/Production.Rmd</code></a></small>
       <div class="hidden name"><code>Production.Rmd</code></div>
 
     </div>
@@ -228,33 +228,6 @@ restart one worker at a time: the old worker exits gracefully, a new
 worker starts on the same port and the method waits until it is ready
 before continuing. With nginx and more than one worker traffic keeps
 flowing through the remaining workers.</p>
-</div>
-<div class="section level2">
-<h2 id="hot-reload-and-worker-messages">Hot reload and worker messages<a class="anchor" aria-label="anchor" href="#hot-reload-and-worker-messages"></a>
-</h2>
-<p><code><a href="../reference/serve_background.html">serve_background()</a></code> returns a handle with a
-parent-to-workers message bus built on <code>nanonext</code> IPC
-pub/sub. Use <code>handle$update_shared()</code> to replace shared
-objects in every worker process without restarting, and
-<code>handle$broadcast()</code> to trigger callbacks registered with
-<code>Application$on_message()</code>:</p>
-<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">app</span><span class="op">$</span><span class="fu">share</span><span class="op">(</span><span class="st">"model"</span>, <span class="va">model_v1</span><span class="op">)</span></span>
-<span><span class="va">app</span><span class="op">$</span><span class="fu">on_message</span><span class="op">(</span><span class="kw">function</span><span class="op">(</span><span class="va">message</span><span class="op">)</span> <span class="op">{</span></span>
-<span>  <span class="kw">if</span> <span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/identical.html" class="external-link">identical</a></span><span class="op">(</span><span class="va">message</span><span class="op">$</span><span class="va">type</span>, <span class="st">"invalidate-cache"</span><span class="op">)</span><span class="op">)</span> <span class="va">cache</span><span class="op">$</span><span class="fu">clear</span><span class="op">(</span><span class="op">)</span></span>
-<span><span class="op">}</span><span class="op">)</span></span>
-<span></span>
-<span><span class="va">handle</span> <span class="op">=</span> <span class="fu"><a href="../reference/serve_background.html">serve_background</a></span><span class="op">(</span><span class="va">app</span>, port <span class="op">=</span> <span class="fl">8080</span>, workers <span class="op">=</span> <span class="fl">4</span><span class="op">)</span></span>
-<span></span>
-<span><span class="va">handle</span><span class="op">$</span><span class="fu">update_shared</span><span class="op">(</span><span class="st">"model"</span>, <span class="va">model_v2</span><span class="op">)</span>   <span class="co"># mori shared, all workers reload</span></span>
-<span><span class="va">handle</span><span class="op">$</span><span class="fu">broadcast</span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>type <span class="op">=</span> <span class="st">"invalidate-cache"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<p>Shared objects published with <code>update_shared()</code> are
-converted with <code><a href="https://mori.r-lib.org/reference/share.html" class="external-link">mori::share()</a></code> and kept alive by the handle
-for the lifetime of the server; workers receive them as shared-memory
-references. The bus is local to the <code><a href="../reference/serve_background.html">serve_background()</a></code>
-host. Blocking <code><a href="../reference/serve.html">serve()</a></code> does not expose a handle; use
-<code><a href="../reference/serve_background.html">serve_background()</a></code> when you need broadcast or hot
-reload.</p>
 </div>
 <div class="section level2">
 <h2 id="docker-tls-and-smoke-tests">Docker, TLS and smoke tests<a class="anchor" aria-label="anchor" href="#docker-tls-and-smoke-tests"></a>

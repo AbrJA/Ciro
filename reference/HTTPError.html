@@ -22,7 +22,7 @@ Class to generate HTTP error responses.'><!-- mathjax --><script src="https://cd
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">Ciro</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.3.0</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.3.1</span>
       </span>
     </div>
 
@@ -80,7 +80,7 @@ Class to generate HTTP error responses.'><!-- mathjax --><script src="https://cd
   <div class="col-md-9 contents">
     <div class="page-header">
     <h1>Helps to generate HTTP error responses</h1>
-    <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/main/R/HTTPError.R"><code>R/HTTPError.R</code></a></small>
+    <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/dev/R/HTTPError.R"><code>R/HTTPError.R</code></a></small>
     <div class="hidden name"><code>HTTPError.Rd</code></div>
     </div>
 
@@ -255,570 +255,480 @@ also the errors format produced by Ciro. Same holds for
 
 <p></p><hr><a id="method-HTTPError-bad_request"></a><div class="section">
 <h3 id="httperror-bad-request-"><code>HTTPError$bad_request()</code><a class="anchor" aria-label="anchor" href="#httperror-bad-request-"></a></h3>
-<p>Generates corresponding http error.</p><div class="section">
+<p>Generate 400 Bad Request response.</p><div class="section">
 <h4 id="usage-5">Usage<a class="anchor" aria-label="anchor" href="#usage-5"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">HTTPError</span><span class="op">$</span><span class="fu">bad_request</span><span class="op">(</span><span class="va">...</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments-4">Arguments<a class="anchor" aria-label="anchor" href="#arguments-4"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>...</code></dt>
-<dd><p>Additional named arguments which will be passed to <code>Response$new()</code>.</p></dd>
+<dd><p>Passed to <a href="Response.html">Response</a><code>$new()</code>.</p></dd>
 
 
 </dl><p></p></div>
-</div><p></p><div class="section">
-<h4 id="returns-1">Returns<a class="anchor" aria-label="anchor" href="#returns-1"></a></h4>
-<p><a href="Response.html">Response</a> object.</p>
 </div>
 
 </div>
 
 <p></p><hr><a id="method-HTTPError-unauthorized"></a><div class="section">
 <h3 id="httperror-unauthorized-"><code>HTTPError$unauthorized()</code><a class="anchor" aria-label="anchor" href="#httperror-unauthorized-"></a></h3>
-<p>Generates corresponding http error.</p><div class="section">
+<p>Generate 401 Unauthorized response.</p><div class="section">
 <h4 id="usage-6">Usage<a class="anchor" aria-label="anchor" href="#usage-6"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">HTTPError</span><span class="op">$</span><span class="fu">unauthorized</span><span class="op">(</span><span class="va">...</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments-5">Arguments<a class="anchor" aria-label="anchor" href="#arguments-5"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>...</code></dt>
-<dd><p>Additional named arguments which will be passed to <code>Response$new()</code>.</p></dd>
+<dd><p>Passed to <a href="Response.html">Response</a><code>$new()</code>.</p></dd>
 
 
 </dl><p></p></div>
-</div><p></p><div class="section">
-<h4 id="returns-2">Returns<a class="anchor" aria-label="anchor" href="#returns-2"></a></h4>
-<p><a href="Response.html">Response</a> object.</p>
 </div>
 
 </div>
 
 <p></p><hr><a id="method-HTTPError-forbidden"></a><div class="section">
 <h3 id="httperror-forbidden-"><code>HTTPError$forbidden()</code><a class="anchor" aria-label="anchor" href="#httperror-forbidden-"></a></h3>
-<p>Generates corresponding http error.</p><div class="section">
+<p>Generate 403 Forbidden response.</p><div class="section">
 <h4 id="usage-7">Usage<a class="anchor" aria-label="anchor" href="#usage-7"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">HTTPError</span><span class="op">$</span><span class="fu">forbidden</span><span class="op">(</span><span class="va">...</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments-6">Arguments<a class="anchor" aria-label="anchor" href="#arguments-6"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>...</code></dt>
-<dd><p>Additional named arguments which will be passed to <code>Response$new()</code>.</p></dd>
+<dd><p>Passed to <a href="Response.html">Response</a><code>$new()</code>.</p></dd>
 
 
 </dl><p></p></div>
-</div><p></p><div class="section">
-<h4 id="returns-3">Returns<a class="anchor" aria-label="anchor" href="#returns-3"></a></h4>
-<p><a href="Response.html">Response</a> object.</p>
 </div>
 
 </div>
 
 <p></p><hr><a id="method-HTTPError-not_found"></a><div class="section">
 <h3 id="httperror-not-found-"><code>HTTPError$not_found()</code><a class="anchor" aria-label="anchor" href="#httperror-not-found-"></a></h3>
-<p>Generates corresponding http error.</p><div class="section">
+<p>Generate 404 Not Found response.</p><div class="section">
 <h4 id="usage-8">Usage<a class="anchor" aria-label="anchor" href="#usage-8"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">HTTPError</span><span class="op">$</span><span class="fu">not_found</span><span class="op">(</span><span class="va">...</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments-7">Arguments<a class="anchor" aria-label="anchor" href="#arguments-7"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>...</code></dt>
-<dd><p>Additional named arguments which will be passed to <code>Response$new()</code>.</p></dd>
+<dd><p>Passed to <a href="Response.html">Response</a><code>$new()</code>.</p></dd>
 
 
 </dl><p></p></div>
-</div><p></p><div class="section">
-<h4 id="returns-4">Returns<a class="anchor" aria-label="anchor" href="#returns-4"></a></h4>
-<p><a href="Response.html">Response</a> object.</p>
 </div>
 
 </div>
 
 <p></p><hr><a id="method-HTTPError-method_not_allowed"></a><div class="section">
 <h3 id="httperror-method-not-allowed-"><code>HTTPError$method_not_allowed()</code><a class="anchor" aria-label="anchor" href="#httperror-method-not-allowed-"></a></h3>
-<p>Generates corresponding http error.</p><div class="section">
+<p>Generate 405 Method Not Allowed response.</p><div class="section">
 <h4 id="usage-9">Usage<a class="anchor" aria-label="anchor" href="#usage-9"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">HTTPError</span><span class="op">$</span><span class="fu">method_not_allowed</span><span class="op">(</span><span class="va">...</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments-8">Arguments<a class="anchor" aria-label="anchor" href="#arguments-8"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>...</code></dt>
-<dd><p>Additional named arguments which will be passed to <code>Response$new()</code>.</p></dd>
+<dd><p>Passed to <a href="Response.html">Response</a><code>$new()</code>.</p></dd>
 
 
 </dl><p></p></div>
-</div><p></p><div class="section">
-<h4 id="returns-5">Returns<a class="anchor" aria-label="anchor" href="#returns-5"></a></h4>
-<p><a href="Response.html">Response</a> object.</p>
 </div>
 
 </div>
 
 <p></p><hr><a id="method-HTTPError-not_acceptable"></a><div class="section">
 <h3 id="httperror-not-acceptable-"><code>HTTPError$not_acceptable()</code><a class="anchor" aria-label="anchor" href="#httperror-not-acceptable-"></a></h3>
-<p>Generates corresponding http error.</p><div class="section">
+<p>Generate 406 Not Acceptable response.</p><div class="section">
 <h4 id="usage-10">Usage<a class="anchor" aria-label="anchor" href="#usage-10"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">HTTPError</span><span class="op">$</span><span class="fu">not_acceptable</span><span class="op">(</span><span class="va">...</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments-9">Arguments<a class="anchor" aria-label="anchor" href="#arguments-9"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>...</code></dt>
-<dd><p>Additional named arguments which will be passed to <code>Response$new()</code>.</p></dd>
+<dd><p>Passed to <a href="Response.html">Response</a><code>$new()</code>.</p></dd>
 
 
 </dl><p></p></div>
-</div><p></p><div class="section">
-<h4 id="returns-6">Returns<a class="anchor" aria-label="anchor" href="#returns-6"></a></h4>
-<p><a href="Response.html">Response</a> object.</p>
 </div>
 
 </div>
 
 <p></p><hr><a id="method-HTTPError-conflict"></a><div class="section">
 <h3 id="httperror-conflict-"><code>HTTPError$conflict()</code><a class="anchor" aria-label="anchor" href="#httperror-conflict-"></a></h3>
-<p>Generates corresponding http error.</p><div class="section">
+<p>Generate 409 Conflict response.</p><div class="section">
 <h4 id="usage-11">Usage<a class="anchor" aria-label="anchor" href="#usage-11"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">HTTPError</span><span class="op">$</span><span class="fu">conflict</span><span class="op">(</span><span class="va">...</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments-10">Arguments<a class="anchor" aria-label="anchor" href="#arguments-10"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>...</code></dt>
-<dd><p>Additional named arguments which will be passed to <code>Response$new()</code>.</p></dd>
+<dd><p>Passed to <a href="Response.html">Response</a><code>$new()</code>.</p></dd>
 
 
 </dl><p></p></div>
-</div><p></p><div class="section">
-<h4 id="returns-7">Returns<a class="anchor" aria-label="anchor" href="#returns-7"></a></h4>
-<p><a href="Response.html">Response</a> object.</p>
 </div>
 
 </div>
 
 <p></p><hr><a id="method-HTTPError-gone"></a><div class="section">
 <h3 id="httperror-gone-"><code>HTTPError$gone()</code><a class="anchor" aria-label="anchor" href="#httperror-gone-"></a></h3>
-<p>Generates corresponding http error.</p><div class="section">
+<p>Generate 410 Gone response.</p><div class="section">
 <h4 id="usage-12">Usage<a class="anchor" aria-label="anchor" href="#usage-12"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">HTTPError</span><span class="op">$</span><span class="fu">gone</span><span class="op">(</span><span class="va">...</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments-11">Arguments<a class="anchor" aria-label="anchor" href="#arguments-11"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>...</code></dt>
-<dd><p>Additional named arguments which will be passed to <code>Response$new()</code>.</p></dd>
+<dd><p>Passed to <a href="Response.html">Response</a><code>$new()</code>.</p></dd>
 
 
 </dl><p></p></div>
-</div><p></p><div class="section">
-<h4 id="returns-8">Returns<a class="anchor" aria-label="anchor" href="#returns-8"></a></h4>
-<p><a href="Response.html">Response</a> object.</p>
 </div>
 
 </div>
 
 <p></p><hr><a id="method-HTTPError-length_required"></a><div class="section">
 <h3 id="httperror-length-required-"><code>HTTPError$length_required()</code><a class="anchor" aria-label="anchor" href="#httperror-length-required-"></a></h3>
-<p>Generates corresponding http error.</p><div class="section">
+<p>Generate 411 Length Required response.</p><div class="section">
 <h4 id="usage-13">Usage<a class="anchor" aria-label="anchor" href="#usage-13"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">HTTPError</span><span class="op">$</span><span class="fu">length_required</span><span class="op">(</span><span class="va">...</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments-12">Arguments<a class="anchor" aria-label="anchor" href="#arguments-12"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>...</code></dt>
-<dd><p>Additional named arguments which will be passed to <code>Response$new()</code>.</p></dd>
+<dd><p>Passed to <a href="Response.html">Response</a><code>$new()</code>.</p></dd>
 
 
 </dl><p></p></div>
-</div><p></p><div class="section">
-<h4 id="returns-9">Returns<a class="anchor" aria-label="anchor" href="#returns-9"></a></h4>
-<p><a href="Response.html">Response</a> object.</p>
 </div>
 
 </div>
 
 <p></p><hr><a id="method-HTTPError-precondition_failed"></a><div class="section">
 <h3 id="httperror-precondition-failed-"><code>HTTPError$precondition_failed()</code><a class="anchor" aria-label="anchor" href="#httperror-precondition-failed-"></a></h3>
-<p>Generates corresponding http error.</p><div class="section">
+<p>Generate 412 Precondition Failed response.</p><div class="section">
 <h4 id="usage-14">Usage<a class="anchor" aria-label="anchor" href="#usage-14"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">HTTPError</span><span class="op">$</span><span class="fu">precondition_failed</span><span class="op">(</span><span class="va">...</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments-13">Arguments<a class="anchor" aria-label="anchor" href="#arguments-13"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>...</code></dt>
-<dd><p>Additional named arguments which will be passed to <code>Response$new()</code>.</p></dd>
+<dd><p>Passed to <a href="Response.html">Response</a><code>$new()</code>.</p></dd>
 
 
 </dl><p></p></div>
-</div><p></p><div class="section">
-<h4 id="returns-10">Returns<a class="anchor" aria-label="anchor" href="#returns-10"></a></h4>
-<p><a href="Response.html">Response</a> object.</p>
 </div>
 
 </div>
 
 <p></p><hr><a id="method-HTTPError-payload_too_large"></a><div class="section">
 <h3 id="httperror-payload-too-large-"><code>HTTPError$payload_too_large()</code><a class="anchor" aria-label="anchor" href="#httperror-payload-too-large-"></a></h3>
-<p>Generates corresponding http error.</p><div class="section">
+<p>Generate 413 Payload Too Large response.</p><div class="section">
 <h4 id="usage-15">Usage<a class="anchor" aria-label="anchor" href="#usage-15"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">HTTPError</span><span class="op">$</span><span class="fu">payload_too_large</span><span class="op">(</span><span class="va">...</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments-14">Arguments<a class="anchor" aria-label="anchor" href="#arguments-14"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>...</code></dt>
-<dd><p>Additional named arguments which will be passed to <code>Response$new()</code>.</p></dd>
+<dd><p>Passed to <a href="Response.html">Response</a><code>$new()</code>.</p></dd>
 
 
 </dl><p></p></div>
-</div><p></p><div class="section">
-<h4 id="returns-11">Returns<a class="anchor" aria-label="anchor" href="#returns-11"></a></h4>
-<p><a href="Response.html">Response</a> object.</p>
 </div>
 
 </div>
 
 <p></p><hr><a id="method-HTTPError-uri_too_long"></a><div class="section">
 <h3 id="httperror-uri-too-long-"><code>HTTPError$uri_too_long()</code><a class="anchor" aria-label="anchor" href="#httperror-uri-too-long-"></a></h3>
-<p>Generates corresponding http error.</p><div class="section">
+<p>Generate 414 URI Too Long response.</p><div class="section">
 <h4 id="usage-16">Usage<a class="anchor" aria-label="anchor" href="#usage-16"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">HTTPError</span><span class="op">$</span><span class="fu">uri_too_long</span><span class="op">(</span><span class="va">...</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments-15">Arguments<a class="anchor" aria-label="anchor" href="#arguments-15"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>...</code></dt>
-<dd><p>Additional named arguments which will be passed to <code>Response$new()</code>.</p></dd>
+<dd><p>Passed to <a href="Response.html">Response</a><code>$new()</code>.</p></dd>
 
 
 </dl><p></p></div>
-</div><p></p><div class="section">
-<h4 id="returns-12">Returns<a class="anchor" aria-label="anchor" href="#returns-12"></a></h4>
-<p><a href="Response.html">Response</a> object.</p>
 </div>
 
 </div>
 
 <p></p><hr><a id="method-HTTPError-unsupported_media_type"></a><div class="section">
 <h3 id="httperror-unsupported-media-type-"><code>HTTPError$unsupported_media_type()</code><a class="anchor" aria-label="anchor" href="#httperror-unsupported-media-type-"></a></h3>
-<p>Generates corresponding http error.</p><div class="section">
+<p>Generate 415 Unsupported Media Type response.</p><div class="section">
 <h4 id="usage-17">Usage<a class="anchor" aria-label="anchor" href="#usage-17"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">HTTPError</span><span class="op">$</span><span class="fu">unsupported_media_type</span><span class="op">(</span><span class="va">...</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments-16">Arguments<a class="anchor" aria-label="anchor" href="#arguments-16"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>...</code></dt>
-<dd><p>Additional named arguments which will be passed to <code>Response$new()</code>.</p></dd>
+<dd><p>Passed to <a href="Response.html">Response</a><code>$new()</code>.</p></dd>
 
 
 </dl><p></p></div>
-</div><p></p><div class="section">
-<h4 id="returns-13">Returns<a class="anchor" aria-label="anchor" href="#returns-13"></a></h4>
-<p><a href="Response.html">Response</a> object.</p>
 </div>
 
 </div>
 
 <p></p><hr><a id="method-HTTPError-range_not_satisfiable"></a><div class="section">
 <h3 id="httperror-range-not-satisfiable-"><code>HTTPError$range_not_satisfiable()</code><a class="anchor" aria-label="anchor" href="#httperror-range-not-satisfiable-"></a></h3>
-<p>Generates corresponding http error.</p><div class="section">
+<p>Generate 416 Range Not Satisfiable response.</p><div class="section">
 <h4 id="usage-18">Usage<a class="anchor" aria-label="anchor" href="#usage-18"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">HTTPError</span><span class="op">$</span><span class="fu">range_not_satisfiable</span><span class="op">(</span><span class="va">...</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments-17">Arguments<a class="anchor" aria-label="anchor" href="#arguments-17"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>...</code></dt>
-<dd><p>Additional named arguments which will be passed to <code>Response$new()</code>.</p></dd>
+<dd><p>Passed to <a href="Response.html">Response</a><code>$new()</code>.</p></dd>
 
 
 </dl><p></p></div>
-</div><p></p><div class="section">
-<h4 id="returns-14">Returns<a class="anchor" aria-label="anchor" href="#returns-14"></a></h4>
-<p><a href="Response.html">Response</a> object.</p>
 </div>
 
 </div>
 
 <p></p><hr><a id="method-HTTPError-unprocessable_entity"></a><div class="section">
 <h3 id="httperror-unprocessable-entity-"><code>HTTPError$unprocessable_entity()</code><a class="anchor" aria-label="anchor" href="#httperror-unprocessable-entity-"></a></h3>
-<p>Generates corresponding http error.</p><div class="section">
+<p>Generate 422 Unprocessable Entity response.</p><div class="section">
 <h4 id="usage-19">Usage<a class="anchor" aria-label="anchor" href="#usage-19"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">HTTPError</span><span class="op">$</span><span class="fu">unprocessable_entity</span><span class="op">(</span><span class="va">...</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments-18">Arguments<a class="anchor" aria-label="anchor" href="#arguments-18"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>...</code></dt>
-<dd><p>Additional named arguments which will be passed to <code>Response$new()</code>.</p></dd>
+<dd><p>Passed to <a href="Response.html">Response</a><code>$new()</code>.</p></dd>
 
 
 </dl><p></p></div>
-</div><p></p><div class="section">
-<h4 id="returns-15">Returns<a class="anchor" aria-label="anchor" href="#returns-15"></a></h4>
-<p><a href="Response.html">Response</a> object.</p>
 </div>
 
 </div>
 
 <p></p><hr><a id="method-HTTPError-locked"></a><div class="section">
 <h3 id="httperror-locked-"><code>HTTPError$locked()</code><a class="anchor" aria-label="anchor" href="#httperror-locked-"></a></h3>
-<p>Generates corresponding http error.</p><div class="section">
+<p>Generate 423 Locked response.</p><div class="section">
 <h4 id="usage-20">Usage<a class="anchor" aria-label="anchor" href="#usage-20"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">HTTPError</span><span class="op">$</span><span class="fu">locked</span><span class="op">(</span><span class="va">...</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments-19">Arguments<a class="anchor" aria-label="anchor" href="#arguments-19"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>...</code></dt>
-<dd><p>Additional named arguments which will be passed to <code>Response$new()</code>.</p></dd>
+<dd><p>Passed to <a href="Response.html">Response</a><code>$new()</code>.</p></dd>
 
 
 </dl><p></p></div>
-</div><p></p><div class="section">
-<h4 id="returns-16">Returns<a class="anchor" aria-label="anchor" href="#returns-16"></a></h4>
-<p><a href="Response.html">Response</a> object.</p>
 </div>
 
 </div>
 
 <p></p><hr><a id="method-HTTPError-failed_dependency"></a><div class="section">
 <h3 id="httperror-failed-dependency-"><code>HTTPError$failed_dependency()</code><a class="anchor" aria-label="anchor" href="#httperror-failed-dependency-"></a></h3>
-<p>Generates corresponding http error.</p><div class="section">
+<p>Generate 424 Failed Dependency response.</p><div class="section">
 <h4 id="usage-21">Usage<a class="anchor" aria-label="anchor" href="#usage-21"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">HTTPError</span><span class="op">$</span><span class="fu">failed_dependency</span><span class="op">(</span><span class="va">...</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments-20">Arguments<a class="anchor" aria-label="anchor" href="#arguments-20"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>...</code></dt>
-<dd><p>Additional named arguments which will be passed to <code>Response$new()</code>.</p></dd>
+<dd><p>Passed to <a href="Response.html">Response</a><code>$new()</code>.</p></dd>
 
 
 </dl><p></p></div>
-</div><p></p><div class="section">
-<h4 id="returns-17">Returns<a class="anchor" aria-label="anchor" href="#returns-17"></a></h4>
-<p><a href="Response.html">Response</a> object.</p>
 </div>
 
 </div>
 
 <p></p><hr><a id="method-HTTPError-precondition_required"></a><div class="section">
 <h3 id="httperror-precondition-required-"><code>HTTPError$precondition_required()</code><a class="anchor" aria-label="anchor" href="#httperror-precondition-required-"></a></h3>
-<p>Generates corresponding http error.</p><div class="section">
+<p>Generate 428 Precondition Required response.</p><div class="section">
 <h4 id="usage-22">Usage<a class="anchor" aria-label="anchor" href="#usage-22"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">HTTPError</span><span class="op">$</span><span class="fu">precondition_required</span><span class="op">(</span><span class="va">...</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments-21">Arguments<a class="anchor" aria-label="anchor" href="#arguments-21"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>...</code></dt>
-<dd><p>Additional named arguments which will be passed to <code>Response$new()</code>.</p></dd>
+<dd><p>Passed to <a href="Response.html">Response</a><code>$new()</code>.</p></dd>
 
 
 </dl><p></p></div>
-</div><p></p><div class="section">
-<h4 id="returns-18">Returns<a class="anchor" aria-label="anchor" href="#returns-18"></a></h4>
-<p><a href="Response.html">Response</a> object.</p>
 </div>
 
 </div>
 
 <p></p><hr><a id="method-HTTPError-too_many_requests"></a><div class="section">
 <h3 id="httperror-too-many-requests-"><code>HTTPError$too_many_requests()</code><a class="anchor" aria-label="anchor" href="#httperror-too-many-requests-"></a></h3>
-<p>Generates corresponding http error.</p><div class="section">
+<p>Generate 429 Too Many Requests response.</p><div class="section">
 <h4 id="usage-23">Usage<a class="anchor" aria-label="anchor" href="#usage-23"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">HTTPError</span><span class="op">$</span><span class="fu">too_many_requests</span><span class="op">(</span><span class="va">...</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments-22">Arguments<a class="anchor" aria-label="anchor" href="#arguments-22"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>...</code></dt>
-<dd><p>Additional named arguments which will be passed to <code>Response$new()</code>.</p></dd>
+<dd><p>Passed to <a href="Response.html">Response</a><code>$new()</code>.</p></dd>
 
 
 </dl><p></p></div>
-</div><p></p><div class="section">
-<h4 id="returns-19">Returns<a class="anchor" aria-label="anchor" href="#returns-19"></a></h4>
-<p><a href="Response.html">Response</a> object.</p>
 </div>
 
 </div>
 
 <p></p><hr><a id="method-HTTPError-request_header_fields_too_large"></a><div class="section">
 <h3 id="httperror-request-header-fields-too-large-"><code>HTTPError$request_header_fields_too_large()</code><a class="anchor" aria-label="anchor" href="#httperror-request-header-fields-too-large-"></a></h3>
-<p>Generates corresponding http error.</p><div class="section">
+<p>Generate 431 Request Header Fields Too Large response.</p><div class="section">
 <h4 id="usage-24">Usage<a class="anchor" aria-label="anchor" href="#usage-24"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">HTTPError</span><span class="op">$</span><span class="fu">request_header_fields_too_large</span><span class="op">(</span><span class="va">...</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments-23">Arguments<a class="anchor" aria-label="anchor" href="#arguments-23"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>...</code></dt>
-<dd><p>Additional named arguments which will be passed to <code>Response$new()</code>.</p></dd>
+<dd><p>Passed to <a href="Response.html">Response</a><code>$new()</code>.</p></dd>
 
 
 </dl><p></p></div>
-</div><p></p><div class="section">
-<h4 id="returns-20">Returns<a class="anchor" aria-label="anchor" href="#returns-20"></a></h4>
-<p><a href="Response.html">Response</a> object.</p>
 </div>
 
 </div>
 
 <p></p><hr><a id="method-HTTPError-unavailable_for_legal_reasons"></a><div class="section">
 <h3 id="httperror-unavailable-for-legal-reasons-"><code>HTTPError$unavailable_for_legal_reasons()</code><a class="anchor" aria-label="anchor" href="#httperror-unavailable-for-legal-reasons-"></a></h3>
-<p>Generates corresponding http error.</p><div class="section">
+<p>Generate 451 Unavailable For Legal Reasons response.</p><div class="section">
 <h4 id="usage-25">Usage<a class="anchor" aria-label="anchor" href="#usage-25"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">HTTPError</span><span class="op">$</span><span class="fu">unavailable_for_legal_reasons</span><span class="op">(</span><span class="va">...</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments-24">Arguments<a class="anchor" aria-label="anchor" href="#arguments-24"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>...</code></dt>
-<dd><p>Additional named arguments which will be passed to <code>Response$new()</code>.</p></dd>
+<dd><p>Passed to <a href="Response.html">Response</a><code>$new()</code>.</p></dd>
 
 
 </dl><p></p></div>
-</div><p></p><div class="section">
-<h4 id="returns-21">Returns<a class="anchor" aria-label="anchor" href="#returns-21"></a></h4>
-<p><a href="Response.html">Response</a> object.</p>
 </div>
 
 </div>
 
 <p></p><hr><a id="method-HTTPError-internal_server_error"></a><div class="section">
 <h3 id="httperror-internal-server-error-"><code>HTTPError$internal_server_error()</code><a class="anchor" aria-label="anchor" href="#httperror-internal-server-error-"></a></h3>
-<p>Generates corresponding http error.</p><div class="section">
+<p>Generate 500 Internal Server Error response.</p><div class="section">
 <h4 id="usage-26">Usage<a class="anchor" aria-label="anchor" href="#usage-26"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">HTTPError</span><span class="op">$</span><span class="fu">internal_server_error</span><span class="op">(</span><span class="va">...</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments-25">Arguments<a class="anchor" aria-label="anchor" href="#arguments-25"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>...</code></dt>
-<dd><p>Additional named arguments which will be passed to <code>Response$new()</code>.</p></dd>
+<dd><p>Passed to <a href="Response.html">Response</a><code>$new()</code>.</p></dd>
 
 
 </dl><p></p></div>
-</div><p></p><div class="section">
-<h4 id="returns-22">Returns<a class="anchor" aria-label="anchor" href="#returns-22"></a></h4>
-<p><a href="Response.html">Response</a> object.</p>
 </div>
 
 </div>
 
 <p></p><hr><a id="method-HTTPError-not_implemented"></a><div class="section">
 <h3 id="httperror-not-implemented-"><code>HTTPError$not_implemented()</code><a class="anchor" aria-label="anchor" href="#httperror-not-implemented-"></a></h3>
-<p>Generates corresponding http error.</p><div class="section">
+<p>Generate 501 Not Implemented response.</p><div class="section">
 <h4 id="usage-27">Usage<a class="anchor" aria-label="anchor" href="#usage-27"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">HTTPError</span><span class="op">$</span><span class="fu">not_implemented</span><span class="op">(</span><span class="va">...</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments-26">Arguments<a class="anchor" aria-label="anchor" href="#arguments-26"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>...</code></dt>
-<dd><p>Additional named arguments which will be passed to <code>Response$new()</code>.</p></dd>
+<dd><p>Passed to <a href="Response.html">Response</a><code>$new()</code>.</p></dd>
 
 
 </dl><p></p></div>
-</div><p></p><div class="section">
-<h4 id="returns-23">Returns<a class="anchor" aria-label="anchor" href="#returns-23"></a></h4>
-<p><a href="Response.html">Response</a> object.</p>
 </div>
 
 </div>
 
 <p></p><hr><a id="method-HTTPError-bad_gateway"></a><div class="section">
 <h3 id="httperror-bad-gateway-"><code>HTTPError$bad_gateway()</code><a class="anchor" aria-label="anchor" href="#httperror-bad-gateway-"></a></h3>
-<p>Generates corresponding http error.</p><div class="section">
+<p>Generate 502 Bad Gateway response.</p><div class="section">
 <h4 id="usage-28">Usage<a class="anchor" aria-label="anchor" href="#usage-28"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">HTTPError</span><span class="op">$</span><span class="fu">bad_gateway</span><span class="op">(</span><span class="va">...</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments-27">Arguments<a class="anchor" aria-label="anchor" href="#arguments-27"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>...</code></dt>
-<dd><p>Additional named arguments which will be passed to <code>Response$new()</code>.</p></dd>
+<dd><p>Passed to <a href="Response.html">Response</a><code>$new()</code>.</p></dd>
 
 
 </dl><p></p></div>
-</div><p></p><div class="section">
-<h4 id="returns-24">Returns<a class="anchor" aria-label="anchor" href="#returns-24"></a></h4>
-<p><a href="Response.html">Response</a> object.</p>
 </div>
 
 </div>
 
 <p></p><hr><a id="method-HTTPError-service_unavailable"></a><div class="section">
 <h3 id="httperror-service-unavailable-"><code>HTTPError$service_unavailable()</code><a class="anchor" aria-label="anchor" href="#httperror-service-unavailable-"></a></h3>
-<p>Generates corresponding http error.</p><div class="section">
+<p>Generate 503 Service Unavailable response.</p><div class="section">
 <h4 id="usage-29">Usage<a class="anchor" aria-label="anchor" href="#usage-29"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">HTTPError</span><span class="op">$</span><span class="fu">service_unavailable</span><span class="op">(</span><span class="va">...</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments-28">Arguments<a class="anchor" aria-label="anchor" href="#arguments-28"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>...</code></dt>
-<dd><p>Additional named arguments which will be passed to <code>Response$new()</code>.</p></dd>
+<dd><p>Passed to <a href="Response.html">Response</a><code>$new()</code>.</p></dd>
 
 
 </dl><p></p></div>
-</div><p></p><div class="section">
-<h4 id="returns-25">Returns<a class="anchor" aria-label="anchor" href="#returns-25"></a></h4>
-<p><a href="Response.html">Response</a> object.</p>
 </div>
 
 </div>
 
 <p></p><hr><a id="method-HTTPError-gateway_timeout"></a><div class="section">
 <h3 id="httperror-gateway-timeout-"><code>HTTPError$gateway_timeout()</code><a class="anchor" aria-label="anchor" href="#httperror-gateway-timeout-"></a></h3>
-<p>Generates corresponding http error.</p><div class="section">
+<p>Generate 504 Gateway Timeout response.</p><div class="section">
 <h4 id="usage-30">Usage<a class="anchor" aria-label="anchor" href="#usage-30"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">HTTPError</span><span class="op">$</span><span class="fu">gateway_timeout</span><span class="op">(</span><span class="va">...</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments-29">Arguments<a class="anchor" aria-label="anchor" href="#arguments-29"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>...</code></dt>
-<dd><p>Additional named arguments which will be passed to <code>Response$new()</code>.</p></dd>
+<dd><p>Passed to <a href="Response.html">Response</a><code>$new()</code>.</p></dd>
 
 
 </dl><p></p></div>
-</div><p></p><div class="section">
-<h4 id="returns-26">Returns<a class="anchor" aria-label="anchor" href="#returns-26"></a></h4>
-<p><a href="Response.html">Response</a> object.</p>
 </div>
 
 </div>
 
 <p></p><hr><a id="method-HTTPError-version_not_supported"></a><div class="section">
 <h3 id="httperror-version-not-supported-"><code>HTTPError$version_not_supported()</code><a class="anchor" aria-label="anchor" href="#httperror-version-not-supported-"></a></h3>
-<p>Generates corresponding http error.</p><div class="section">
+<p>Generate 505 HTTP Version Not Supported response.</p><div class="section">
 <h4 id="usage-31">Usage<a class="anchor" aria-label="anchor" href="#usage-31"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">HTTPError</span><span class="op">$</span><span class="fu">version_not_supported</span><span class="op">(</span><span class="va">...</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments-30">Arguments<a class="anchor" aria-label="anchor" href="#arguments-30"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>...</code></dt>
-<dd><p>Additional named arguments which will be passed to <code>Response$new()</code>.</p></dd>
+<dd><p>Passed to <a href="Response.html">Response</a><code>$new()</code>.</p></dd>
 
 
 </dl><p></p></div>
-</div><p></p><div class="section">
-<h4 id="returns-27">Returns<a class="anchor" aria-label="anchor" href="#returns-27"></a></h4>
-<p><a href="Response.html">Response</a> object.</p>
 </div>
 
 </div>
 
 <p></p><hr><a id="method-HTTPError-insufficient_storage"></a><div class="section">
 <h3 id="httperror-insufficient-storage-"><code>HTTPError$insufficient_storage()</code><a class="anchor" aria-label="anchor" href="#httperror-insufficient-storage-"></a></h3>
-<p>Generates corresponding http error.</p><div class="section">
+<p>Generate 507 Insufficient Storage response.</p><div class="section">
 <h4 id="usage-32">Usage<a class="anchor" aria-label="anchor" href="#usage-32"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">HTTPError</span><span class="op">$</span><span class="fu">insufficient_storage</span><span class="op">(</span><span class="va">...</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments-31">Arguments<a class="anchor" aria-label="anchor" href="#arguments-31"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>...</code></dt>
-<dd><p>Additional named arguments which will be passed to <code>Response$new()</code>.</p></dd>
+<dd><p>Passed to <a href="Response.html">Response</a><code>$new()</code>.</p></dd>
 
 
 </dl><p></p></div>
-</div><p></p><div class="section">
-<h4 id="returns-28">Returns<a class="anchor" aria-label="anchor" href="#returns-28"></a></h4>
-<p><a href="Response.html">Response</a> object.</p>
 </div>
 
 </div>
 
 <p></p><hr><a id="method-HTTPError-loop_detected"></a><div class="section">
 <h3 id="httperror-loop-detected-"><code>HTTPError$loop_detected()</code><a class="anchor" aria-label="anchor" href="#httperror-loop-detected-"></a></h3>
-<p>Generates corresponding http error.</p><div class="section">
+<p>Generate 508 Loop Detected response.</p><div class="section">
 <h4 id="usage-33">Usage<a class="anchor" aria-label="anchor" href="#usage-33"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">HTTPError</span><span class="op">$</span><span class="fu">loop_detected</span><span class="op">(</span><span class="va">...</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments-32">Arguments<a class="anchor" aria-label="anchor" href="#arguments-32"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>...</code></dt>
-<dd><p>Additional named arguments which will be passed to <code>Response$new()</code>.</p></dd>
+<dd><p>Passed to <a href="Response.html">Response</a><code>$new()</code>.</p></dd>
 
 
 </dl><p></p></div>
-</div><p></p><div class="section">
-<h4 id="returns-29">Returns<a class="anchor" aria-label="anchor" href="#returns-29"></a></h4>
-<p><a href="Response.html">Response</a> object.</p>
 </div>
 
 </div>
 
 <p></p><hr><a id="method-HTTPError-network_authentication_required"></a><div class="section">
 <h3 id="httperror-network-authentication-required-"><code>HTTPError$network_authentication_required()</code><a class="anchor" aria-label="anchor" href="#httperror-network-authentication-required-"></a></h3>
-<p>Generates corresponding http error.</p><div class="section">
+<p>Generate 511 Network Authentication Required response.</p><div class="section">
 <h4 id="usage-34">Usage<a class="anchor" aria-label="anchor" href="#usage-34"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">HTTPError</span><span class="op">$</span><span class="fu">network_authentication_required</span><span class="op">(</span><span class="va">...</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments-33">Arguments<a class="anchor" aria-label="anchor" href="#arguments-33"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>...</code></dt>
-<dd><p>Additional named arguments which will be passed to <code>Response$new()</code>.</p></dd>
+<dd><p>Passed to <a href="Response.html">Response</a><code>$new()</code>.</p></dd>
 
 
 </dl><p></p></div>
-</div><p></p><div class="section">
-<h4 id="returns-30">Returns<a class="anchor" aria-label="anchor" href="#returns-30"></a></h4>
-<p><a href="Response.html">Response</a> object.</p>
 </div>
 
 </div>

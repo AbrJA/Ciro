@@ -19,7 +19,7 @@ REST API by registering R functions as handlers http requests."><!-- mathjax -->
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">Ciro</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.3.0</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">0.3.1</span>
       </span>
     </div>
 
@@ -77,7 +77,7 @@ REST API by registering R functions as handlers http requests."><!-- mathjax -->
   <div class="col-md-9 contents">
     <div class="page-header">
     <h1>Creates application - Ciro usage starts from here</h1>
-    <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/main/R/Application.R"><code>R/Application.R</code></a></small>
+    <small class="dont-index">Source: <a href="https://github.com/AbrJA/Ciro/blob/dev/R/Application.R"><code>R/Application.R</code></a></small>
     <div class="hidden name"><code>Application.Rd</code></div>
     </div>
 
@@ -109,10 +109,7 @@ See <code>options("Ciro.runtime.asserts")</code></p>
     <div id="public-fields">
     <h2>Public fields</h2>
     <p></p><div class="r6-fields"><dl><dt><code>logger</code></dt>
-<dd><p>Logger object which records events during request processing.
-Alternatively user can use loggers from lgr package as a drop-in
-replacement - <code>Logger</code> methods and loggers created by <code>lgr</code> share
-function signatures.</p></dd>
+<dd><p>Logger object which records events during request processing.</p></dd>
 
 
     <dt><code>content_type</code></dt>
@@ -184,12 +181,10 @@ asynchronous handlers (<code>mirai</code> daemons or <code>mizu</code> pool size
 <li><p><a href="#method-Application-openapi_spec"><code>Application$openapi_spec()</code></a></p></li>
 <li><p><a href="#method-Application-add_openapi"><code>Application$add_openapi()</code></a></p></li>
 <li><p><a href="#method-Application-add_docs"><code>Application$add_docs()</code></a></p></li>
-<li><p><a href="#method-Application-add_swagger_ui"><code>Application$add_swagger_ui()</code></a></p></li>
 <li><p><a href="#method-Application-append_middleware"><code>Application$append_middleware()</code></a></p></li>
 <li><p><a href="#method-Application-guard"><code>Application$guard()</code></a></p></li>
 <li><p><a href="#method-Application-attach"><code>Application$attach()</code></a></p></li>
 <li><p><a href="#method-Application-mount"><code>Application$mount()</code></a></p></li>
-<li><p><a href="#method-Application-on_message"><code>Application$on_message()</code></a></p></li>
 <li><p><a href="#method-Application-worker_setup"><code>Application$worker_setup()</code></a></p></li>
 <li><p><a href="#method-Application-on_worker_start"><code>Application$on_worker_start()</code></a></p></li>
 <li><p><a href="#method-Application-on_shutdown"><code>Application$on_shutdown()</code></a></p></li>
@@ -861,15 +856,13 @@ when <code>NULL</code>.</p></dd>
 
 <p></p><hr><a id="method-Application-add_docs"></a><div class="section">
 <h3 id="application-add-docs-"><code>Application$add_docs()</code><a class="anchor" aria-label="anchor" href="#application-add-docs-"></a></h3>
-<p>Adds documentation UI endpoint serving an OpenAPI document.</p><div class="section">
+<p>Adds documentation UI endpoint serving an OpenAPI document.
+UI assets are loaded from CDN.</p><div class="section">
 <h4 id="usage-14">Usage<a class="anchor" aria-label="anchor" href="#usage-14"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Application</span><span class="op">$</span><span class="fu">add_docs</span><span class="op">(</span></span>
 <span>  path <span class="op">=</span> <span class="st">"/docs"</span>,</span>
 <span>  ui <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"swagger"</span>, <span class="st">"redoc"</span>, <span class="st">"rapidoc"</span><span class="op">)</span>,</span>
-<span>  path_openapi <span class="op">=</span> <span class="st">"/openapi.json"</span>,</span>
-<span>  use_cdn <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  path_swagger_assets <span class="op">=</span> <span class="st">"/__docs__/"</span>,</span>
-<span>  file_path <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  path_openapi <span class="op">=</span> <span class="st">"/openapi.json"</span></span>
 <span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
 <h4 id="arguments-14">Arguments<a class="anchor" aria-label="anchor" href="#arguments-14"></a></h4>
@@ -882,15 +875,6 @@ when <code>NULL</code>.</p></dd>
       <dt><code>path_openapi</code></dt>
 <dd><p>Path of the OpenAPI document endpoint.</p></dd>
 
-      <dt><code>use_cdn</code></dt>
-<dd><p>Use CDN assets for Swagger UI.</p></dd>
-
-      <dt><code>path_swagger_assets</code></dt>
-<dd><p>Assets endpoint when <code>use_cdn = FALSE</code>.</p></dd>
-
-      <dt><code>file_path</code></dt>
-<dd><p>Optional HTML file path for Swagger UI output.</p></dd>
-
 
 </dl><p></p></div>
 </div><p></p><div class="section">
@@ -900,48 +884,13 @@ when <code>NULL</code>.</p></dd>
 
 </div>
 
-<p></p><hr><a id="method-Application-add_swagger_ui"></a><div class="section">
-<h3 id="application-add-swagger-ui-"><code>Application$add_swagger_ui()</code><a class="anchor" aria-label="anchor" href="#application-add-swagger-ui-"></a></h3>
-<p>Adds endpoint to show <a href="https://swagger.io/open-source/swagger-ui/" class="external-link">Swagger UI</a>.</p><div class="section">
-<h4 id="usage-15">Usage<a class="anchor" aria-label="anchor" href="#usage-15"></a></h4>
-<p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Application</span><span class="op">$</span><span class="fu">add_swagger_ui</span><span class="op">(</span></span>
-<span>  path <span class="op">=</span> <span class="st">"/swagger"</span>,</span>
-<span>  path_openapi <span class="op">=</span> <span class="st">"/openapi.json"</span>,</span>
-<span>  use_cdn <span class="op">=</span> <span class="cn">TRUE</span>,</span>
-<span>  path_swagger_assets <span class="op">=</span> <span class="st">"/__swagger__/"</span>,</span>
-<span>  file_path <span class="op">=</span> <span class="cn">NULL</span></span>
-<span><span class="op">)</span></span></code></pre></div><p></p></div>
-</div><p></p><div class="section">
-<h4 id="arguments-15">Arguments<a class="anchor" aria-label="anchor" href="#arguments-15"></a></h4>
-<p></p><div class="arguments"><dl><dt><code>path</code></dt>
-<dd><p>path Endpoint path.</p></dd>
-
-      <dt><code>path_openapi</code></dt>
-<dd><p>Path to the OpenAPI specification file.</p></dd>
-
-      <dt><code>use_cdn</code></dt>
-<dd><p>Use CDN to load Swagger UI libraries.</p></dd>
-
-      <dt><code>path_swagger_assets</code></dt>
-<dd><p>Swagger UI asstes endpoint.</p></dd>
-
-      <dt><code>file_path</code></dt>
-<dd><p>Optional path to write the generated HTML (defaults to
-a temporary file).</p></dd>
-
-
-</dl><p></p></div>
-</div>
-
-</div>
-
 <p></p><hr><a id="method-Application-append_middleware"></a><div class="section">
 <h3 id="application-append-middleware-"><code>Application$append_middleware()</code><a class="anchor" aria-label="anchor" href="#application-append-middleware-"></a></h3>
 <p>Appends middleware to handlers pipeline.</p><div class="section">
-<h4 id="usage-16">Usage<a class="anchor" aria-label="anchor" href="#usage-16"></a></h4>
+<h4 id="usage-15">Usage<a class="anchor" aria-label="anchor" href="#usage-15"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Application</span><span class="op">$</span><span class="fu">append_middleware</span><span class="op">(</span><span class="va">mw</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
-<h4 id="arguments-16">Arguments<a class="anchor" aria-label="anchor" href="#arguments-16"></a></h4>
+<h4 id="arguments-15">Arguments<a class="anchor" aria-label="anchor" href="#arguments-15"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>mw</code></dt>
 <dd><p><a href="Middleware.html">Middleware</a> object.</p></dd>
 
@@ -960,10 +909,10 @@ error status/body on <code>.res</code>); it may also throw via <code><a href="ht
 <code>raise(HTTPError$...)</code>. Guards are resolved when routes are registered
 (<code>add_route(..., guards = ...)</code>) so unknown names fail early and routes
 without guards keep the C++ fast path unchanged.</p><div class="section">
-<h4 id="usage-17">Usage<a class="anchor" aria-label="anchor" href="#usage-17"></a></h4>
+<h4 id="usage-16">Usage<a class="anchor" aria-label="anchor" href="#usage-16"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Application</span><span class="op">$</span><span class="fu">guard</span><span class="op">(</span><span class="va">name</span>, <span class="va">fun</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
-<h4 id="arguments-17">Arguments<a class="anchor" aria-label="anchor" href="#arguments-17"></a></h4>
+<h4 id="arguments-16">Arguments<a class="anchor" aria-label="anchor" href="#arguments-16"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>name</code></dt>
 <dd><p>Unique guard name.</p></dd>
 
@@ -987,15 +936,15 @@ fields: <code>name</code> (string, avoids attaching twice), <code>worker_setup</
 (zero-argument function returning per-worker plugin state),
 <code>on_worker_start</code>/<code>on_shutdown</code> (functions taking zero or one argument,
 receiving the plugin state when <code>worker_setup</code> is present, otherwise
-the application worker state) and <code>on_message</code> (broadcast callback).
+the application worker state).
 Plugin worker state is exposed to handlers as
 <code>request$context$plugins[[name]]</code> (and <code>.ctx$plugins[[name]]</code> in batch
 handlers); plugin lifecycle hooks are chained with the application's
 own hooks.</p><div class="section">
-<h4 id="usage-18">Usage<a class="anchor" aria-label="anchor" href="#usage-18"></a></h4>
+<h4 id="usage-17">Usage<a class="anchor" aria-label="anchor" href="#usage-17"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Application</span><span class="op">$</span><span class="kw">attach</span><span class="op">(</span><span class="va">plugin</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
-<h4 id="arguments-18">Arguments<a class="anchor" aria-label="anchor" href="#arguments-18"></a></h4>
+<h4 id="arguments-17">Arguments<a class="anchor" aria-label="anchor" href="#arguments-17"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>plugin</code></dt>
 <dd><p>Plugin list/environment with <code>install(app)</code>.</p></dd>
 
@@ -1015,10 +964,10 @@ nested routers) are flattened at mount time into plain <code>add_route()</code>
 calls with joined prefixes, concatenated guards and inherited defaults
 (<code>async</code>, <code>timeout</code>, <code>parse_body</code>, <code>batch</code>, <code>match</code>). Unknown guard
 names fail at mount time.</p><div class="section">
-<h4 id="usage-19">Usage<a class="anchor" aria-label="anchor" href="#usage-19"></a></h4>
+<h4 id="usage-18">Usage<a class="anchor" aria-label="anchor" href="#usage-18"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Application</span><span class="op">$</span><span class="fu">mount</span><span class="op">(</span><span class="va">router</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
-<h4 id="arguments-19">Arguments<a class="anchor" aria-label="anchor" href="#arguments-19"></a></h4>
+<h4 id="arguments-18">Arguments<a class="anchor" aria-label="anchor" href="#arguments-18"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>router</code></dt>
 <dd><p>A <a href="Router.html">Router</a> object.</p></dd>
 
@@ -1026,30 +975,6 @@ names fail at mount time.</p><div class="section">
 </dl><p></p></div>
 </div><p></p><div class="section">
 <h4 id="returns-6">Returns<a class="anchor" aria-label="anchor" href="#returns-6"></a></h4>
-<p><code>self</code> invisibly.</p>
-</div>
-
-</div>
-
-<p></p><hr><a id="method-Application-on_message"></a><div class="section">
-<h3 id="application-on-message-"><code>Application$on_message()</code><a class="anchor" aria-label="anchor" href="#application-on-message-"></a></h3>
-<p>Registers a callback invoked in every <code><a href="serve.html">serve()</a></code> worker process when the
-parent calls <code>CiroServe$broadcast(message)</code>. Useful for cache
-invalidation or hot-reload side effects shared by all worker
-processes. Callbacks are serialized with the application, receive the
-broadcast message as their single argument and run on the worker's
-event loop.</p><div class="section">
-<h4 id="usage-20">Usage<a class="anchor" aria-label="anchor" href="#usage-20"></a></h4>
-<p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Application</span><span class="op">$</span><span class="fu">on_message</span><span class="op">(</span><span class="va">fun</span><span class="op">)</span></span></code></pre></div><p></p></div>
-</div><p></p><div class="section">
-<h4 id="arguments-20">Arguments<a class="anchor" aria-label="anchor" href="#arguments-20"></a></h4>
-<p></p><div class="arguments"><dl><dt><code>fun</code></dt>
-<dd><p>Function taking one argument (the broadcast message).</p></dd>
-
-
-</dl><p></p></div>
-</div><p></p><div class="section">
-<h4 id="returns-7">Returns<a class="anchor" aria-label="anchor" href="#returns-7"></a></h4>
 <p><code>self</code> invisibly.</p>
 </div>
 
@@ -1066,17 +991,17 @@ connection pool or a model cache) is kept by reference in a persistent
 worker context and exposed to handlers as <code>request$context$worker</code>.
 Use <code>Application$share()</code> for read-only objects shared across workers
 and <code>worker_setup()</code> for resources that must be separate per worker.</p><div class="section">
-<h4 id="usage-21">Usage<a class="anchor" aria-label="anchor" href="#usage-21"></a></h4>
+<h4 id="usage-19">Usage<a class="anchor" aria-label="anchor" href="#usage-19"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Application</span><span class="op">$</span><span class="fu">worker_setup</span><span class="op">(</span><span class="va">fun</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
-<h4 id="arguments-21">Arguments<a class="anchor" aria-label="anchor" href="#arguments-21"></a></h4>
+<h4 id="arguments-19">Arguments<a class="anchor" aria-label="anchor" href="#arguments-19"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>fun</code></dt>
 <dd><p>Zero-argument function returning the worker-local state.</p></dd>
 
 
 </dl><p></p></div>
 </div><p></p><div class="section">
-<h4 id="returns-8">Returns<a class="anchor" aria-label="anchor" href="#returns-8"></a></h4>
+<h4 id="returns-7">Returns<a class="anchor" aria-label="anchor" href="#returns-7"></a></h4>
 <p><code>self</code> invisibly.</p>
 </div>
 
@@ -1089,17 +1014,17 @@ and before the first request or task in that process (for example to
 warm caches or validate connections). The function may take zero
 arguments or a single argument receiving the worker state returned by
 <code>worker_setup()</code>.</p><div class="section">
-<h4 id="usage-22">Usage<a class="anchor" aria-label="anchor" href="#usage-22"></a></h4>
+<h4 id="usage-20">Usage<a class="anchor" aria-label="anchor" href="#usage-20"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Application</span><span class="op">$</span><span class="fu">on_worker_start</span><span class="op">(</span><span class="va">fun</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
-<h4 id="arguments-22">Arguments<a class="anchor" aria-label="anchor" href="#arguments-22"></a></h4>
+<h4 id="arguments-20">Arguments<a class="anchor" aria-label="anchor" href="#arguments-20"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>fun</code></dt>
 <dd><p>Function taking zero or one argument (<code>state</code>).</p></dd>
 
 
 </dl><p></p></div>
 </div><p></p><div class="section">
-<h4 id="returns-9">Returns<a class="anchor" aria-label="anchor" href="#returns-9"></a></h4>
+<h4 id="returns-8">Returns<a class="anchor" aria-label="anchor" href="#returns-8"></a></h4>
 <p><code>self</code> invisibly.</p>
 </div>
 
@@ -1113,17 +1038,17 @@ graceful shutdown; in <code>mirai</code> daemons and <code>mizu</code> workers i
 best-effort <code>onexit</code> finalizer when the process exits. The function may
 take zero arguments or a single argument receiving the worker state
 returned by <code>worker_setup()</code>.</p><div class="section">
-<h4 id="usage-23">Usage<a class="anchor" aria-label="anchor" href="#usage-23"></a></h4>
+<h4 id="usage-21">Usage<a class="anchor" aria-label="anchor" href="#usage-21"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Application</span><span class="op">$</span><span class="fu">on_shutdown</span><span class="op">(</span><span class="va">fun</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
-<h4 id="arguments-23">Arguments<a class="anchor" aria-label="anchor" href="#arguments-23"></a></h4>
+<h4 id="arguments-21">Arguments<a class="anchor" aria-label="anchor" href="#arguments-21"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>fun</code></dt>
 <dd><p>Function taking zero or one argument (<code>state</code>).</p></dd>
 
 
 </dl><p></p></div>
 </div><p></p><div class="section">
-<h4 id="returns-10">Returns<a class="anchor" aria-label="anchor" href="#returns-10"></a></h4>
+<h4 id="returns-9">Returns<a class="anchor" aria-label="anchor" href="#returns-9"></a></h4>
 <p><code>self</code> invisibly.</p>
 </div>
 
@@ -1137,10 +1062,10 @@ arguments) the method returns a <code>CiroTask</code> object immediately,
 without blocking. Resolve it with <code>Application$process_task()</code> -
 the <code>BackendNanonext</code> server does this automatically while keeping
 the event loop running so that other requests are served concurrently.</p><div class="section">
-<h4 id="usage-24">Usage<a class="anchor" aria-label="anchor" href="#usage-24"></a></h4>
+<h4 id="usage-22">Usage<a class="anchor" aria-label="anchor" href="#usage-22"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Application</span><span class="op">$</span><span class="fu">process_request</span><span class="op">(</span>request <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
-<h4 id="arguments-24">Arguments<a class="anchor" aria-label="anchor" href="#arguments-24"></a></h4>
+<h4 id="arguments-22">Arguments<a class="anchor" aria-label="anchor" href="#arguments-22"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>request</code></dt>
 <dd><p><a href="Request.html">Request</a> object.<br>
 Useful for tests your handlers before deploy application.</p></dd>
@@ -1148,7 +1073,7 @@ Useful for tests your handlers before deploy application.</p></dd>
 
 </dl><p></p></div>
 </div><p></p><div class="section">
-<h4 id="returns-11">Returns<a class="anchor" aria-label="anchor" href="#returns-11"></a></h4>
+<h4 id="returns-10">Returns<a class="anchor" aria-label="anchor" href="#returns-10"></a></h4>
 <p><a href="Response.html">Response</a> object for synchronous handlers, a <code>CiroTask</code> object
 for asynchronous handlers, or a <code>CiroDeferred</code> object for deferred
 handlers (promises resolved on the event loop).</p>
@@ -1161,7 +1086,7 @@ handlers (promises resolved on the event loop).</p>
 <p>Builds a <a href="Request.html">Request</a> and runs it through the in-memory request pipeline
 without opening sockets. Useful for fast unit tests of routes, guards,
 middleware and error responses.</p><div class="section">
-<h4 id="usage-25">Usage<a class="anchor" aria-label="anchor" href="#usage-25"></a></h4>
+<h4 id="usage-23">Usage<a class="anchor" aria-label="anchor" href="#usage-23"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Application</span><span class="op">$</span><span class="fu">request</span><span class="op">(</span></span>
 <span>  method <span class="op">=</span> <span class="st">"GET"</span>,</span>
 <span>  path <span class="op">=</span> <span class="st">"/"</span>,</span>
@@ -1171,7 +1096,7 @@ middleware and error responses.</p><div class="section">
 <span>  content_type <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
-<h4 id="arguments-25">Arguments<a class="anchor" aria-label="anchor" href="#arguments-25"></a></h4>
+<h4 id="arguments-23">Arguments<a class="anchor" aria-label="anchor" href="#arguments-23"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>method</code></dt>
 <dd><p>HTTP method.</p></dd>
 
@@ -1198,7 +1123,7 @@ raw bodies to <code>"application/octet-stream"</code> when <code>content_type</c
 
 </dl><p></p></div>
 </div><p></p><div class="section">
-<h4 id="returns-12">Returns<a class="anchor" aria-label="anchor" href="#returns-12"></a></h4>
+<h4 id="returns-11">Returns<a class="anchor" aria-label="anchor" href="#returns-11"></a></h4>
 <p>The result of Application<code>$process_request()</code>: normally a
 <a href="Response.html">Response</a>, or a task/deferred object for asynchronous routes.</p>
 </div>
@@ -1212,10 +1137,10 @@ and runs the response middlewares. Called automatically by the
 <code>BackendNanonext</code> server - it keeps the event loop running while
 waiting for the background worker, so other requests are processed
 concurrently.</p><div class="section">
-<h4 id="usage-26">Usage<a class="anchor" aria-label="anchor" href="#usage-26"></a></h4>
+<h4 id="usage-24">Usage<a class="anchor" aria-label="anchor" href="#usage-24"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Application</span><span class="op">$</span><span class="fu">process_task</span><span class="op">(</span><span class="va">task</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
-<h4 id="arguments-26">Arguments<a class="anchor" aria-label="anchor" href="#arguments-26"></a></h4>
+<h4 id="arguments-24">Arguments<a class="anchor" aria-label="anchor" href="#arguments-24"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>task</code></dt>
 <dd><p><code>CiroTask</code> object returned by
 <code>Application$process_request()</code>.</p></dd>
@@ -1223,7 +1148,7 @@ concurrently.</p><div class="section">
 
 </dl><p></p></div>
 </div><p></p><div class="section">
-<h4 id="returns-13">Returns<a class="anchor" aria-label="anchor" href="#returns-13"></a></h4>
+<h4 id="returns-12">Returns<a class="anchor" aria-label="anchor" href="#returns-12"></a></h4>
 <p><a href="Response.html">Response</a> object.</p>
 </div>
 
@@ -1235,10 +1160,10 @@ concurrently.</p><div class="section">
 response middlewares. Called by the <code>BackendNanonext</code> server from the
 promise callback once the worker finishes - non-blocking, so the
 server keeps serving other requests concurrently.</p><div class="section">
-<h4 id="usage-27">Usage<a class="anchor" aria-label="anchor" href="#usage-27"></a></h4>
+<h4 id="usage-25">Usage<a class="anchor" aria-label="anchor" href="#usage-25"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Application</span><span class="op">$</span><span class="fu">finalize_task</span><span class="op">(</span><span class="va">task</span>, <span class="va">value</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
-<h4 id="arguments-27">Arguments<a class="anchor" aria-label="anchor" href="#arguments-27"></a></h4>
+<h4 id="arguments-25">Arguments<a class="anchor" aria-label="anchor" href="#arguments-25"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>task</code></dt>
 <dd><p><code>CiroTask</code> object returned by <code>Application$process_request()</code>.</p></dd>
 
@@ -1249,7 +1174,7 @@ or an error condition.</p></dd>
 
 </dl><p></p></div>
 </div><p></p><div class="section">
-<h4 id="returns-14">Returns<a class="anchor" aria-label="anchor" href="#returns-14"></a></h4>
+<h4 id="returns-13">Returns<a class="anchor" aria-label="anchor" href="#returns-13"></a></h4>
 <p><a href="Response.html">Response</a> object.</p>
 </div>
 
@@ -1264,10 +1189,10 @@ the promise callback for routes registered with <code>defer = TRUE</code>.
 reason; when it is a <a href="Response.html">Response</a> object that response is used, otherwise
 the per-request response supplied to the handler is used (including any
 updates made by the handler's promise callbacks).</p><div class="section">
-<h4 id="usage-28">Usage<a class="anchor" aria-label="anchor" href="#usage-28"></a></h4>
+<h4 id="usage-26">Usage<a class="anchor" aria-label="anchor" href="#usage-26"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Application</span><span class="op">$</span><span class="fu">finalize_deferred</span><span class="op">(</span><span class="va">deferred</span>, <span class="va">value</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
-<h4 id="arguments-28">Arguments<a class="anchor" aria-label="anchor" href="#arguments-28"></a></h4>
+<h4 id="arguments-26">Arguments<a class="anchor" aria-label="anchor" href="#arguments-26"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>deferred</code></dt>
 <dd><p><code>CiroDeferred</code> object returned by
 <code>Application$process_request()</code>.</p></dd>
@@ -1278,7 +1203,7 @@ updates made by the handler's promise callbacks).</p><div class="section">
 
 </dl><p></p></div>
 </div><p></p><div class="section">
-<h4 id="returns-15">Returns<a class="anchor" aria-label="anchor" href="#returns-15"></a></h4>
+<h4 id="returns-14">Returns<a class="anchor" aria-label="anchor" href="#returns-14"></a></h4>
 <p><a href="Response.html">Response</a> object.</p>
 </div>
 
@@ -1293,10 +1218,10 @@ updates made by the handler's promise callbacks).</p><div class="section">
 <code>status_4xx</code> and <code>status_5xx</code> (HTTP error responses sent by the
 backend). Counters are per process (each <code><a href="serve.html">serve()</a></code> worker keeps its own
 counters).</p><div class="section">
-<h4 id="usage-29">Usage<a class="anchor" aria-label="anchor" href="#usage-29"></a></h4>
+<h4 id="usage-27">Usage<a class="anchor" aria-label="anchor" href="#usage-27"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Application</span><span class="op">$</span><span class="fu">metrics</span><span class="op">(</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
-<h4 id="returns-16">Returns<a class="anchor" aria-label="anchor" href="#returns-16"></a></h4>
+<h4 id="returns-15">Returns<a class="anchor" aria-label="anchor" href="#returns-15"></a></h4>
 <p>Named list of integer counters.</p>
 </div>
 
@@ -1308,10 +1233,10 @@ counters).</p><div class="section">
 The default format is Prometheus text exposition; <code>format = "json"</code>
 returns the counters as a JSON object. In multi-process deployments
 (<code><a href="serve.html">serve()</a></code>) each worker reports its own process counters.</p><div class="section">
-<h4 id="usage-30">Usage<a class="anchor" aria-label="anchor" href="#usage-30"></a></h4>
+<h4 id="usage-28">Usage<a class="anchor" aria-label="anchor" href="#usage-28"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Application</span><span class="op">$</span><span class="fu">add_metrics</span><span class="op">(</span>path <span class="op">=</span> <span class="st">"/metrics"</span>, format <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"prometheus"</span>, <span class="st">"json"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
-<h4 id="arguments-29">Arguments<a class="anchor" aria-label="anchor" href="#arguments-29"></a></h4>
+<h4 id="arguments-27">Arguments<a class="anchor" aria-label="anchor" href="#arguments-27"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>path</code></dt>
 <dd><p>Endpoint path.</p></dd>
 
@@ -1321,7 +1246,7 @@ returns the counters as a JSON object. In multi-process deployments
 
 </dl><p></p></div>
 </div><p></p><div class="section">
-<h4 id="returns-17">Returns<a class="anchor" aria-label="anchor" href="#returns-17"></a></h4>
+<h4 id="returns-16">Returns<a class="anchor" aria-label="anchor" href="#returns-16"></a></h4>
 <p><code>self</code> invisibly.</p>
 </div>
 
@@ -1333,7 +1258,7 @@ returns the counters as a JSON object. In multi-process deployments
 nanonext HTTP backend. Convenience entry point for development and
 single-process deployments; for multiple worker processes behind nginx
 use <code><a href="serve.html">serve()</a></code>.</p><div class="section">
-<h4 id="usage-31">Usage<a class="anchor" aria-label="anchor" href="#usage-31"></a></h4>
+<h4 id="usage-29">Usage<a class="anchor" aria-label="anchor" href="#usage-29"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Application</span><span class="op">$</span><span class="fu">run</span><span class="op">(</span></span>
 <span>  port <span class="op">=</span> <span class="fl">8080L</span>,</span>
 <span>  host <span class="op">=</span> <span class="st">"127.0.0.1"</span>,</span>
@@ -1343,7 +1268,7 @@ use <code><a href="serve.html">serve()</a></code>.</p><div class="section">
 <span>  <span class="va">...</span></span>
 <span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
-<h4 id="arguments-30">Arguments<a class="anchor" aria-label="anchor" href="#arguments-30"></a></h4>
+<h4 id="arguments-28">Arguments<a class="anchor" aria-label="anchor" href="#arguments-28"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>port</code></dt>
 <dd><p>HTTP port.</p></dd>
 
@@ -1368,7 +1293,7 @@ requests on <code>SIGTERM</code>/<code>SIGINT</code>.</p></dd>
 
 </dl><p></p></div>
 </div><p></p><div class="section">
-<h4 id="returns-18">Returns<a class="anchor" aria-label="anchor" href="#returns-18"></a></h4>
+<h4 id="returns-17">Returns<a class="anchor" aria-label="anchor" href="#returns-17"></a></h4>
 <p>Invisibly <code>self</code> when the server stops.</p>
 </div>
 
@@ -1383,10 +1308,10 @@ object is serialized as a ~30-byte identifier instead of its
 contents).</p>
 <p>Inside handlers the shared objects are available through
 <code>request$context$shared</code> (a list, keyed by <code>name</code>).</p><div class="section">
-<h4 id="usage-32">Usage<a class="anchor" aria-label="anchor" href="#usage-32"></a></h4>
+<h4 id="usage-30">Usage<a class="anchor" aria-label="anchor" href="#usage-30"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Application</span><span class="op">$</span><span class="fu">share</span><span class="op">(</span><span class="va">name</span>, <span class="va">object</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
-<h4 id="arguments-31">Arguments<a class="anchor" aria-label="anchor" href="#arguments-31"></a></h4>
+<h4 id="arguments-29">Arguments<a class="anchor" aria-label="anchor" href="#arguments-29"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>name</code></dt>
 <dd><p>Name of the shared object.</p></dd>
 
@@ -1398,7 +1323,7 @@ stored as regular R objects and still serialized per request.</p></dd>
 
 </dl><p></p></div>
 </div><p></p><div class="section">
-<h4 id="returns-19">Returns<a class="anchor" aria-label="anchor" href="#returns-19"></a></h4>
+<h4 id="returns-18">Returns<a class="anchor" aria-label="anchor" href="#returns-18"></a></h4>
 <p><code>self</code> invisibly.</p>
 </div>
 
@@ -1407,10 +1332,10 @@ stored as regular R objects and still serialized per request.</p></dd>
 <p></p><hr><a id="method-Application-start_workers"></a><div class="section">
 <h3 id="application-start-workers-"><code>Application$start_workers()</code><a class="anchor" aria-label="anchor" href="#application-start-workers-"></a></h3>
 <p>Starts background workers used by asynchronous handlers.</p><div class="section">
-<h4 id="usage-33">Usage<a class="anchor" aria-label="anchor" href="#usage-33"></a></h4>
+<h4 id="usage-31">Usage<a class="anchor" aria-label="anchor" href="#usage-31"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Application</span><span class="op">$</span><span class="fu">start_workers</span><span class="op">(</span>n <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
-<h4 id="arguments-32">Arguments<a class="anchor" aria-label="anchor" href="#arguments-32"></a></h4>
+<h4 id="arguments-30">Arguments<a class="anchor" aria-label="anchor" href="#arguments-30"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>n</code></dt>
 <dd><p>Number of workers (<code>mirai</code> daemons or <code>mizu</code> pool size).
 <code>NULL</code> (default) uses the value configured in <code>Application$new()</code>.</p></dd>
@@ -1425,10 +1350,10 @@ stored as regular R objects and still serialized per request.</p></dd>
 <h3 id="application-stop-workers-"><code>Application$stop_workers()</code><a class="anchor" aria-label="anchor" href="#application-stop-workers-"></a></h3>
 <p>Stops background workers and releases resources (shared memory pool /
 mirai daemons).</p><div class="section">
-<h4 id="usage-34">Usage<a class="anchor" aria-label="anchor" href="#usage-34"></a></h4>
+<h4 id="usage-32">Usage<a class="anchor" aria-label="anchor" href="#usage-32"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Application</span><span class="op">$</span><span class="fu">stop_workers</span><span class="op">(</span>timeout <span class="op">=</span> <span class="fl">5</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
-<h4 id="arguments-33">Arguments<a class="anchor" aria-label="anchor" href="#arguments-33"></a></h4>
+<h4 id="arguments-31">Arguments<a class="anchor" aria-label="anchor" href="#arguments-31"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>timeout</code></dt>
 <dd><p>Seconds to wait for <code>mizu</code> workers to exit. In-flight
 tasks are not interrupted; after <code>timeout</code> the pool handle is released
@@ -1443,7 +1368,7 @@ and workers finish on their own. Default <code>5</code>.</p></dd>
 <p></p><hr><a id="method-Application-print"></a><div class="section">
 <h3 id="application-print-"><code>Application$print()</code><a class="anchor" aria-label="anchor" href="#application-print-"></a></h3>
 <p>Prints application details.</p><div class="section">
-<h4 id="usage-35">Usage<a class="anchor" aria-label="anchor" href="#usage-35"></a></h4>
+<h4 id="usage-33">Usage<a class="anchor" aria-label="anchor" href="#usage-33"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Application</span><span class="op">$</span><span class="fu">print</span><span class="op">(</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div>
 
@@ -1452,10 +1377,10 @@ and workers finish on their own. Default <code>5</code>.</p></dd>
 <p></p><hr><a id="method-Application-clone"></a><div class="section">
 <h3 id="application-clone-"><code>Application$clone()</code><a class="anchor" aria-label="anchor" href="#application-clone-"></a></h3>
 <p>The objects of this class are cloneable with this method.</p><div class="section">
-<h4 id="usage-36">Usage<a class="anchor" aria-label="anchor" href="#usage-36"></a></h4>
+<h4 id="usage-34">Usage<a class="anchor" aria-label="anchor" href="#usage-34"></a></h4>
 <p></p><div class="r"><div class="sourceCode"><pre><code><span><span class="va">Application</span><span class="op">$</span><span class="fu">clone</span><span class="op">(</span>deep <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div><p></p></div>
 </div><p></p><div class="section">
-<h4 id="arguments-34">Arguments<a class="anchor" aria-label="anchor" href="#arguments-34"></a></h4>
+<h4 id="arguments-32">Arguments<a class="anchor" aria-label="anchor" href="#arguments-32"></a></h4>
 <p></p><div class="arguments"><dl><dt><code>deep</code></dt>
 <dd><p>Whether to make a deep clone.</p></dd>
 
@@ -1540,37 +1465,37 @@ and workers finish on their own. Default <code>5</code>.</p></dd>
 <span class="r-in"><span><span class="va">say_rq</span> <span class="op">=</span> <span class="va"><a href="Request.html">Request</a></span><span class="op">$</span><span class="fu">new</span><span class="op">(</span>path <span class="op">=</span> <span class="st">"/say/anonym"</span>, parameters_query <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="st">"message"</span> <span class="op">=</span> <span class="st">"Hola"</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="co"># process prepared requests</span></span></span>
 <span class="r-in"><span><span class="va">app</span><span class="op">$</span><span class="fu">process_request</span><span class="op">(</span><span class="va">not_found_rq</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2027-01-01 02:05:23.895519","level":"INFO","name":"MW Logger","pid":3161,"msg":"Incomming request (id ce219978-0587-11f2-8217-7ef2d915d22f): /no"}</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2027-01-01 02:05:23.904076","level":"INFO","name":"MW Logger","pid":3161,"msg":"Outgoing response (id ce219978-0587-11f2-8217-7ef2d915d22f): 404 Not Found"}</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2027-01-01 03:27:21.917355","level":"INFO","name":"MW Logger","pid":4714,"msg":"Incomming request (id ac4b5b8e-82f4-463d-a534-0017c5357a3f): /no"}</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2027-01-01 03:27:21.931371","level":"INFO","name":"MW Logger","pid":4714,"msg":"Outgoing response (id ac4b5b8e-82f4-463d-a534-0017c5357a3f): 404 Not Found"}</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> &lt;Ciro Response&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   status code: 404 Not Found</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   content-type: text/plain</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   &lt;Headers&gt;</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.3.0; nanonext/1.10.4</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.3.1; nanonext/1.10.4</span>
 <span class="r-in"><span><span class="va">app</span><span class="op">$</span><span class="fu">process_request</span><span class="op">(</span><span class="va">status_rq</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2027-01-01 02:05:23.995218","level":"INFO","name":"MW Logger","pid":3161,"msg":"Incomming request (id ce21a5a8-0587-11f2-8217-7ef2d915d22f): /status"}</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2027-01-01 02:05:24.002254","level":"INFO","name":"MW Logger","pid":3161,"msg":"Outgoing response (id ce21a5a8-0587-11f2-8217-7ef2d915d22f): 200 OK"}</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2027-01-01 03:27:22.006323","level":"INFO","name":"MW Logger","pid":4714,"msg":"Incomming request (id a2720164-ce52-45d5-8b30-000934e98953): /status"}</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2027-01-01 03:27:22.013092","level":"INFO","name":"MW Logger","pid":4714,"msg":"Outgoing response (id a2720164-ce52-45d5-8b30-000934e98953): 200 OK"}</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> &lt;Ciro Response&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   status code: 200 OK</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   content-type: text/plain</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   &lt;Headers&gt;</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.3.0; nanonext/1.10.4</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.3.1; nanonext/1.10.4</span>
 <span class="r-in"><span><span class="va">app</span><span class="op">$</span><span class="fu">process_request</span><span class="op">(</span><span class="va">desc_rq</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2027-01-01 02:05:24.003611","level":"INFO","name":"MW Logger","pid":3161,"msg":"Incomming request (id ce21b084-0587-11f2-8217-7ef2d915d22f): /desc"}</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2027-01-01 02:05:24.003812","level":"INFO","name":"MW Logger","pid":3161,"msg":"Outgoing response (id ce21b084-0587-11f2-8217-7ef2d915d22f): 200 OK"}</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2027-01-01 03:27:22.015609","level":"INFO","name":"MW Logger","pid":4714,"msg":"Incomming request (id 7db5e92f-01c4-4656-a5b0-0034b608c750): /desc"}</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2027-01-01 03:27:22.016403","level":"INFO","name":"MW Logger","pid":4714,"msg":"Outgoing response (id 7db5e92f-01c4-4656-a5b0-0034b608c750): 200 OK"}</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> &lt;Ciro Response&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   status code: 200 OK</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   content-type: text/plain</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   &lt;Headers&gt;</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.3.0; nanonext/1.10.4</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.3.1; nanonext/1.10.4</span>
 <span class="r-in"><span><span class="va">app</span><span class="op">$</span><span class="fu">process_request</span><span class="op">(</span><span class="va">say_rq</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2027-01-01 02:05:24.004545","level":"INFO","name":"MW Logger","pid":3161,"msg":"Incomming request (id ce21bc8c-0587-11f2-8217-7ef2d915d22f): /say/anonym"}</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2027-01-01 02:05:24.004719","level":"INFO","name":"MW Logger","pid":3161,"msg":"Outgoing response (id ce21bc8c-0587-11f2-8217-7ef2d915d22f): 200 OK"}</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2027-01-01 03:27:22.018301","level":"INFO","name":"MW Logger","pid":4714,"msg":"Incomming request (id df3627c4-90aa-4835-9c03-003eb722fe62): /say/anonym"}</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> {"timestamp":"2027-01-01 03:27:22.018585","level":"INFO","name":"MW Logger","pid":4714,"msg":"Outgoing response (id df3627c4-90aa-4835-9c03-003eb722fe62): 200 OK"}</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> &lt;Ciro Response&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   status code: 200 OK</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   content-type: text/plain</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   &lt;Headers&gt;</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.3.0; nanonext/1.10.4</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     Server: Ciro/0.3.1; nanonext/1.10.4</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># run app</span></span></span>
 <span class="r-in"><span><span class="co"># \donttest{</span></span></span>
